@@ -1,10 +1,13 @@
+"""Cross-experiment synthesis over master_summary.csv."""
 from __future__ import annotations
+
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-from . import config, loaders, latex_tables, plot_utils, block_utils
+from .. import config, loaders
+from ..common import aggregate, figures, latex, ordering
 
 
 def _classify_dataset(name: str) -> str:
@@ -18,7 +21,7 @@ def _classify_dataset(name: str) -> str:
 
 def _ensure_master(master: pd.DataFrame | None,
                    per_block: dict[str, dict]) -> pd.DataFrame:
-    """Use master_summary.csv if available, otherwise concat per-block."""
+    """master_summary.csv, or the per-block summaries concatenated."""
     if master is not None and len(master):
         return master.copy()
     parts = []
@@ -66,8 +69,8 @@ def table_best_methods(master: pd.DataFrame, e1_summary: pd.DataFrame | None):
             [d for d in out.Dataset.unique() if d not in config.DATASET_ORDER]
     out["Dataset"] = pd.Categorical(out.Dataset, categories=order, ordered=True)
     out = out.sort_values("Dataset").set_index("Dataset")
-    body = latex_tables.df_to_booktabs(out, ndigits=3, index_name="Dataset")
-    latex_tables.write_table(
+    body = latex.df_to_booktabs(out, ndigits=3, index_name="Dataset")
+    latex.write_table(
         "tab_cross_best_methods", body,
         caption=r"Best variant per dataset across E1--E5 with $\Delta\kappa$ vs raw HT baseline.",
         label="tab:cross_best_methods",
@@ -79,9 +82,7 @@ def table_resource_vs_kappa(master: pd.DataFrame):
             or "instances_mean" not in master.columns):
         return
     df = master.copy()
-    instances = pd.to_numeric(df["instances_mean"], errors="coerce")
-    df["ramh_per_100k"] = (pd.to_numeric(df["ram_hours_gb_mean"], errors="coerce")
-                            / instances * 1e5 * config.RAMH_SCALE)
+    df["ramh_per_100k"] = aggregate.ramh_per_100k(df)
     agg = df.groupby("variant").agg(
         kappa=("kappa_mean", "mean"),
         ramh_per_100k=("ramh_per_100k", "mean"),
@@ -91,9 +92,9 @@ def table_resource_vs_kappa(master: pd.DataFrame):
     agg["thr"] = agg["thr"].map(lambda x: "-" if pd.isna(x) else f"{x:.0f}")
     agg["n"] = agg["n"].map(lambda x: f"{int(x)}")
     agg = agg.rename(columns={"ramh_per_100k": "RAMh/100k"})
-    body = latex_tables.df_to_booktabs(agg.set_index("variant"),
+    body = latex.df_to_booktabs(agg.set_index("variant"),
                                        ndigits=4, index_name="Variant")
-    latex_tables.write_table(
+    latex.write_table(
         "tab_cross_resource_vs_kappa", body,
         caption=(
             r"Cross-experiment: mean $\kappa$, RAM-Hours per 100k instances (in units of "
@@ -106,14 +107,12 @@ def table_resource_vs_kappa(master: pd.DataFrame):
 
 
 def plot_pareto(master: pd.DataFrame):
-    plot_utils.setup_style()
+    figures.setup_style()
     if (master.empty or "ram_hours_gb_mean" not in master.columns
             or "instances_mean" not in master.columns):
         return
     df = master.copy()
-    instances = pd.to_numeric(df["instances_mean"], errors="coerce")
-    df["ramh_per_100k"] = (pd.to_numeric(df["ram_hours_gb_mean"], errors="coerce")
-                            / instances * 1e5 * config.RAMH_SCALE)
+    df["ramh_per_100k"] = aggregate.ramh_per_100k(df)
     agg = df.groupby("variant").agg(
         kappa=("kappa_mean", "mean"),
         ramh_per_100k=("ramh_per_100k", "mean"),
@@ -145,11 +144,11 @@ def plot_pareto(master: pd.DataFrame):
     ax.set_ylabel(r"Mean $\kappa$")
     ax.set_title(r"Cross-experiment Pareto: $\kappa$ vs RAMh/100k (★ = Pareto-optimal)")
     fig.tight_layout()
-    plot_utils.save_fig(fig, "cross_pareto_front")
+    figures.save_fig(fig, "cross_pareto_front")
 
 
 def plot_synthetic_vs_real(master: pd.DataFrame):
-    plot_utils.setup_style()
+    figures.setup_style()
     if master.empty:
         return
     df = master.copy()
@@ -171,13 +170,13 @@ def plot_synthetic_vs_real(master: pd.DataFrame):
     ax.set_xlabel(r"Mean $\kappa$ on synthetic")
     ax.set_ylabel(r"Mean $\kappa$ on real")
     ax.set_title("Cross-experiment generalization: synthetic vs real")
-    plot_utils.legend_below(ax, ncol=4, title="Variant")
+    figures.legend_below(ax, ncol=4, title="Variant")
     fig.tight_layout()
-    plot_utils.save_fig(fig, "cross_synthetic_vs_real")
+    figures.save_fig(fig, "cross_synthetic_vs_real")
 
 
 def plot_rq_summary(per_block: dict[str, dict]):
-    plot_utils.setup_style()
+    figures.setup_style()
     fig, axes = plt.subplots(2, 3, figsize=(18, 12))
 
     ax = axes[0][0]
@@ -185,16 +184,16 @@ def plot_rq_summary(per_block: dict[str, dict]):
     if e1 is not None and len(e1):
         df = e1.copy()
         df["dataset"] = pd.Categorical(df.dataset,
-                                       categories=block_utils.ordered_datasets(df),
+                                       categories=ordering.ordered_datasets(df),
                                        ordered=True)
         df["variant"] = pd.Categorical(df.variant,
-                                       categories=block_utils.ordered_variants("E1", df),
+                                       categories=ordering.ordered_variants("E1", df),
                                        ordered=True)
         sns.barplot(data=df, x="dataset", y="kappa_mean", hue="variant", ax=ax, errorbar=None)
         ax.set_title("RQ1: baselines (E1)")
         ax.set_ylabel(r"$\kappa$")
         plt.setp(ax.get_xticklabels(), rotation=30, ha="right")
-        plot_utils.legend_below(ax, ncol=2, title="Variant")
+        figures.legend_below(ax, ncol=2, title="Variant")
 
     ax = axes[0][1]
     e2 = per_block["E2"].get("summary")
@@ -210,7 +209,7 @@ def plot_rq_summary(per_block: dict[str, dict]):
         ax.set_xticklabels(common, rotation=30, ha="right")
         ax.set_ylabel(r"$\kappa$")
         ax.set_title("RQ2: adaptive vs static (E2)")
-        plot_utils.legend_below(ax, ncol=2)
+        figures.legend_below(ax, ncol=2)
 
     ax = axes[0][2]
     e3 = per_block["E3"].get("summary")
@@ -226,10 +225,7 @@ def plot_rq_summary(per_block: dict[str, dict]):
     ax = axes[1][0]
     e4 = per_block["E4"].get("summary")
     if e4 is not None and len(e4):
-        df = e4.copy()
-        parts = df.dataset.astype(str).str.rsplit("-", n=1, expand=True)
-        df["generator"] = parts[0]
-        df["dynamics"] = parts[1] if parts.shape[1] > 1 else ""
+        df = aggregate.add_generator_dynamics(e4)
         means = (df.groupby(["variant", "dynamics"]).kappa_mean.mean()
                  .reset_index())
         for v in [v for v in config.E4_VARIANT_ORDER if v in means.variant.unique()]:
@@ -241,7 +237,7 @@ def plot_rq_summary(per_block: dict[str, dict]):
         ax.set_xticklabels(config.DYNAMICS_ORDER)
         ax.set_ylabel(r"Mean $\kappa$")
         ax.set_title("RQ4: kappa vs dynamics (E4)")
-        plot_utils.legend_below(ax, ncol=2)
+        figures.legend_below(ax, ncol=2)
 
     ax = axes[1][1]
     e5 = per_block["E5"].get("summary")
@@ -285,18 +281,12 @@ def plot_rq_summary(per_block: dict[str, dict]):
     fig.suptitle("Research questions summary", fontsize=14)
     fig.subplots_adjust(left=0.06, right=0.98, top=0.91, bottom=0.12,
                         hspace=0.95, wspace=0.35)
-    plot_utils.save_fig(fig, "cross_rq_summary")
+    figures.save_fig(fig, "cross_rq_summary")
 
 
 def run():
     print("\n[Cross] Cross-experiment synthesis")
-    per_block = {
-        "E1": loaders.load_e1(),
-        "E2": loaders.load_e2(),
-        "E3": loaders.load_e3(),
-        "E4": loaders.load_e4(),
-        "E5": loaders.load_e5(),
-    }
+    per_block = {block: loaders.load_block(block) for block in config.BLOCKS}
     master = loaders.load_master_summary()
     df = _ensure_master(master, per_block)
     table_best_methods(df, per_block["E1"].get("summary"))
@@ -305,6 +295,3 @@ def run():
     plot_synthetic_vs_real(df)
     plot_rq_summary(per_block)
 
-
-if __name__ == "__main__":
-    run()

@@ -4,7 +4,8 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from . import config, plot_utils
+from .. import config
+from ..common import figures
 
 CSV = config.REGRESSION_DIR / "E6_regression.csv"
 
@@ -12,7 +13,7 @@ DATASET_ORDER = ["HyperplaneReg-Low", "HyperplaneReg-High", "YahooFinance", "NYC
 VARIANT_ORDER = ["MeanBaseline", "FIMTDD", "ARF-Reg", "SRP-Reg", "ARF-Reg+S1"]
 
 
-def fmt(mean, std):
+def _fmt(mean, std):
     return f"{mean:.3f} $\\pm$ {std:.3f}"
 
 
@@ -23,12 +24,10 @@ def run():
         return
     df = pd.read_csv(CSV)
     df = df[df["status"] == "OK"].copy()
-    g = df.groupby(["dataset", "variant"])
-    agg = g.agg(
+    agg = df.groupby(["dataset", "variant"]).agg(
         rmse_m=("rmse", "mean"), rmse_s=("rmse", "std"),
         mae_m=("mae", "mean"), mae_s=("mae", "std"),
         r2_m=("r2", "mean"), r2_s=("r2", "std"),
-        r2c_m=("r2_cumulative", "mean"),
         sel_m=("sel_count", "mean"),
     ).fillna(0.0).reset_index()
 
@@ -51,8 +50,8 @@ def run():
             row = sub[sub["variant"] == v].iloc[0]
             dcell = ds if vi == 0 else ""
             lines.append(
-                f"{dcell} & {v} & {fmt(row.rmse_m,row.rmse_s)} & {fmt(row.mae_m,row.mae_s)} & "
-                f"{fmt(row.r2_m,row.r2_s)} & {row.sel_m:.1f} \\\\"
+                f"{dcell} & {v} & {_fmt(row.rmse_m,row.rmse_s)} & {_fmt(row.mae_m,row.mae_s)} & "
+                f"{_fmt(row.r2_m,row.r2_s)} & {row.sel_m:.1f} \\\\"
             )
         if di < len(datasets) - 1:
             lines.append(r"\midrule")
@@ -61,7 +60,7 @@ def run():
     (config.TABLES_DIR / "tab_e6_regression.tex").write_text("\n".join(lines))
     print("  [tab] tables/tab_e6_regression.tex")
 
-    plot_utils.setup_style()
+    figures.setup_style()
     fig, ax = plt.subplots(figsize=(7.2, 3.6))
     variants = [v for v in VARIANT_ORDER if v in set(agg["variant"])]
     x = range(len(datasets))
@@ -82,8 +81,5 @@ def run():
     ax.legend(ncol=len(variants), fontsize=8, frameon=False, loc="lower center",
               bbox_to_anchor=(0.5, 1.01))
     fig.tight_layout()
-    plot_utils.save_fig(fig, "e6_regression_r2")
+    figures.save_fig(fig, "e6_regression_r2")
 
-
-if __name__ == "__main__":
-    run()

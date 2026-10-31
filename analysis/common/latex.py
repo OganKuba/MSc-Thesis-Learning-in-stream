@@ -1,0 +1,117 @@
+"""LaTeX booktabs table formatting and writing."""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from .. import config
+
+
+def escape(s):
+    if s is None or (isinstance(s, float) and np.isnan(s)):
+        return ""
+    s = str(s)
+    return (s.replace("\\", r"\textbackslash{}")
+             .replace("&", r"\&")
+             .replace("%", r"\%")
+             .replace("#", r"\#")
+             .replace("_", r"\_"))
+
+
+def fmt_num(x, ndigits=3, dash="-"):
+    if x is None:
+        return dash
+    try:
+        if isinstance(x, str):
+            return escape(x)
+        if np.isnan(x):
+            return dash
+        if isinstance(x, (int, np.integer)):
+            return str(int(x))
+        if x != 0.0 and abs(x) < 0.5 * 10.0 ** (-ndigits):
+            return f"{x:.1e}"
+        return f"{x:.{ndigits}f}"
+    except Exception:
+        return escape(x)
+
+
+def bold(s):
+    return r"\textbf{" + s + "}"
+
+
+def df_to_booktabs(df: pd.DataFrame, ndigits=3, bold_max_per_row=False, index_name=None,
+                   bold_max_per_col=False) -> str:
+    """Booktabs tabular; optionally bold the max of each row or each column."""
+    df = df.copy()
+    if index_name is not None:
+        df.index.name = index_name
+    if bold_max_per_row and bold_max_per_col:
+        raise ValueError("bold_max_per_row and bold_max_per_col are mutually exclusive")
+    cols = list(df.columns)
+    col_max = {}
+    if bold_max_per_col:
+        for c in cols:
+            vals = pd.to_numeric(df[c], errors="coerce")
+            col_max[c] = None if vals.isna().all() else vals.idxmax()
+    align = "l" + "c" * len(cols)
+    lines = [f"\\begin{{tabular}}{{{align}}}", "\\toprule"]
+    header_cells = [escape(df.index.name or "")] + [escape(c) for c in cols]
+    lines.append(" & ".join(header_cells) + " \\\\")
+    lines.append("\\midrule")
+    for idx, row in df.iterrows():
+        cells = [escape(idx)]
+        max_idx = _row_argmax(row) if bold_max_per_row else -1
+        for j, v in enumerate(row):
+            cell = fmt_num(v, ndigits=ndigits)
+            if j == max_idx and bold_max_per_row:
+                cell = bold(cell)
+            elif bold_max_per_col and col_max.get(cols[j]) == idx:
+                cell = bold(cell)
+            cells.append(cell)
+        lines.append(" & ".join(cells) + " \\\\")
+    lines.append("\\bottomrule")
+    lines.append("\\end{tabular}")
+    return "\n".join(lines)
+
+
+def _row_argmax(row) -> int:
+    """Position of the largest numeric value in a row, -1 if none."""
+    numeric_vals = []
+    for v in row:
+        try:
+            numeric_vals.append(float(v))
+        except Exception:
+            numeric_vals.append(np.nan)
+    arr = np.array(numeric_vals, dtype=float)
+    if np.all(np.isnan(arr)):
+        return -1
+    return int(np.nanargmax(arr))
+
+
+def write_table(name: str, body: str, caption: str, label: str, position: str = "ht"):
+    config.TABLES_DIR.mkdir(parents=True, exist_ok=True)
+    path = config.TABLES_DIR / f"{name}.tex"
+    full = (
+        f"\\begin{{table}}[{position}]\n"
+        f"\\centering\n"
+        f"\\caption{{{caption}}}\n"
+        f"\\label{{{label}}}\n"
+        f"{body}\n"
+        f"\\end{{table}}\n"
+    )
+    path.write_text(full)
+    print(f"  [tab] {path.relative_to(config.OUTPUT_DIR)}")
+
+
+def write_df_table(name: str, df: pd.DataFrame, caption: str, label: str,
+                   ndigits: int = 3, bold_max_per_row: bool = True,
+                   bold_max_per_col: bool = False):
+    """Write a pivot/data frame as a booktabs table; skip if empty."""
+    if df is None or df.empty:
+        return
+    body = df_to_booktabs(
+        df, ndigits=ndigits, bold_max_per_row=bold_max_per_row,
+        bold_max_per_col=bold_max_per_col,
+        index_name=df.index.name or "",
+    )
+    write_table(name, body, caption=caption, label=label)

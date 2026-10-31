@@ -1,25 +1,12 @@
+"""Figure style, saving and legend/annotation helpers."""
 from __future__ import annotations
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import seaborn as sns
-from . import config
 
-
-def arff_attribute_names(dataset: str) -> list[str] | None:
-    """Feature names in column order for a real-world dataset, read from."""
-    path = config.ARFF_FILES.get(dataset)
-    if path is None or not path.exists():
-        return None
-    names = []
-    with open(path, encoding="utf-8") as fh:
-        for line in fh:
-            stripped = line.strip()
-            if stripped.upper().startswith("@ATTRIBUTE"):
-                names.append(stripped.split()[1].strip("'\""))
-            elif stripped.upper().startswith("@DATA"):
-                break
-    return names[:-1] if len(names) > 1 else None
+from .. import config
 
 
 def setup_style():
@@ -28,23 +15,16 @@ def setup_style():
 
 
 def save_fig(fig, name: str, subdir: str | None = None):
-    """Write the figure in each format listed in config.FIGURE_FORMATS."""
+    """Save as PDF under figures/[subdir] and close the figure."""
     out_dir = config.FIGURES_DIR if subdir is None else config.FIGURES_DIR / subdir
     out_dir.mkdir(parents=True, exist_ok=True)
-    written = []
-    for fmt in config.FIGURE_FORMATS:
-        path = out_dir / f"{name}.{fmt}"
-        kwargs = {"bbox_inches": "tight"}
-        if fmt == "png":
-            kwargs["dpi"] = config.FIG_DPI
-        fig.savefig(path, **kwargs)
-        written.append(path)
+    path = out_dir / f"{name}.pdf"
+    fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
-    if written:
-        print(f"  [fig] {written[0].relative_to(config.OUTPUT_DIR)}")
+    print(f"  [fig] {path.relative_to(config.OUTPUT_DIR)}")
 
 
-def add_drift_lines(ax, drift_points, ymin=None, ymax=None, color="red", alpha=0.75, ls="--"):
+def add_drift_lines(ax, drift_points, color="red", alpha=0.75, ls="--"):
     if drift_points is None or drift_points == "continuous":
         return
     for x in drift_points:
@@ -66,7 +46,7 @@ def short_legend(ax, ncol=1, loc="best", title=None, bbox_to_anchor=None):
 
 
 def legend_below(ax, ncol=2, title=None, y=None, pad_pts=10.0):
-    """Legend under the axes, placed clear of the x tick labels and the."""
+    """Legend under the axes, below the x tick labels and axis label."""
     if y is None:
         fig = ax.figure
         fig.canvas.draw()
@@ -90,6 +70,7 @@ def legend_below(ax, ncol=2, title=None, y=None, pad_pts=10.0):
 
 
 def figure_legend(fig, axes, ncol=2, title=None, y=0.93):
+    """One figure-level legend merging (and removing) the axes legends."""
     axes = list(axes if isinstance(axes, (list, tuple)) else axes.ravel())
     handles, labels = [], []
     for ax in axes:
@@ -109,12 +90,17 @@ def figure_legend(fig, axes, ncol=2, title=None, y=0.93):
     return leg
 
 
-def safe_pivot(df, index, columns, values, agg="mean", reindex_rows=None, reindex_cols=None):
-    pv = df.pivot_table(index=index, columns=columns, values=values, aggfunc=agg)
-    if reindex_rows is not None:
-        keep = [r for r in reindex_rows if r in pv.index]
-        pv = pv.reindex(keep)
-    if reindex_cols is not None:
-        keep = [c for c in reindex_cols if c in pv.columns]
-        pv = pv.reindex(columns=keep)
-    return pv
+def arff_attribute_names(dataset: str) -> list[str] | None:
+    """Feature names of a real dataset, read from its ARFF header."""
+    path = config.ARFF_FILES.get(dataset)
+    if path is None or not path.exists():
+        return None
+    names = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            stripped = line.strip()
+            if stripped.upper().startswith("@ATTRIBUTE"):
+                names.append(stripped.split()[1].strip("'\""))
+            elif stripped.upper().startswith("@DATA"):
+                break
+    return names[:-1] if len(names) > 1 else None

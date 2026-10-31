@@ -1,16 +1,14 @@
-"""Generate tab_e1_mean_windowed_kappa: E1 standard Cohen's kappa averaged over all evaluation
-windows (per seed averaged over the run, then mean +/- std across seeds), for the four streams
-shown in the E1 timeseries figures. Computed from E1/windows.csv (no such column in master_summary).
-"""
+"""E1 windowed kappa averaged over the run (mean +/- std across seeds)."""
 from __future__ import annotations
 
 import pandas as pd
 
-from . import config, latex_tables
+from .. import config
+from ..common import latex
 
-# The four streams shown in the E1 timeseries figures, and the E1 variant column order.
+# The four streams shown in the E1 timeseries figures.
 DATASETS = ["SEA", "Hyperplane", "YahooFinance", "NHTS"]
-VARIANTS = ["HT", "ARF", "SRP", "HT+S1", "ARF+S1", "SRP+S1", "Majority", "NoChange"]
+VARIANTS = config.E1_VARIANT_ORDER
 
 
 def _cell(mean: float, std: float, best: bool) -> str:
@@ -19,12 +17,12 @@ def _cell(mean: float, std: float, best: bool) -> str:
 
 
 def run():
-    path = config.E1_DIR / "windows.csv"
+    path = config.BLOCK_DIRS["E1"] / "windows.csv"
     if not path.exists():
         print(f"  [mean-windowed-kappa] missing {path}, skipping")
         return
     df = pd.read_csv(path)
-    # per (dataset, variant, seed): mean windowed kappa over the run; then mean/std across seeds.
+    # Run-level mean per seed, then mean/std across seeds.
     per_seed = df.groupby(["dataset", "variant", "seed"])["kappa"].mean().reset_index()
     agg = per_seed.groupby(["dataset", "variant"])["kappa"].agg(["mean", "std"]).reset_index()
     agg["std"] = agg["std"].fillna(0.0)
@@ -68,11 +66,8 @@ def run():
         "For each seed, windowed $\\kappa$ is first averaged over the run, cells report the mean "
         "$\\pm$ one standard deviation of these five run-level means. Bold = best mean per row."
     )
-    latex_tables.write_table(
+    latex.write_table(
         "tab_e1_mean_windowed_kappa", body,
         caption=caption, label="tab:e1_mean_windowed_kappa", position="htbp",
     )
 
-
-if __name__ == "__main__":
-    run()

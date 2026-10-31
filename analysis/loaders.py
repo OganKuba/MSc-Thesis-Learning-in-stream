@@ -1,3 +1,4 @@
+"""Readers for the per-block result CSVs written by the stream runner."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -8,45 +9,37 @@ import pandas as pd
 from . import config
 
 
-def _safe_read(path: Path, **kwargs) -> pd.DataFrame | None:
+def _safe_read(path: Path) -> pd.DataFrame | None:
+    """CSV as a data frame, or None (with a warning) if missing or empty."""
     if not path.exists():
         warnings.warn(f"missing file: {path}")
         return None
-
     try:
-        df = pd.read_csv(path, comment="#", **kwargs)
+        df = pd.read_csv(path, comment="#")
     except pd.errors.EmptyDataError:
         warnings.warn(f"empty file: {path}")
         return None
-
     if df is None or len(df) == 0:
         warnings.warn(f"no rows: {path}")
         return None
-
     return df
 
 
 def parse_pipe(s) -> list[str]:
     if s is None or pd.isna(s) or str(s).strip() == "":
         return []
-
     return [x.strip() for x in str(s).split("|") if x.strip() != ""]
 
 
 def parse_pipe_int(s) -> list[int]:
-    """Parses strings like:."""
+    """Ints from 'a|b|c' (or 'a:x|b:y', keeping the part before ':')."""
     values: list[int] = []
-
     for x in parse_pipe(s):
         if ":" in x:
             x = x.split(":", 1)[0]
-
         values.append(int(float(x)))
-
     return values
 
-
-# Per-block loaders
 
 _PER_BLOCK_FILES = {
     "windows": "windows.csv",
@@ -59,91 +52,51 @@ _PER_BLOCK_FILES = {
 
 
 def load_block(block: str) -> dict:
-    """Load every CSV produced by UnifiedStreamExperimentRunner for one."""
+    """Summary, per-run CSVs and stat tests of one block."""
     if block not in config.BLOCK_DIRS:
         raise ValueError(f"unknown block: {block}")
 
     base = config.BLOCK_DIRS[block]
-    summary_name = config.SUMMARY_FILES[block]
-    summary = _safe_read(base / summary_name)
-
-    data = {"summary": summary}
+    data = {"summary": _safe_read(base / config.SUMMARY_FILES[block])}
     for key, fname in _PER_BLOCK_FILES.items():
         data[key] = _safe_read(base / fname)
-
     data["stat_tests"] = load_stat_tests(block)
     return data
 
-
-def load_e1():
-    return load_block("E1")
-
-
-def load_e2():
-    return load_block("E2")
-
-
-def load_e3():
-    return load_block("E3")
-
-
-def load_e4():
-    return load_block("E4")
-
-
-def load_e5():
-    return load_block("E5")
-
-
-# Top-level files
 
 def load_master_summary() -> pd.DataFrame | None:
     return _safe_read(config.MASTER_SUMMARY_FILE)
 
 
-# stat_tests/ loaders
-
 def load_stat_tests(block: str) -> dict:
-    """Read the contents of <block>/stat_tests/. Returns a dict with."""
+    """Friedman/Nemenyi/Wilcoxon tables plus per-metric ranks and CD diagram paths."""
     base = config.BLOCK_DIRS[block] / config.STAT_TESTS_SUBDIR
     if not base.exists():
         warnings.warn(f"missing stat_tests dir: {base}")
         return {}
-
-    out: dict = {
+    return {
         "friedman": _safe_read(base / "friedman.csv"),
         "nemenyi": _safe_read(base / "nemenyi.csv"),
         "wilcoxon": _safe_read(base / "wilcoxon.csv"),
+        "per_metric": {
+            metric: {
+                "avg_ranks": _safe_read(base / f"avg_ranks_{metric}.csv"),
+                "cd_diagram_svg": base / f"cd_diagram_{metric}.svg",
+            }
+            for metric in config.STAT_METRICS
+        },
     }
 
-    out["per_metric"] = {}
-    for metric in config.STAT_METRICS:
-        out["per_metric"][metric] = {
-            "avg_ranks": _safe_read(base / f"avg_ranks_{metric}.csv"),
-            "cd_diagram_svg": base / f"cd_diagram_{metric}.svg",
-        }
-
-    return out
-
-
-# Inventory
 
 def data_inventory():
+    """Print which result files each block has."""
     print("=" * 72)
     print("DATA INVENTORY")
     print("=" * 72)
 
-    blocks = [
-        ("E1", load_e1()),
-        ("E2", load_e2()),
-        ("E3", load_e3()),
-        ("E4", load_e4()),
-        ("E5", load_e5()),
-    ]
-
-    for name, data in blocks:
+    for name in config.BLOCKS:
+        data = load_block(name)
         print(f"\n[{name}]")
-
         for key, value in data.items():
             if value is None:
                 print(f"  {key}: MISSING")
@@ -154,16 +107,10 @@ def data_inventory():
             elif isinstance(value, dict):
                 stat_keys = [k for k, v in value.items() if v is not None and not isinstance(v, dict)]
                 print(f"  {key}: dict ({len(stat_keys)} non-null tables)")
-            elif isinstance(value, str):
-                print(f"  {key}: text  {len(value)} chars")
             else:
                 print(f"  {key}: {type(value).__name__}")
-
     master = load_master_summary()
     print()
     print(f"master_summary: {'MISSING' if master is None else f'{len(master)} rows'}")
     print("=" * 72)
 
-
-if __name__ == "__main__":
-    data_inventory()
