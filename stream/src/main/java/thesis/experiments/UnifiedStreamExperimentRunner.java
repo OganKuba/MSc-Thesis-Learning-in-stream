@@ -3,54 +3,39 @@ package thesis.experiments;
 import com.yahoo.labs.samoa.instances.Instance;
 import com.yahoo.labs.samoa.instances.InstancesHeader;
 import moa.options.OptionHandler;
-import moa.streams.ArffFileStream;
 import moa.streams.InstanceStream;
 import thesis.detection.TwoLevelDriftDetector;
 import thesis.discretization.PiDDiscretizer;
 import thesis.evaluation.MetricsCollector;
+import thesis.experiments.factory.ComponentFactory;
+import thesis.experiments.output.ResultCsvWriter;
+import thesis.experiments.output.RunArtifacts;
+import thesis.experiments.output.RunDetailedRecorder;
+import thesis.experiments.output.RunResult;
 import thesis.experiments.config.ExperimentConfig;
 import thesis.experiments.config.ExperimentConfig.Block;
 import thesis.experiments.config.ExperimentConfig.DatasetSpec;
 import thesis.experiments.config.ExperimentConfig.VariantSpec;
-import thesis.models.ARFWrapper;
 import thesis.models.DAARFWrapper;
 import thesis.models.DriftAwareEnsemble;
-import thesis.models.DriftAwareParams;
 import thesis.models.NativeDriftAwareSRP;
 import thesis.models.FeatureImportance;
 import thesis.models.FeatureSpace;
-import thesis.models.HoeffdingTreeWrapper;
-import thesis.models.MajorityClassWrapper;
 import thesis.models.ModelSize;
 import thesis.models.ModelWrapper;
-import thesis.models.NoChangeWrapper;
-import thesis.models.SRPWrapper;
-import thesis.pipeline.SyntheticStreamFactory;
-import thesis.selection.AdaptiveCount;
-import thesis.selection.AlarmTriggeredSelector;
-import thesis.selection.DriftAwareSelector;
 import thesis.selection.FeatureSelector;
 import thesis.selection.FilterRanker;
 import thesis.selection.InformationGainRanker;
-import thesis.selection.NoFeatureSelection;
-import thesis.selection.PeriodicSelector;
-import thesis.selection.StaticFeatureSelector;
 
-import java.io.FileWriter;
-import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
-import java.util.StringJoiner;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -59,71 +44,13 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+/**
+ * Runs the E1-E5 matrix (blocks x datasets x variants x seeds) on a thread pool. Each run is an
+ * explicit prequential loop: predict, reveal label, update detector and selector, train.
+ */
 public final class UnifiedStreamExperimentRunner {
 
-
-    public static final class RunResult {
-        public final String blockId, dataset, variant, model, selector, detector;
-        public final int seed;
-        public final long instances;
-        public final double accuracy, kappa, kappaTemporalFinal;
-        public final double kappaCumulative;
-        public final double accuracyCumulative;
-        public final long driftCount;
-        public final double ramHoursGB, peakMB, throughput, stepThroughput;
-        public final long wallMillis;
-        public final long extKeepCount, extFullCount;
-        public final long daSrpKept, daSrpSurgical, daSrpFull, daSrpNoReplacement;
-        public final String status;
-        public final String error;
-
-        public RunResult(String blockId, String dataset, String variant, String model,
-                         String selector, String detector, int seed, long instances,
-                         double accuracy, double kappa, double kappaCumulative,
-                         double accuracyCumulative,
-                         double kappaTemporalFinal, long driftCount,
-                         double ramHoursGB, double peakMB, double throughput, double stepThroughput,
-                         long wallMillis,
-                         long extKeepCount, long extFullCount,
-                         long daSrpKept, long daSrpSurgical, long daSrpFull, long daSrpNoReplacement,
-                         String status, String error) {
-            this.blockId = blockId; this.dataset = dataset; this.variant = variant;
-            this.model = model; this.selector = selector; this.detector = detector;
-            this.seed = seed; this.instances = instances;
-            this.accuracy = accuracy; this.kappa = kappa; this.kappaCumulative = kappaCumulative;
-            this.accuracyCumulative = accuracyCumulative;
-            this.kappaTemporalFinal = kappaTemporalFinal;
-            this.driftCount = driftCount;
-            this.ramHoursGB = ramHoursGB; this.peakMB = peakMB; this.throughput = throughput;
-            this.stepThroughput = stepThroughput;
-            this.wallMillis = wallMillis;
-            this.extKeepCount = extKeepCount; this.extFullCount = extFullCount;
-            this.daSrpKept = daSrpKept; this.daSrpSurgical = daSrpSurgical;
-            this.daSrpFull = daSrpFull; this.daSrpNoReplacement = daSrpNoReplacement;
-            this.status = status; this.error = error;
-        }
-    }
-
-    public static final class RunArtifacts {
-        public final RunResult result;
-        public final RunDetailedRecorder recorder;
-        public RunArtifacts(RunResult result, RunDetailedRecorder recorder) {
-            this.result = result;
-            this.recorder = recorder;
-        }
-        public boolean ok() { return "OK".equals(result.status); }
-    }
-
-    public static final class WorkItem {
-        public final Block block;
-        public final DatasetSpec ds;
-        public final VariantSpec v;
-        public final int seed;
-        public WorkItem(Block b, DatasetSpec d, VariantSpec vv, int s) {
-            this.block = b; this.ds = d; this.v = vv; this.seed = s;
-        }
-    }
-
+    private record WorkItem(Block block, DatasetSpec ds, VariantSpec v, int seed) {}
 
     public static void main(String[] args) throws Exception {
         Path configPath = args.length > 0
@@ -149,50 +76,7 @@ public final class UnifiedStreamExperimentRunner {
         ConcurrentLinkedQueue<RunArtifacts> sink = executeAll(cfg, work);
         List<RunArtifacts> sorted = sortDeterministically(sink);
 
-        purgeGeneratedOutputs(cfg);
-
-        // Sequential writers. Order: runs_raw → summaries → detailed CSVs →
-        writeRunsRaw(cfg, sorted);
-        writeMasterAndBlockSummaries(cfg, sorted);
-        writeDetailedPerBlockCsvs(cfg, sorted);
-        writeStatisticalTests(cfg, sorted);
-    }
-
-    private static void purgeGeneratedOutputs(ExperimentConfig cfg) {
-        int removed = 0;
-        try {
-            for (String name : new String[]{"master_summary.csv", "runs_raw.csv"}) {
-                if (Files.deleteIfExists(Paths.get(cfg.outputDir, name))) removed++;
-            }
-            Set<String> seen = new java.util.HashSet<>();
-            for (Block b : cfg.blocks) {
-                Path folder = blockFolder(cfg, b.id);
-                if (!seen.add(folder.toString()) || !Files.isDirectory(folder)) continue;
-                try (java.util.stream.Stream<Path> s = Files.list(folder)) {
-                    for (Path p : s.toList()) {
-                        if (Files.isRegularFile(p) && p.getFileName().toString().endsWith(".csv")) {
-                            Files.delete(p);
-                            removed++;
-                        }
-                    }
-                }
-                Path stats = folder.resolve("stat_tests");
-                if (Files.isDirectory(stats)) {
-                    try (java.util.stream.Stream<Path> s = Files.walk(stats)) {
-                        for (Path p : s.sorted(Comparator.reverseOrder()).toList()) {
-                            boolean isFile = Files.isRegularFile(p);   // must be tested BEFORE delete
-                            Files.delete(p);
-                            if (isFile) removed++;
-                        }
-                    }
-                }
-            }
-        } catch (Exception ex) {
-            System.err.println("[Unified][WARN] could not purge stale outputs: " + ex);
-            return;
-        }
-        System.out.printf(Locale.ROOT, "[Unified] purged %d stale artefact(s) from %s%n",
-                removed, cfg.outputDir);
+        ResultCsvWriter.writeAll(cfg, sorted);
     }
 
     private static void warnIfModelSizeUnavailable() {
@@ -208,8 +92,7 @@ public final class UnifiedStreamExperimentRunner {
         List<WorkItem> work = new ArrayList<>();
         for (Block b : cfg.blocks) {
             for (DatasetSpec ds : b.datasets) {
-                if ("arff".equalsIgnoreCase(ds.type)
-                        && (ds.path == null || !Files.exists(Paths.get(ds.path)))) {
+                if (ds.isArff() && (ds.path == null || !Files.exists(Paths.get(ds.path)))) {
                     if (cfg.skipMissingArff) {
                         System.err.printf("[Unified] missing ARFF, skip: %s [%s] path=%s%n",
                                 ds.name, b.id, ds.path);
@@ -256,9 +139,9 @@ public final class UnifiedStreamExperimentRunner {
                     int k = done.incrementAndGet();
                     System.out.printf(Locale.ROOT,
                             "[Unified] (%d/%d) %s | %s | %s | seed=%d → n=%d k=%.4f acc=%.4f thr=%.0f/s [%s]%n",
-                            k, work.size(), wi.block.id, wi.ds.name, wi.v.name, wi.seed,
-                            ra.result.instances, ra.result.kappa, ra.result.accuracy,
-                            ra.result.throughput, ra.result.status);
+                            k, work.size(), wi.block().id, wi.ds().name, wi.v().name, wi.seed(),
+                            ra.result().instances(), ra.result().kappa(), ra.result().accuracy(),
+                            ra.result().throughput(), ra.result().status());
                     sink.add(ra);
                     return ra;
                 }));
@@ -282,30 +165,17 @@ public final class UnifiedStreamExperimentRunner {
         return sorted;
     }
 
-    private static final Comparator<RunArtifacts> ARTIFACT_ORDER = (a, b) -> {
-        int c = a.result.blockId.compareTo(b.result.blockId);
-        if (c != 0) return c;
-        c = a.result.dataset.compareTo(b.result.dataset);
-        if (c != 0) return c;
-        c = a.result.variant.compareTo(b.result.variant);
-        if (c != 0) return c;
-        return Integer.compare(a.result.seed, b.result.seed);
-    };
-
-    static Path blockFolder(ExperimentConfig cfg, String blockId) {
-        String prefix = blockId;
-        int u = blockId.indexOf('_');
-        if (u > 0) prefix = blockId.substring(0, u);
-        return Paths.get(cfg.outputDir, prefix);
-    }
-
+    private static final Comparator<RunArtifacts> ARTIFACT_ORDER = Comparator
+            .comparing((RunArtifacts a) -> a.result().blockId())
+            .thenComparing(a -> a.result().dataset())
+            .thenComparing(a -> a.result().variant())
+            .thenComparingInt(a -> a.result().seed());
 
     private static final class RunWorker {
         private final ExperimentConfig cfg;
         private final WorkItem wi;
         private final long t0;
 
-        // Late-bound state, owned by this worker thread only.
         private InstanceStream stream;
         private InstancesHeader header;
         private FeatureSpace space;
@@ -347,8 +217,8 @@ public final class UnifiedStreamExperimentRunner {
         }
 
         private void openStream() {
-            stream = buildStream(wi.ds, wi.seed);
-            if (stream instanceof OptionHandler) ((OptionHandler) stream).prepareForUse();
+            stream = ComponentFactory.buildStream(wi.ds(), wi.seed());
+            if (stream instanceof OptionHandler h) h.prepareForUse();
             header = stream.getHeader();
             numFeatures = header.numAttributes() - 1;
             numClasses  = header.numClasses();
@@ -376,19 +246,20 @@ public final class UnifiedStreamExperimentRunner {
         }
 
         private void buildComponents() {
-            selector = buildSelector(wi.v, numFeatures, numClasses);
+            selector = ComponentFactory.buildSelector(wi.v(), numFeatures, numClasses);
             selector.initialize(warmupWindow, warmupLabels);
-            importance = new FeatureImportance(numFeatures, wi.v.w1, 0.3, 1e-6);
+            importance = new FeatureImportance(numFeatures, wi.v().w1, 0.3, 1e-6);
             buildFullFeatureRankerFromWarmup();
-            model = buildModel(wi.v, selector, header, numClasses, wi.seed, importance);
-            detector = buildDetector(wi.v, numFeatures);
+            model = ComponentFactory.buildModel(wi.v(), selector, header, numClasses, wi.seed(), importance);
+            detector = ComponentFactory.buildDetector(wi.v(), numFeatures);
             metrics = new MetricsCollector(numClasses, cfg.windowSize, cfg.ramSampleEvery);
             metrics.setModelSizeSupplier(model::modelByteSize);
             selectorDrivesModel = !(model instanceof DriftAwareEnsemble);
         }
 
+        /** Full-feature IG ranker feeding FeatureImportance (independent of the selector). */
         private void buildFullFeatureRankerFromWarmup() {
-            fullRankingPid = newPid(numFeatures, numClasses, wi.v.pidB2);
+            fullRankingPid = ComponentFactory.newPid(numFeatures, numClasses, wi.v().pidB2);
             fullRanker = new InformationGainRanker(numFeatures, fullRankingPid.getB2(), numClasses);
             for (int i = 0; i < warmupWindow.length; i++) {
                 if (!rowAllFinite(warmupWindow[i])) continue;
@@ -406,8 +277,8 @@ public final class UnifiedStreamExperimentRunner {
 
         private void attachRecorder() {
             recorder = new RunDetailedRecorder(
-                    wi.block.id, wi.ds.name, wi.v.name, wi.v.model, wi.v.selector, wi.v.detector,
-                    wi.seed, numFeatures, cfg.windowSize);
+                    wi.block().id, wi.ds().name, wi.v().name, wi.v().model, wi.v().selector, wi.v().detector,
+                    wi.seed(), numFeatures, cfg.windowSize);
             recorder.onInitialSelection(warmupCollected, model.getCurrentSelection());
             recorder.onImportanceSnapshot(warmupCollected, importance.getImportance(),
                     model.getCurrentSelection(), Set.of());
@@ -418,7 +289,7 @@ public final class UnifiedStreamExperimentRunner {
         }
 
         private long runPrequentialLoop() {
-            long effMax = effectiveMaxInstances(cfg, wi.ds);
+            long effMax = effectiveMaxInstances(cfg, wi.ds());
             DAARFWrapper daArf = (model instanceof DAARFWrapper d) ? d : null;
             DAARFWrapper.Counters prev = daArf == null ? null : daArf.counters();
 
@@ -505,8 +376,8 @@ public final class UnifiedStreamExperimentRunner {
                 daFull = d.getTotalFull();
                 daNoRep = d.getTotalNoReplacement();
             }
-            return new RunResult(wi.block.id, wi.ds.name, wi.v.name, wi.v.model,
-                    wi.v.selector, wi.v.detector, wi.seed, n,
+            return new RunResult(wi.block().id, wi.ds().name, wi.v().name, wi.v().model,
+                    wi.v().selector, wi.v().detector, wi.seed(), n,
                     snap.accuracyWindow(), snap.kappa(), snap.kappaCumulative(),
                     snap.accuracyOverall(), snap.kappaTemporal(),
                     snap.driftCount(),
@@ -516,8 +387,8 @@ public final class UnifiedStreamExperimentRunner {
         }
 
         private RunResult buildFailResult(Throwable t, long wall) {
-            return new RunResult(wi.block.id, wi.ds.name, wi.v.name, wi.v.model,
-                    wi.v.selector, wi.v.detector, wi.seed, 0,
+            return new RunResult(wi.block().id, wi.ds().name, wi.v().name, wi.v().model,
+                    wi.v().selector, wi.v().detector, wi.seed(), 0,
                     Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, 0,
                     0.0, 0.0, 0.0, 0.0, wall,
                     0, 0, 0, 0, 0, 0,
@@ -527,137 +398,15 @@ public final class UnifiedStreamExperimentRunner {
 
     private static long effectiveMaxInstances(ExperimentConfig cfg, DatasetSpec ds) {
         if (ds.maxInstances > 0) return ds.maxInstances;
-        if ("arff".equalsIgnoreCase(ds.type) && cfg.realDatasetsReadAll) return Long.MAX_VALUE;
+        if (ds.isArff() && cfg.realDatasetsReadAll) return Long.MAX_VALUE;
         return cfg.defaultMaxInstances;
     }
 
-
-    static InstanceStream buildStream(DatasetSpec ds, int seed) {
-        if ("arff".equalsIgnoreCase(ds.type)) {
-            ArffFileStream s = new ArffFileStream(ds.path, -1);
-            s.prepareForUse();
-            return s;
-        }
-        String g = ds.generator == null ? ds.name : ds.generator;
-        InstanceStream base;
-        switch (g.toUpperCase(Locale.ROOT)) {
-            case "SEA":
-                base = ds.numDrifts > 0
-                        ? SyntheticStreamFactory.createMultiDriftSEA(seed, ds.n, ds.numDrifts)
-                        : SyntheticStreamFactory.createSEA(seed, ds.n);
-                break;
-            case "STAGGER":
-                base = ds.numDrifts > 0
-                        ? SyntheticStreamFactory.createMultiDriftSTAGGER(seed, ds.n, ds.numDrifts)
-                        : SyntheticStreamFactory.createSTAGGER(seed, ds.n);
-                break;
-            case "HYPERPLANE":
-                base = SyntheticStreamFactory.createHyperplane(seed, ds.sigma, ds.n);
-                break;
-            case "RANDOMRBF":
-                base = SyntheticStreamFactory.createRandomRBF(seed, ds.speed, ds.n);
-                break;
-            case "CUSTOMFEATUREDRIFT":
-            case "FEATUREDRIFT":
-                base = SyntheticStreamFactory.createCustomFeatureDrift(seed, ds.driftFeatures, ds.sigma, ds.n);
-                break;
-            case "LED":
-            case "LEDDRIFT":
-                base = SyntheticStreamFactory.createLEDDrift(seed, ds.driftFeatures, ds.n);
-                break;
-            default: throw new IllegalArgumentException("Unknown generator: " + g);
-        }
-        return ds.noiseFeatures > 0
-                ? SyntheticStreamFactory.addNoiseFeatures(base, ds.noiseFeatures, seed)
-                : base;
-    }
-
-    static FeatureSelector buildSelector(VariantSpec v, int d, int numClasses) {
-        int k = StaticFeatureSelector.defaultK(d);
-        AdaptiveCount count = v.adaptiveCount ? new AdaptiveCount(v.countFdrQ, v.countMinSamples, v.countKMin) : null;
-        PiDDiscretizer pid = newPid(d, numClasses, v.pidB2);
-        FeatureSelector.RankerFactory ig = InformationGainRanker::new;
-        int wPostDrift = Math.max(50, v.wPostDrift);
-        int period = Math.max(100, v.periodicInterval);
-        switch (v.selector.toUpperCase(Locale.ROOT)) {
-            case "NONE":
-            case "NO_FS":
-            case "ALL":
-                return new NoFeatureSelection(d);
-            case "S1":
-                return count != null
-                        ? new StaticFeatureSelector(d, numClasses, pid, ig, count)
-                        : new StaticFeatureSelector(d, numClasses, k, pid, ig);
-            case "S2":
-                return count != null
-                        ? new AlarmTriggeredSelector(d, numClasses, wPostDrift, pid, ig,
-                                AlarmTriggeredSelector.DEFAULT_DRIFT_DECAY, AlarmTriggeredSelector.DEFAULT_TIE_EPSILON, count)
-                        : new AlarmTriggeredSelector(d, numClasses, k, wPostDrift, pid, ig);
-            case "S3":
-                return count != null
-                        ? new PeriodicSelector(d, numClasses, period, 100, pid, ig, PeriodicSelector.DEFAULT_TIE_EPSILON, count)
-                        : new PeriodicSelector(d, numClasses, k, period, 100, pid, ig);
-            case "S4":
-                return count != null
-                        ? new DriftAwareSelector(d, numClasses, period, 100, wPostDrift, pid, ig,
-                                DriftAwareSelector.DEFAULT_TIE_EPSILON, DriftAwareSelector.DEFAULT_DRIFT_DECAY, count)
-                        : new DriftAwareSelector(d, numClasses, k, period, 100, wPostDrift, pid, ig);
-            default: throw new IllegalArgumentException("Unknown selector: " + v.selector);
-        }
-    }
-
-    private static PiDDiscretizer newPid(int d, int numClasses, int b2) {
-        return new PiDDiscretizer(d, numClasses, 64, b2, 500, 1000);
-    }
-
-    static TwoLevelDriftDetector buildDetector(VariantSpec v, int numFeatures) {
-        TwoLevelDriftDetector.Config c = new TwoLevelDriftDetector.Config(numFeatures);
-        c.level1Delta = v.detectorDelta;
-        c.kswinAlpha = v.kswinAlpha;
-        c.kswinWindowSize = Math.max(10, v.kswinWindow);
-        switch (v.detector.toUpperCase(Locale.ROOT)) {
-            case "ADWIN":  c.level1Type = TwoLevelDriftDetector.Level1Type.ADWIN;  break;
-            case "HDDM_A": c.level1Type = TwoLevelDriftDetector.Level1Type.HDDM_A; break;
-            case "HDDM_W": c.level1Type = TwoLevelDriftDetector.Level1Type.HDDM_W; break;
-            case "KSWIN":
-                c.level1Type = TwoLevelDriftDetector.Level1Type.ADWIN;
-                c.level1Delta = Math.min(c.level1Delta, 1e-4);
-                break;
-            default: throw new IllegalArgumentException("Unknown detector: " + v.detector);
-        }
-        return new TwoLevelDriftDetector(c);
-    }
-
-    static ModelWrapper buildModel(VariantSpec v, FeatureSelector selector,
-                                   InstancesHeader header, int numClasses,
-                                   int seed, FeatureImportance importance) {
-        String key = v.model.toUpperCase(Locale.ROOT).replace('_', '-');
-        boolean noExternalFeatureSelection = isNoFeatureSelection(v.selector);
-        switch (key) {
-            case "HT":            return new HoeffdingTreeWrapper(selector, header,
-                                          200, 0.01, false, seed);
-            case "ARF":           return new ARFWrapper(selector, header,
-                                          v.ensembleSize, v.lambda, false, !noExternalFeatureSelection,
-                                          seed);
-            case "SRP":           return new SRPWrapper(selector, header,
-                                          v.ensembleSize, v.lambda, false, !noExternalFeatureSelection,
-                                          seed);
-            case "MAJORITY":
-            case "MAJORITYCLASS": return new MajorityClassWrapper(selector, numClasses);
-            case "NOCHANGE":      return new NoChangeWrapper(selector, numClasses);
-            case "DA-SRP-A":      return newDASRP(v, selector, header, seed, null, false);
-            case "DA-SRP-AB":     return newDASRP(v, selector, header, seed, importance, false);
-            case "DA-SRP-ABC":    return newDASRP(v, selector, header, seed, importance, true);
-            case "DA-ARF-A":      return newDAARF(v, selector, header, numClasses, seed, null);
-            case "DA-ARF":        return newDAARF(v, selector, header, numClasses, seed, importance);
-            default: throw new IllegalArgumentException("Unknown model: " + v.model);
-        }
-    }
-
+    /** MOA's HDDM_W_Test keeps counters in static fields, so HDDM_W runs are serialised. */
     private static final Object SHARED_DETECTOR_LOCK = new Object();
 
     private static boolean usesSharedStateDetector(WorkItem wi) {
-        String d = wi.v.detector == null ? "" : wi.v.detector.toUpperCase(Locale.ROOT);
+        String d = wi.v().detector == null ? "" : wi.v().detector.toUpperCase(Locale.ROOT);
         return d.contains("HDDM_W");
     }
 
@@ -667,440 +416,7 @@ public final class UnifiedStreamExperimentRunner {
         }
     }
 
-    private static boolean isNoFeatureSelection(String selector) {
-        String key = selector == null ? "" : selector.toUpperCase(Locale.ROOT).replace('-', '_');
-        return "NONE".equals(key) || "NO_FS".equals(key) || "ALL".equals(key);
-    }
-
-    private static ModelWrapper newDASRP(VariantSpec v, FeatureSelector selector,
-                                         InstancesHeader header, int seed,
-                                         FeatureImportance importance, boolean useTopK) {
-        int origDim = header.numAttributes() - 1;
-        DriftAwareParams p = new DriftAwareParams(v.ensembleSize, v.lambda, 1000, v.topKFraction,
-                v.unstableImportanceQuantile, v.surgicalReplacementTolerance,
-                new DriftAwareParams.SubspaceParams(NativeDriftAwareSRP.defaultSubspaceSize(origDim),
-                        v.importancePower, v.samplingBeta),
-                new DriftAwareParams.TreeParams(50, 0.01, true, 1e-4, 1e-5));
-        NativeDriftAwareSRP.Options o = new NativeDriftAwareSRP.Options(v.tau,
-                useTopK ? v.correctionAlpha : 0.0, v.maxBlendAlpha, v.unlocalizedFallbackFraction);
-        return new NativeDriftAwareSRP(selector, header, header.numClasses(), p, o, seed, importance);
-    }
-
-    private static DAARFWrapper newDAARF(VariantSpec v, FeatureSelector selector,
-                                         InstancesHeader header, int numClasses,
-                                         int seed, FeatureImportance importance) {
-        int origDim = header.numAttributes() - 1;
-        int sub;
-        if (v.daArfSubspaceSize > 0) {
-            sub = v.daArfSubspaceSize;
-        } else if (v.daArfSubspaceFraction > 0.0) {
-            sub = Math.max(2, (int) Math.ceil(v.daArfSubspaceFraction * origDim));
-        } else {
-            sub = Math.max(2, (int) Math.ceil(Math.sqrt(origDim)));
-        }
-        sub = Math.min(sub, origDim);
-        DriftAwareParams p = new DriftAwareParams(v.ensembleSize, v.lambda, 1000, v.topKFraction,
-                v.unstableImportanceQuantile, v.surgicalReplacementTolerance,
-                new DriftAwareParams.SubspaceParams(sub, v.importancePower, v.samplingBeta),
-                new DriftAwareParams.TreeParams(v.daArfTreeGracePeriod, v.daArfTreeSplitConfidence,
-                        v.daArfUseBackground, v.daArfWarningDelta, v.daArfDriftDelta));
-        DAARFWrapper.ExternalActionMode mode = "SURGICAL".equalsIgnoreCase(v.daArfExternalMode)
-                ? DAARFWrapper.ExternalActionMode.SURGICAL
-                : DAARFWrapper.ExternalActionMode.RESET;
-        return new DAARFWrapper(selector, header, numClasses, p, mode, seed, importance);
-    }
-
-
-    private static void writeRunsRaw(ExperimentConfig cfg, List<RunArtifacts> sorted) throws Exception {
-        Path out = Paths.get(cfg.outputDir, "runs_raw.csv");
-        try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
-            w.println("block,dataset,variant,model,selector,detector,seed,instances,"
-                    + "accuracy,kappa,kappa_cumulative,accuracy_cumulative,kappa_temporal_final,drift_count,ram_hours_gb,peak_mb,throughput,step_throughput,wall_ms,"
-                    + "ext_keep_count,ext_full_count,da_kept,da_surgical,da_full,da_no_replacement,"
-                    + "status,error");
-            for (RunArtifacts ra : sorted) {
-                RunResult r = ra.result;
-                w.printf(Locale.ROOT,
-                        "%s,%s,%s,%s,%s,%s,%d,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%.9e,%.6f,%.2f,%.2f,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
-                        r.blockId, r.dataset, r.variant, r.model, r.selector, r.detector,
-                        r.seed, r.instances,
-                        r.accuracy, r.kappa, r.kappaCumulative, r.accuracyCumulative,
-                        r.kappaTemporalFinal, r.driftCount,
-                        r.ramHoursGB, r.peakMB, r.throughput, r.stepThroughput, r.wallMillis,
-                        r.extKeepCount, r.extFullCount,
-                        r.daSrpKept, r.daSrpSurgical, r.daSrpFull, r.daSrpNoReplacement,
-                        r.status, r.error == null ? "" : r.error.replace(',', ';').replace('\n', ' '));
-            }
-        }
-        System.out.println("[Unified] per-run   -> " + out);
-    }
-
-
-    private static void writeMasterAndBlockSummaries(ExperimentConfig cfg, List<RunArtifacts> sorted) throws Exception {
-        Map<String, List<RunArtifacts>> agg = new LinkedHashMap<>();
-        for (RunArtifacts ra : sorted) {
-            if (!ra.ok()) continue;
-            String key = ra.result.blockId + "|" + ra.result.dataset + "|" + ra.result.variant;
-            agg.computeIfAbsent(key, k -> new ArrayList<>()).add(ra);
-        }
-        List<String> keys = new ArrayList<>(agg.keySet());
-        keys.sort(String::compareTo);
-
-        Path master = Paths.get(cfg.outputDir, "master_summary.csv");
-        try (PrintWriter w = new PrintWriter(new FileWriter(master.toFile()))) {
-            w.println(summaryHeader());
-            for (String k : keys) w.println(summaryRow(agg.get(k)));
-        }
-        System.out.println("[Unified] master    -> " + master);
-
-        Map<String, List<String>> rowsByBlock = new LinkedHashMap<>();
-        Map<String, String> outFileByBlock = new HashMap<>();
-        for (Block b : cfg.blocks) {
-            outFileByBlock.put(b.id, b.outputFile != null ? b.outputFile : (b.id + ".csv"));
-        }
-        for (String k : keys) {
-            String blockId = k.substring(0, k.indexOf('|'));
-            rowsByBlock.computeIfAbsent(blockId, kk -> new ArrayList<>()).add(summaryRow(agg.get(k)));
-        }
-        for (Map.Entry<String, List<String>> e : rowsByBlock.entrySet()) {
-            String file = outFileByBlock.getOrDefault(e.getKey(), e.getKey() + ".csv");
-            Path folder = blockFolder(cfg, e.getKey());
-            Files.createDirectories(folder);
-            Path p = folder.resolve(file);
-            try (PrintWriter w = new PrintWriter(new FileWriter(p.toFile()))) {
-                w.println(summaryHeader());
-                for (String row : e.getValue()) w.println(row);
-            }
-            System.out.println("[Unified] block " + e.getKey() + " -> " + p);
-        }
-    }
-
-    private static String summaryHeader() {
-        return "block,dataset,variant,model,selector,detector,num_seeds,instances_mean,"
-                + "accuracy_mean,accuracy_std,kappa_mean,kappa_std,"
-                + "kappa_cumulative_mean,kappa_cumulative_std,"
-                + "accuracy_cumulative_mean,accuracy_cumulative_std,"
-                + "kappa_temporal_final_mean,kappa_temporal_final_std,"
-                + "drift_count_mean,drift_count_std,ram_hours_gb_mean,ram_hours_gb_std,"
-                + "peak_mb_mean,throughput_mean,step_throughput_mean,wall_ms_mean,"
-                + "ext_keep_count_mean,ext_full_count_mean,"
-                + "da_kept_mean,da_surgical_mean,da_full_mean,da_no_replacement_mean,"
-                + "kappa_temporal_windowed_mean,kappa_temporal_windowed_std,"
-                + "recovery_time_mean,recovery_time_std,"
-                + "recovery_max_drop_mean,recovery_max_drop_std,"
-                + "recovery_recovered_mean,recovery_unrecovered_mean,"
-                + "recovery_nodrop_mean,recovery_cancelled_mean,"
-                + "feature_stability_mean,feature_stability_std,"
-                + "selection_changes_mean,selection_changes_std,"
-                + "drift_alarms_mean,drift_alarms_std,"
-                + "mean_selected_feature_count";
-    }
-
-    private static double[] outcomeCounts(List<RunArtifacts> rs,
-                                          RunDetailedRecorder.RecoveryOutcome outcome) {
-        return doubles(rs, r -> r.recorder == null
-                ? Double.NaN
-                : (double) r.recorder.recoveryOutcomeCount(outcome));
-    }
-
-    private static String summaryRow(List<RunArtifacts> rs) {
-        RunResult any = rs.get(0).result;
-        double[] inst = doubles(rs, r -> (double) r.result.instances);
-        double[] acc  = doubles(rs, r -> r.result.accuracy);
-        double[] kap  = doubles(rs, r -> r.result.kappa);
-        double[] kcum = doubles(rs, r -> r.result.kappaCumulative);
-        double[] acum = doubles(rs, r -> r.result.accuracyCumulative);
-        double[] kper = doubles(rs, r -> r.result.kappaTemporalFinal);
-        double[] dc   = doubles(rs, r -> (double) r.result.driftCount);
-        double[] rh   = doubles(rs, r -> r.result.ramHoursGB);
-        double[] peak = doubles(rs, r -> r.result.peakMB);
-        double[] thr  = doubles(rs, r -> r.result.throughput);
-        double[] sthr = doubles(rs, r -> r.result.stepThroughput);
-        double[] wall = doubles(rs, r -> (double) r.result.wallMillis);
-        double[] xk   = doubles(rs, r -> (double) r.result.extKeepCount);
-        double[] xf   = doubles(rs, r -> (double) r.result.extFullCount);
-        double[] dak  = doubles(rs, r -> (double) r.result.daSrpKept);
-        double[] das  = doubles(rs, r -> (double) r.result.daSrpSurgical);
-        double[] daf  = doubles(rs, r -> (double) r.result.daSrpFull);
-        double[] dan  = doubles(rs, r -> (double) r.result.daSrpNoReplacement);
-
-        double[] tkap = doubles(rs, r -> r.recorder == null ? Double.NaN : r.recorder.meanWindowedTemporalKappa());
-        double[] recT = doubles(rs, r -> r.recorder == null ? Double.NaN : r.recorder.meanRecoveryLength());
-        double[] stab = doubles(rs, r -> r.recorder == null ? Double.NaN : r.recorder.averageStabilityRatio());
-        double[] sch  = doubles(rs, r -> r.recorder == null ? Double.NaN : (double) r.recorder.selectionChangeCount());
-        double[] dal  = doubles(rs, r -> r.recorder == null ? Double.NaN : (double) r.recorder.driftAlarms.size());
-        double[] msel = doubles(rs, r -> r.recorder == null ? Double.NaN : r.recorder.meanSelectedFeatureCount());
-
-        double[] drop = doubles(rs, r -> r.recorder == null ? Double.NaN : r.recorder.meanMaxDrop());
-        double[] nRec = outcomeCounts(rs, RunDetailedRecorder.RecoveryOutcome.RECOVERED);
-        double[] nUnr = outcomeCounts(rs, RunDetailedRecorder.RecoveryOutcome.UNRECOVERED);
-        double[] nNod = outcomeCounts(rs, RunDetailedRecorder.RecoveryOutcome.NO_DROP);
-        double[] nCan = outcomeCounts(rs, RunDetailedRecorder.RecoveryOutcome.CANCELLED);
-
-        return String.format(Locale.ROOT,
-                "%s,%s,%s,%s,%s,%s,%d,%.0f,"
-                        + "%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,"
-                        + "%.2f,%.2f,%.9e,%.9e,"
-                        + "%.6f,%.2f,%.2f,%.0f,"
-                        + "%.2f,%.2f,"
-                        + "%.2f,%.2f,%.2f,%.2f,"
-                        + "%s,%s,%s,%s,"
-                        + "%s,%s,%.2f,%.2f,%.2f,%.2f,"
-                        + "%s,%s,%s,%s,%s,%s,%s",
-                any.blockId, any.dataset, any.variant, any.model, any.selector, any.detector,
-                rs.size(), mean(inst),
-                mean(acc), std(acc), mean(kap), std(kap), mean(kcum), std(kcum),
-                mean(acum), std(acum),
-                mean(kper), std(kper),
-                mean(dc), std(dc), mean(rh), std(rh),
-                mean(peak), mean(thr), mean(sthr), mean(wall),
-                mean(xk), mean(xf),
-                mean(dak), mean(das), mean(daf), mean(dan),
-                fmt(meanNan(tkap)), fmt(stdNan(tkap)),
-                fmt(meanNan(recT)), fmt(stdNan(recT)),
-                fmt(meanNan(drop)), fmt(stdNan(drop)),
-                mean(nRec), mean(nUnr), mean(nNod), mean(nCan),
-                fmt(meanNan(stab)), fmt(stdNan(stab)),
-                fmt(meanNan(sch)),  fmt(stdNan(sch)),
-                fmt(meanNan(dal)),  fmt(stdNan(dal)),
-                fmt(meanNan(msel)));
-    }
-
-
-    private static void writeDetailedPerBlockCsvs(ExperimentConfig cfg, List<RunArtifacts> sorted) throws Exception {
-        Map<String, List<RunArtifacts>> byBlock = new LinkedHashMap<>();
-        for (RunArtifacts ra : sorted) {
-            if (!ra.ok() || ra.recorder == null) continue;
-            byBlock.computeIfAbsent(ra.result.blockId, k -> new ArrayList<>()).add(ra);
-        }
-        for (Map.Entry<String, List<RunArtifacts>> e : byBlock.entrySet()) {
-            Path folder = blockFolder(cfg, e.getKey());
-            Files.createDirectories(folder);
-            List<RunArtifacts> runs = e.getValue();
-            writeWindows(folder.resolve("windows.csv"), runs);
-            writeDriftAlarms(folder.resolve("drift_alarms.csv"), runs);
-            writeFeatureSelections(folder.resolve("feature_selections.csv"), runs);
-            writeFeatureImportance(folder.resolve("feature_importance.csv"), runs);
-            writeRecoveryTime(folder.resolve("recovery_time.csv"), runs);
-            writeAdaptationEvents(folder.resolve("adaptation_events.csv"), runs);
-            System.out.println("[Unified] detailed " + e.getKey() + " -> " + folder);
-        }
-    }
-
-    private static void writeWindows(Path out, List<RunArtifacts> runs) throws Exception {
-        try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
-            w.println("block,dataset,variant,model,selector,detector,seed,"
-                    + "window_id,start_instance,end_instance,"
-                    + "accuracy,kappa,kappa_temporal,"
-                    + "ram_hours_gb,peak_mb,throughput,predict_latency_us,"
-                    + "drift_count_in_window,total_drift_count");
-            for (RunArtifacts ra : runs) {
-                RunResult r = ra.result;
-                for (RunDetailedRecorder.WindowRow row : ra.recorder.windows) {
-                    w.printf(Locale.ROOT,
-                            "%s,%s,%s,%s,%s,%s,%d,%d,%d,%d,%.6f,%.6f,%.6f,%.9e,%.6f,%.2f,%.3f,%d,%d%n",
-                            r.blockId, r.dataset, r.variant, r.model, r.selector, r.detector,
-                            r.seed, row.windowId, row.startInstance, row.endInstance,
-                            row.accuracy, row.kappa, row.kappaTemporal,
-                            row.ramHoursGB, row.peakMB, row.throughput, row.predictLatencyMicros,
-                            row.driftCountInWindow, row.totalDriftCount);
-                }
-            }
-        }
-    }
-
-    private static void writeDriftAlarms(Path out, List<RunArtifacts> runs) throws Exception {
-        try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
-            w.println("block,dataset,variant,model,selector,detector,seed,"
-                    + "instance_index,global_alarm,drifting_features,num_drifting_features,"
-                    + "error_at_alarm,window_accuracy_before,window_accuracy_after");
-            for (RunArtifacts ra : runs) {
-                RunResult r = ra.result;
-                List<RunDetailedRecorder.DriftAlarmRow> rows = new ArrayList<>(ra.recorder.driftAlarms);
-                rows.sort(Comparator.comparingLong(a -> a.instanceIndex));
-                for (RunDetailedRecorder.DriftAlarmRow row : rows) {
-                    w.printf(Locale.ROOT,
-                            "%s,%s,%s,%s,%s,%s,%d,%d,%d,%s,%d,%s,%s,%s%n",
-                            r.blockId, r.dataset, r.variant, r.model, r.selector, r.detector,
-                            r.seed, row.instanceIndex,
-                            row.globalAlarm ? 1 : 0,
-                            joinPipe(row.driftingFeatures), row.numDriftingFeatures,
-                            fmt(row.errorAtAlarm),
-                            fmt(row.windowAccuracyBefore), fmt(row.windowAccuracyAfter));
-                }
-            }
-        }
-    }
-
-    private static void writeFeatureSelections(Path out, List<RunArtifacts> runs) throws Exception {
-        try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
-            w.println("block,dataset,variant,model,selector,detector,seed,"
-                    + "instance_index,trigger_type,selected_features,selected_feature_count,"
-                    + "changed_features,jaccard_to_previous,stability_ratio");
-            for (RunArtifacts ra : runs) {
-                RunResult r = ra.result;
-                List<RunDetailedRecorder.SelectionRow> rows = new ArrayList<>(ra.recorder.selections);
-                rows.sort(Comparator.comparingLong(a -> a.instanceIndex));
-                for (RunDetailedRecorder.SelectionRow row : rows) {
-                    w.printf(Locale.ROOT,
-                            "%s,%s,%s,%s,%s,%s,%d,%d,%s,%s,%d,%s,%s,%s%n",
-                            r.blockId, r.dataset, r.variant, r.model, r.selector, r.detector,
-                            r.seed, row.instanceIndex,
-                            row.triggerType,
-                            joinPipe(row.selectedFeatures), row.selectedFeatureCount,
-                            joinPipe(row.changedFeatures),
-                            fmt(row.jaccardToPrevious),
-                            fmt(row.stabilityRatio));
-                }
-            }
-        }
-    }
-
-    private static void writeFeatureImportance(Path out, List<RunArtifacts> runs) throws Exception {
-        try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
-            w.println("block,dataset,variant,model,selector,detector,seed,"
-                    + "instance_index,feature_index,importance,rank,is_selected,is_drifting");
-            for (RunArtifacts ra : runs) {
-                RunResult r = ra.result;
-                List<RunDetailedRecorder.ImportanceRow> rows = new ArrayList<>(ra.recorder.importanceSnapshots);
-                rows.sort((a, b) -> {
-                    int c = Long.compare(a.instanceIndex, b.instanceIndex);
-                    return c != 0 ? c : Integer.compare(a.featureIndex, b.featureIndex);
-                });
-                for (RunDetailedRecorder.ImportanceRow row : rows) {
-                    w.printf(Locale.ROOT,
-                            "%s,%s,%s,%s,%s,%s,%d,%d,%d,%s,%d,%d,%d%n",
-                            r.blockId, r.dataset, r.variant, r.model, r.selector, r.detector,
-                            r.seed, row.instanceIndex, row.featureIndex,
-                            fmt(row.importance), row.rank,
-                            row.isSelected ? 1 : 0, row.isDrifting ? 1 : 0);
-                }
-            }
-        }
-    }
-
-    private static void writeRecoveryTime(Path out, List<RunArtifacts> runs) throws Exception {
-        try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
-            w.println("block,dataset,variant,model,selector,detector,seed,"
-                    + "drift_id,drift_instance,outcome,drop_instance,instances_to_drop,"
-                    + "recovered_instance,recovery_length,"
-                    + "baseline_accuracy_before_drift,threshold_accuracy,"
-                    + "max_drop,area_under_recovery_curve");
-            for (RunArtifacts ra : runs) {
-                RunResult r = ra.result;
-                List<RunDetailedRecorder.RecoveryRow> rows = new ArrayList<>(ra.recorder.recoveries);
-                rows.sort(Comparator.comparingLong(a -> a.driftInstance));
-                for (RunDetailedRecorder.RecoveryRow row : rows) {
-                    w.printf(Locale.ROOT,
-                            "%s,%s,%s,%s,%s,%s,%d,%d,%d,%s,%d,%d,%d,%d,%s,%s,%s,%s%n",
-                            r.blockId, r.dataset, r.variant, r.model, r.selector, r.detector,
-                            r.seed, row.driftId, row.driftInstance,
-                            row.outcome, row.dropInstance, row.instancesToDrop,
-                            row.recoveredInstance, row.recoveryLength,
-                            fmt(row.baselineAccuracyBeforeDrift),
-                            fmt(row.thresholdAccuracy),
-                            fmt(row.maxDrop),
-                            fmt(row.areaUnderRecoveryCurve));
-                }
-            }
-        }
-    }
-
-    private static void writeAdaptationEvents(Path out, List<RunArtifacts> runs) throws Exception {
-        try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
-            w.println("block,dataset,variant,model,selector,detector,seed,"
-                    + "instance_index,event_type,"
-                    + "kept_count,surgical_count,full_replacement_count,no_replacement_count,"
-                    + "ext_keep_count,ext_full_count,"
-                    + "per_learner_action,per_learner_overlap,per_learner_subspace");
-            for (RunArtifacts ra : runs) {
-                RunResult r = ra.result;
-                List<RunDetailedRecorder.AdaptationRow> rows = new ArrayList<>(ra.recorder.adaptations);
-                rows.sort(Comparator.comparingLong(a -> a.instanceIndex));
-                for (RunDetailedRecorder.AdaptationRow row : rows) {
-                    w.printf(Locale.ROOT,
-                            "%s,%s,%s,%s,%s,%s,%d,%d,%s,%d,%d,%d,%d,%d,%d,%s,%s,%s%n",
-                            r.blockId, r.dataset, r.variant, r.model, r.selector, r.detector,
-                            r.seed, row.instanceIndex, row.eventType,
-                            row.keptCount, row.surgicalCount,
-                            row.fullReplacementCount, row.noReplacementCount,
-                            row.extKeepCount, row.extFullCount,
-                            row.perLearnerAction == null ? "" : row.perLearnerAction,
-                            row.perLearnerOverlap == null ? "" : row.perLearnerOverlap,
-                            row.perLearnerSubspace == null ? "" : row.perLearnerSubspace);
-                }
-            }
-        }
-    }
-
-
-    private static void writeStatisticalTests(ExperimentConfig cfg, List<RunArtifacts> sorted) throws Exception {
-        Map<String, List<RunArtifacts>> byBlock = new LinkedHashMap<>();
-        for (RunArtifacts ra : sorted) {
-            if (!ra.ok()) continue;
-            byBlock.computeIfAbsent(ra.result.blockId, k -> new ArrayList<>()).add(ra);
-        }
-        if (byBlock.isEmpty()) {
-            System.err.println("[Unified] no OK runs — skipping statistical analysis.");
-            return;
-        }
-        BlockStatisticalAnalysis analyser = new BlockStatisticalAnalysis(cfg.statisticalAlpha);
-        for (Map.Entry<String, List<RunArtifacts>> e : byBlock.entrySet()) {
-            Path folder = blockFolder(cfg, e.getKey()).resolve("stat_tests");
-            try {
-                analyser.analyseBlock(e.getKey(), e.getValue(), folder);
-                System.out.println("[Unified] stat tests " + e.getKey() + " -> " + folder);
-            } catch (Exception ex) {
-                System.err.println("[Unified] stat tests for " + e.getKey() + " failed: " + ex);
-            }
-        }
-    }
-
-
-    private static String joinPipe(int[] vs) {
-        if (vs == null || vs.length == 0) return "";
-        StringJoiner sj = new StringJoiner("|");
-        for (int v : vs) sj.add(Integer.toString(v));
-        return sj.toString();
-    }
-
-    @FunctionalInterface
-    private interface ToDouble { double apply(RunArtifacts r); }
-
-    private static double[] doubles(List<RunArtifacts> rs, ToDouble f) {
-        double[] out = new double[rs.size()];
-        for (int i = 0; i < rs.size(); i++) out[i] = f.apply(rs.get(i));
-        return out;
-    }
-
-    private static double mean(double[] x) {
-        if (x.length == 0) return 0.0;
-        double s = 0.0;
-        for (double v : x) s += v;
-        return s / x.length;
-    }
-
-    private static double std(double[] x) {
-        if (x.length < 2) return 0.0;
-        double m = mean(x), s = 0.0;
-        for (double v : x) s += (v - m) * (v - m);
-        return Math.sqrt(s / (x.length - 1));
-    }
-
-    private static double meanNan(double[] x) {
-        double s = 0.0; int n = 0;
-        for (double v : x) if (Double.isFinite(v)) { s += v; n++; }
-        return n == 0 ? Double.NaN : s / n;
-    }
-
-    private static double stdNan(double[] x) {
-        double m = meanNan(x);
-        if (Double.isNaN(m)) return Double.NaN;
-        double s = 0.0; int n = 0;
-        for (double v : x) if (Double.isFinite(v)) { s += (v - m) * (v - m); n++; }
-        return n < 2 ? 0.0 : Math.sqrt(s / (n - 1));
-    }
-
+    /** Level-2 KS p-values mapped to a [0,1] drift-strength proxy (1 - p). */
     private static double[] invertPValues(double[] pValues, int expectedLength) {
         double[] out = new double[expectedLength];
         if (pValues == null || pValues.length != expectedLength) return out;
@@ -1112,9 +428,5 @@ public final class UnifiedStreamExperimentRunner {
             out[i] = 1.0 - p;
         }
         return out;
-    }
-
-    private static String fmt(double v) {
-        return Double.isNaN(v) ? "NaN" : String.format(Locale.ROOT, "%.6f", v);
     }
 }

@@ -1,4 +1,4 @@
-package thesis.experiments;
+package thesis.experiments.output;
 
 import thesis.evaluation.MetricsCollector;
 

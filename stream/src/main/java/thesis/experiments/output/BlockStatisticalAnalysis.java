@@ -1,4 +1,4 @@
-package thesis.experiments;
+package thesis.experiments.output;
 
 import thesis.evaluation.CDDiagramExporter;
 import thesis.evaluation.FriedmanTest;
@@ -51,7 +51,7 @@ public final class BlockStatisticalAnalysis {
         this.alpha = alpha;
     }
 
-    public void analyseBlock(String blockId, List<UnifiedStreamExperimentRunner.RunArtifacts> runs,
+    public void analyseBlock(String blockId, List<RunArtifacts> runs,
                              Path outDir) throws IOException {
         if (runs == null) runs = Collections.emptyList();
         Files.createDirectories(outDir);
@@ -84,7 +84,7 @@ public final class BlockStatisticalAnalysis {
     // Short note
 
     private void analyseMetric(String blockId, Metric m,
-                               List<UnifiedStreamExperimentRunner.RunArtifacts> runs,
+                               List<RunArtifacts> runs,
                                Path outDir,
                                PrintWriter friedmanW, PrintWriter nemenyiW,
                                PrintWriter wilcoxonW, PrintWriter ranksW,
@@ -94,15 +94,15 @@ public final class BlockStatisticalAnalysis {
         TreeSet<String> variantSet = new TreeSet<>();
         TreeSet<String> datasetSet = new TreeSet<>();
         Map<String, Map<String, Double>> byVariant = new LinkedHashMap<>();
-        for (UnifiedStreamExperimentRunner.RunArtifacts ra : runs) {
+        for (RunArtifacts ra : runs) {
             if (!ra.ok()) continue;
-            UnifiedStreamExperimentRunner.RunResult r = ra.result;
+            RunResult r = ra.result();
             double v = extractMetric(m, ra);
             if (!Double.isFinite(v)) continue;
-            variantSet.add(r.variant);
-            datasetSet.add(r.dataset);
-            String key = r.dataset + "|" + r.seed;
-            byVariant.computeIfAbsent(r.variant, k -> new LinkedHashMap<>()).put(key, v);
+            variantSet.add(r.variant());
+            datasetSet.add(r.dataset());
+            String key = r.dataset() + "|" + r.seed();
+            byVariant.computeIfAbsent(r.variant(), k -> new LinkedHashMap<>()).put(key, v);
         }
         List<String> variants = new ArrayList<>(variantSet);
         List<String> datasets = new ArrayList<>(datasetSet);
@@ -212,16 +212,16 @@ public final class BlockStatisticalAnalysis {
     }
 
 
-    private static double extractMetric(Metric m, UnifiedStreamExperimentRunner.RunArtifacts ra) {
-        UnifiedStreamExperimentRunner.RunResult r = ra.result;
+    private static double extractMetric(Metric m, RunArtifacts ra) {
+        RunResult r = ra.result();
         switch (m) {
-            case ACCURACY:       return r.accuracy;
-            case KAPPA:          return r.kappa;
-            case KAPPA_TEMPORAL: return ra.recorder == null
-                    ? Double.NaN : ra.recorder.meanWindowedTemporalKappa();
-            case RECOVERY_TIME:  return ra.recorder == null ? Double.NaN : ra.recorder.meanRecoveryLength();
-            case RECOVERY_MAX_DROP: return ra.recorder == null ? Double.NaN : ra.recorder.meanMaxDrop();
-            case RAM_HOURS_GB:   return r.ramHoursGB;
+            case ACCURACY:       return r.accuracy();
+            case KAPPA:          return r.kappa();
+            case KAPPA_TEMPORAL: return ra.recorder() == null
+                    ? Double.NaN : ra.recorder().meanWindowedTemporalKappa();
+            case RECOVERY_TIME:  return ra.recorder() == null ? Double.NaN : ra.recorder().meanRecoveryLength();
+            case RECOVERY_MAX_DROP: return ra.recorder() == null ? Double.NaN : ra.recorder().meanMaxDrop();
+            case RAM_HOURS_GB:   return r.ramHoursGB();
             default: return Double.NaN;
         }
     }
