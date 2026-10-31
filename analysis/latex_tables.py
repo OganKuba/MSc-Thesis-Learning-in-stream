@@ -1,5 +1,4 @@
 from __future__ import annotations
-from pathlib import Path
 import numpy as np
 import pandas as pd
 
@@ -99,37 +98,3 @@ def df_to_booktabs(df: pd.DataFrame, ndigits=3, bold_max_per_row=False, index_na
     lines.append("\\end{tabular}")
     return "\n".join(lines)
 
-
-def matrix_table_with_baselines(
-    df: pd.DataFrame, baseline_rows: dict | None = None,
-    ndigits=3, bold_max_per_row=True, index_name=None,
-) -> str:
-    df = df.copy()
-    if index_name is not None:
-        df.index.name = index_name
-    cols = list(df.columns)
-    align = "l" + "c" * len(cols)
-    lines = [f"\\begin{{tabular}}{{{align}}}", "\\toprule"]
-    lines.append(" & ".join([_escape(df.index.name or "")] + [_escape(c) for c in cols]) + " \\\\")
-    lines.append("\\midrule")
-    for idx, row in df.iterrows():
-        cells = [_escape(idx)]
-        arr = np.array([float(v) if not (isinstance(v, float) and np.isnan(v)) else np.nan for v in row.values], dtype=float)
-        max_idx = -1 if np.all(np.isnan(arr)) else int(np.nanargmax(arr))
-        for j, v in enumerate(row):
-            txt = _fmt_num(v, ndigits=ndigits)
-            if bold_max_per_row and j == max_idx:
-                txt = _bold(txt)
-            cells.append(txt)
-        lines.append(" & ".join(cells) + " \\\\")
-    if baseline_rows:
-        lines.append("\\midrule")
-        for label, row in baseline_rows.items():
-            cells = [_escape(label)]
-            for c in cols:
-                v = row.get(c, np.nan)
-                cells.append(_fmt_num(v, ndigits=ndigits))
-            lines.append(" & ".join(cells) + " \\\\")
-    lines.append("\\bottomrule")
-    lines.append("\\end{tabular}")
-    return "\n".join(lines)

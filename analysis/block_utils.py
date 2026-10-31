@@ -67,22 +67,6 @@ def metric_pivot(block: str, summary: pd.DataFrame, metric_col: str,
     return pv
 
 
-# Window helpers
-
-def aggregate_windows(window: pd.DataFrame, metric: str = "accuracy",
-                      group_keys=("dataset", "variant", "window_id"),
-                      x_col: str = "end_instance") -> pd.DataFrame:
-    """Mean a window-level metric across seeds, keeping start/end instance."""
-    if window is None or metric not in window.columns:
-        return pd.DataFrame()
-    keys = list(group_keys)
-    agg_cols = [metric]
-    if x_col in window.columns and x_col not in keys:
-        agg_cols = [metric, x_col]
-    agg = window.groupby(keys, as_index=False)[agg_cols].mean()
-    return agg.sort_values(keys)
-
-
 # LaTeX writers
 
 def write_metric_table(name: str, pv: pd.DataFrame, caption: str, label: str,
@@ -191,8 +175,6 @@ def plot_window_timeseries(block: str, window: pd.DataFrame, metric: str,
     """One plot per dataset, lines per variant (averaged across seeds)."""
     if window is None or metric not in window.columns:
         return
-    if metric == "accuracy" and config.figure_disabled("accuracy_timeseries", block):
-        return
     plot_utils.setup_style()
     for ds in per_dataset_targets(block, window):
         sub = window[window.dataset == ds]
@@ -279,8 +261,6 @@ def alarm_delta(drift_alarms: pd.DataFrame) -> pd.DataFrame:
 def plot_alarm_timeline(block: str, drift_alarms: pd.DataFrame, fname_prefix: str,
                         subdir: str, drift_points_map: dict, title_prefix: str | None = None):
     """One subplot per variant: every alarm as a stem whose height is the."""
-    if config.figure_disabled("alarm_timeline", block):
-        return
     df = alarm_delta(drift_alarms)
     if df.empty:
         return
@@ -494,26 +474,6 @@ def plot_feature_selection_overview(block: str, feat_sel: pd.DataFrame, fname: s
 
 # Feature importance
 
-def importance_top_features(feat_imp: pd.DataFrame, top_k: int = 10,
-                             dataset: str | None = None,
-                             variant: str | None = None) -> pd.DataFrame:
-    if feat_imp is None or len(feat_imp) == 0:
-        return pd.DataFrame()
-    df = feat_imp
-    if dataset is not None:
-        df = df[df.dataset == dataset]
-    if variant is not None:
-        df = df[df.variant == variant]
-    if df.empty:
-        return pd.DataFrame()
-    agg = (df.groupby(["dataset", "variant", "feature_index"], as_index=False)
-             .importance.mean())
-    out = []
-    for (ds, v), g in agg.groupby(["dataset", "variant"]):
-        out.append(g.sort_values("importance", ascending=False).head(top_k))
-    return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
-
-
 def plot_importance_heatmap(block: str, feat_imp: pd.DataFrame, fname: str,
                             title: str, subdir: str | None = None):
     """Feature importance per (dataset, feature index), with the injected."""
@@ -572,53 +532,6 @@ def noise_feature_indices(dataset: str, total_features: int) -> list[int]:
         return []
     n = min(n, total_features)
     return list(range(total_features - n, total_features))
-
-
-def plot_importance_noise_annotated(block: str, feat_imp: pd.DataFrame,
-                                    fname_prefix: str, subdir: str,
-                                    title_prefix: str | None = None):
-    """Per-synthetic-dataset importance heatmap (variant x feature) with."""
-    if feat_imp is None or len(feat_imp) == 0:
-        return
-    if config.figure_disabled("importance_noise", block):
-        return
-    plot_utils.setup_style()
-    datasets = [d for d in per_dataset_targets(block, feat_imp)
-                if config.NOISE_FEATURES.get(d, 0) > 0 and d in feat_imp.dataset.unique()]
-    for ds in datasets:
-        sub = feat_imp[feat_imp.dataset == ds]
-        if sub.empty:
-            continue
-        total = int(sub.feature_index.max()) + 1
-        noise_idx = noise_feature_indices(ds, total)
-        if not noise_idx:
-            continue
-        pv = sub.pivot_table(index="variant", columns="feature_index",
-                             values="importance", aggfunc="mean")
-        rows = ordered_variants(block, sub)
-        pv = pv.reindex(index=[r for r in rows if r in pv.index])
-        pv = pv.reindex(columns=range(total))
-        fig, ax = plt.subplots(
-            figsize=(min(18, 0.5 * total + 3), 0.45 * len(pv.index) + 2))
-        sns.heatmap(pv, annot=False, cmap="viridis", ax=ax,
-                    cbar_kws={"label": "mean importance"})
-        # Highlight noise columns: shaded band + red x-tick labels.
-        for j in noise_idx:
-            ax.axvspan(j, j + 1, color="red", alpha=0.12, zorder=3)
-        for lbl in ax.get_xticklabels():
-            try:
-                if int(lbl.get_text()) in noise_idx:
-                    lbl.set_color("red")
-                    lbl.set_fontweight("bold")
-            except ValueError:
-                continue
-        ax.set_title(
-            f"{title_prefix or block}: feature importance — {ds} "
-            f"(red = injected noise, last {len(noise_idx)} features)")
-        ax.set_xlabel("Feature index")
-        ax.set_ylabel("Variant")
-        fig.tight_layout()
-        plot_utils.save_fig(fig, f"{fname_prefix}_{ds}", subdir=subdir)
 
 
 # Adaptation events

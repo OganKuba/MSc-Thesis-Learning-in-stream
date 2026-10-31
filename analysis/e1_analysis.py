@@ -1,10 +1,8 @@
 from __future__ import annotations
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
-import seaborn as sns
 
-from . import config, loaders, latex_tables, plot_utils, block_utils
+from . import config, loaders, latex_tables, block_utils
 
 BLOCK = "E1"
 
@@ -108,26 +106,11 @@ def plot_windows_kappa(window: pd.DataFrame):
     )
 
 
-def plot_windows_accuracy(window: pd.DataFrame):
-    block_utils.plot_window_timeseries(
-        BLOCK, window, metric="accuracy",
-        drift_points_map=config.DRIFT_POINTS_E1E3,
-        fname_prefix="e1_accuracy_timeseries", subdir="e1_timeseries",
-        ylabel="Accuracy (window)", title_prefix="E1",
-    )
-
-
 def plot_drift_alarms(drift_alarms: pd.DataFrame):
     block_utils.plot_alarm_counts(
         BLOCK, drift_alarms,
         fname="e1_drift_alarm_counts",
         title="E1: Mean drift alarms per run",
-    )
-    block_utils.plot_alarm_timeline(
-        BLOCK, drift_alarms,
-        fname_prefix="e1_alarms", subdir="e1_alarms",
-        drift_points_map=config.DRIFT_POINTS_E1E3,
-        title_prefix="E1",
     )
 
 
@@ -151,39 +134,11 @@ def plot_recovery(recovery: pd.DataFrame):
         )
 
 
-def plot_feature_selection(feat_sel: pd.DataFrame):
-    agg = block_utils.feature_selection_summary(feat_sel)
-    if agg.empty:
-        return
-    plot_utils.setup_style()
-    agg["dataset"] = pd.Categorical(
-        agg.dataset, categories=block_utils.ordered_datasets(agg), ordered=True,
-    )
-    agg["variant"] = pd.Categorical(
-        agg.variant, categories=block_utils.ordered_variants(BLOCK, agg), ordered=True,
-    )
-    fig, ax = plt.subplots(figsize=(11, 5))
-    sns.barplot(data=agg, x="dataset", y="mean_selected_count", hue="variant",
-                ax=ax, errorbar=None)
-    ax.set_xlabel("Dataset")
-    ax.set_ylabel("Mean selected feature count")
-    ax.set_title("E1: selected feature count after warm-up")
-    plt.setp(ax.get_xticklabels(), rotation=25, ha="right")
-    plot_utils.short_legend(ax, ncol=2, title="Variant")
-    fig.tight_layout()
-    plot_utils.save_fig(fig, "e1_feature_selection_overview")
-
-
 def plot_feature_importance(feat_imp: pd.DataFrame):
     block_utils.plot_importance_heatmap(
         BLOCK, feat_imp,
         fname="e1_feature_importance_heatmap",
         title="E1: feature importance per dataset (1.0 = a uniform share of the total)",
-    )
-    block_utils.plot_importance_noise_annotated(
-        BLOCK, feat_imp,
-        fname_prefix="e1_importance_noise", subdir="e1_importance_noise",
-        title_prefix="E1",
     )
 
 
@@ -209,7 +164,6 @@ def run():
     plot_accuracy_by_dataset(summary)
     plot_temporal_kappa(summary)
     plot_windows_kappa(data["windows"])
-    plot_windows_accuracy(data["windows"])
     plot_drift_alarms(data["drift_alarms"])
     plot_recovery(data["recovery_time"])
     plot_feature_importance(data["feature_importance"])

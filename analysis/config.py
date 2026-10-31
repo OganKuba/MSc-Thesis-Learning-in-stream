@@ -59,8 +59,6 @@ DATASET_ORDER = [
     "YahooFinance", "NYCTaxi", "NHTS",
 ]
 
-GENERATOR_ORDER = ["SEA", "STAGGER", "Hyperplane", "RandomRBF", "CustomFeatureDrift"]
-MODEL_ORDER = ["HT", "ARF", "SRP", "DA-ARF", "DA-SRP", "MAJORITY", "NOCHANGE"]
 DETECTOR_ORDER = ["ADWIN", "HDDM_A", "HDDM_W", "KSWIN"]
 DYNAMICS_ORDER = ["Low", "HiDyn"]
 
@@ -166,22 +164,6 @@ PER_DATASET_FIGURES = {
 
 RANK_TABLE_METRICS = ["kappa"]
 
-DISABLED_FIGURES = {
-    "accuracy_timeseries": "all",
-    "importance_noise": "all",
-    "alarm_timeline": ["E1", "E2", "E3", "E4"],
-}
-
-
-def figure_disabled(name: str, block: str | None = None) -> bool:
-    """True when figure generator `name` is switched off (globally, or for."""
-    rule = DISABLED_FIGURES.get(name)
-    if rule is None:
-        return False
-    if rule == "all":
-        return True
-    return block in rule
-
 CD_DIAGRAM_METRICS = ["kappa", "recovery_max_drop"]
 
 PALETTE = ["#0173b2", "#de8f05", "#cc78bc", "#029e73", "#d55e00",
@@ -189,7 +171,6 @@ PALETTE = ["#0173b2", "#de8f05", "#cc78bc", "#029e73", "#d55e00",
 SNS_STYLE = "whitegrid"
 FONT_SCALE = 1.05
 FIG_DPI = 300
-FONT_FAMILY = "DejaVu Sans"
 
 PLOT_RC = {
     "axes.titlesize": 12,
@@ -205,7 +186,6 @@ PLOT_RC = {
     "ps.fonttype": 42,
 }
 
-ALPHA = 0.05
 
 ARFF_FILES = {
     "NYCTaxi": ROOT / "preproccessing" / "nyc_taxi" / "data" / "arff" / "nyc_taxi.arff",

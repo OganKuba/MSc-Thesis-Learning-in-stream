@@ -170,11 +170,6 @@ def plot_feature_importance(feat_imp: pd.DataFrame):
         fname="e2_feature_importance_heatmap",
         title="E2: feature importance per dataset (1.0 = a uniform share of the total)",
     )
-    block_utils.plot_importance_noise_annotated(
-        BLOCK, feat_imp,
-        fname_prefix="e2_importance_noise", subdir="e2_importance_noise",
-        title_prefix="E2",
-    )
 
 
 def plot_selection_timeline(feat_sel: pd.DataFrame):
@@ -218,12 +213,6 @@ def plot_drift_alarms(drift_alarms: pd.DataFrame):
         BLOCK, drift_alarms,
         fname="e2_drift_alarm_counts",
         title="E2: Mean drift alarms per run",
-    )
-    block_utils.plot_alarm_timeline(
-        BLOCK, drift_alarms,
-        fname_prefix="e2_alarms", subdir="e2_alarms",
-        drift_points_map=config.DRIFT_POINTS_E1E3,
-        title_prefix="E2",
     )
 
 

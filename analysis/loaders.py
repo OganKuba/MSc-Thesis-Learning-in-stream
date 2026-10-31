@@ -26,16 +26,6 @@ def _safe_read(path: Path, **kwargs) -> pd.DataFrame | None:
     return df
 
 
-def filter_ok(df: pd.DataFrame | None) -> pd.DataFrame | None:
-    if df is None:
-        return None
-
-    if "status" in df.columns:
-        return df[df["status"].astype(str).str.upper() == "OK"].copy()
-
-    return df.copy()
-
-
 def parse_pipe(s) -> list[str]:
     if s is None or pd.isna(s) or str(s).strip() == "":
         return []
@@ -52,18 +42,6 @@ def parse_pipe_int(s) -> list[int]:
             x = x.split(":", 1)[0]
 
         values.append(int(float(x)))
-
-    return values
-
-
-def parse_pipe_float(s) -> list[float]:
-    values: list[float] = []
-
-    for x in parse_pipe(s):
-        if ":" in x:
-            x = x.split(":", 1)[1]
-
-        values.append(float(x))
 
     return values
 
@@ -123,10 +101,6 @@ def load_master_summary() -> pd.DataFrame | None:
     return _safe_read(config.MASTER_SUMMARY_FILE)
 
 
-def load_runs_raw() -> pd.DataFrame | None:
-    return filter_ok(_safe_read(config.RUNS_RAW_FILE))
-
-
 # stat_tests/ loaders
 
 def load_stat_tests(block: str) -> dict:
@@ -140,20 +114,13 @@ def load_stat_tests(block: str) -> dict:
         "friedman": _safe_read(base / "friedman.csv"),
         "nemenyi": _safe_read(base / "nemenyi.csv"),
         "wilcoxon": _safe_read(base / "wilcoxon.csv"),
-        "cd_diagram": _safe_read(base / "cd_diagram.csv"),
-        "ranks": _safe_read(base / "ranks.csv"),
-        "warnings": (base / "warnings.txt").read_text(encoding="utf-8")
-        if (base / "warnings.txt").exists() else None,
     }
 
     out["per_metric"] = {}
     for metric in config.STAT_METRICS:
         out["per_metric"][metric] = {
             "avg_ranks": _safe_read(base / f"avg_ranks_{metric}.csv"),
-            "rank_matrix": _safe_read(base / f"rank_matrix_{metric}.csv"),
-            "pairwise": _safe_read(base / f"pairwise_significance_{metric}.csv"),
             "cd_diagram_svg": base / f"cd_diagram_{metric}.svg",
-            "cd_diagram_tex": base / f"cd_diagram_{metric}.tex",
         }
 
     return out
@@ -193,10 +160,8 @@ def data_inventory():
                 print(f"  {key}: {type(value).__name__}")
 
     master = load_master_summary()
-    raw = load_runs_raw()
     print()
     print(f"master_summary: {'MISSING' if master is None else f'{len(master)} rows'}")
-    print(f"runs_raw:       {'MISSING' if raw is None else f'{len(raw)} rows'}")
     print("=" * 72)
 
 

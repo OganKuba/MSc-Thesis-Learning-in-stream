@@ -1,5 +1,4 @@
 from __future__ import annotations
-import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -7,14 +6,6 @@ import seaborn as sns
 from . import config, loaders, latex_tables, plot_utils, block_utils
 
 BLOCK = "E5"
-
-
-def _ordered_detectors(df, col="detector"):
-    if df is None or col not in df.columns:
-        return []
-    present = [d for d in config.DETECTOR_ORDER if d in df[col].unique()]
-    extras = [d for d in df[col].unique() if d not in present]
-    return present + extras
 
 
 def table_detector_kappa(summary: pd.DataFrame):

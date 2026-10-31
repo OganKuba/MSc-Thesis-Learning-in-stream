@@ -232,14 +232,6 @@ def plot_importance_evolution(feat_imp: pd.DataFrame):
         plot_utils.save_fig(fig, f"e3_importance_evolution_{ds}", subdir="e3_extra")
 
 
-def plot_feature_importance(feat_imp: pd.DataFrame):
-    block_utils.plot_importance_noise_annotated(
-        BLOCK, feat_imp,
-        fname_prefix="e3_importance_noise", subdir="e3_importance_noise",
-        title_prefix="E3",
-    )
-
-
 def plot_adaptation_timeline(events: pd.DataFrame):
     block_utils.plot_adaptation_timeline(
         BLOCK, events,
@@ -334,7 +326,6 @@ def run():
     plot_action_proportions(data["adaptation_events"])
     plot_action_counts_bar(data["adaptation_events"])
     plot_importance_evolution(data["feature_importance"])
-    plot_feature_importance(data["feature_importance"])
     plot_adaptation_timeline(data["adaptation_events"])
     plot_learner_view(data["adaptation_events"])
     plot_selection_timeline(data["feature_selections"])

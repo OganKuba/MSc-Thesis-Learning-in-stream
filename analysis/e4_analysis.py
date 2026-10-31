@@ -9,14 +9,6 @@ from . import config, loaders, latex_tables, plot_utils, block_utils
 BLOCK = "E4"
 
 
-def _split_dataset(name: str) -> tuple[str, str]:
-    """E4 dataset names are <Generator>-<Dynamics>, e.g. SEA-HiDyn."""
-    if name is None or "-" not in name:
-        return name, ""
-    gen, dyn = name.rsplit("-", 1)
-    return gen, dyn
-
-
 def _augment(summary: pd.DataFrame) -> pd.DataFrame:
     if summary is None or len(summary) == 0:
         return summary
@@ -128,26 +120,11 @@ def plot_windows_kappa(window: pd.DataFrame):
     )
 
 
-def plot_windows_accuracy(window: pd.DataFrame):
-    block_utils.plot_window_timeseries(
-        BLOCK, window, metric="accuracy",
-        drift_points_map=config.DRIFT_POINTS_E4E5,
-        fname_prefix="e4_accuracy_timeseries", subdir="e4_timeseries",
-        ylabel="Accuracy (window)", title_prefix="E4",
-    )
-
-
 def plot_drift_alarms(drift_alarms: pd.DataFrame):
     block_utils.plot_alarm_counts(
         BLOCK, drift_alarms,
         fname="e4_drift_alarm_counts",
         title="E4: Mean drift alarms per run",
-    )
-    block_utils.plot_alarm_timeline(
-        BLOCK, drift_alarms,
-        fname_prefix="e4_alarms", subdir="e4_alarms",
-        drift_points_map=config.DRIFT_POINTS_E4E5,
-        title_prefix="E4",
     )
 
 
@@ -200,7 +177,6 @@ def run():
         "E4 drift intensity")
     plot_kappa_by_dynamics(summary)
     plot_windows_kappa(data["windows"])
-    plot_windows_accuracy(data["windows"])
     plot_drift_alarms(data["drift_alarms"])
     plot_recovery(data["recovery_time"])
     plot_action_proportions(data["adaptation_events"])
