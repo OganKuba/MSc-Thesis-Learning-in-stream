@@ -1,8 +1,27 @@
-"""Global configuration constants for all preprocessing pipelines."""
+"""Constants and data paths shared by all preprocessing pipelines."""
+from pathlib import Path
 
-RAW_DIR = "data/raw/"
-PROCESSED_DIR = "data/processed/"
-ARFF_DIR = "data/arff/"  # consumed by Java/MOA
+ROOT = Path(__file__).resolve().parent
+
+# Each dataset keeps raw/, processed/ and arff/ under its own data dir; ARFFs are read by stream/.
+_YAHOO = ROOT / "yahoo_finance" / "data"
+YAHOO_RAW = _YAHOO / "raw" / "yahoo"
+YAHOO_FEATURES = _YAHOO / "processed" / "yahoo_features.csv"
+YAHOO_ARFF = _YAHOO / "arff" / "yahoo_finance.arff"
+YAHOO_REG_ARFF = _YAHOO / "arff" / "yahoo_finance_reg.arff"
+
+_NYC = ROOT / "nyc_taxi" / "data"
+NYC_RAW = _NYC / "raw" / "nyc_taxi"
+NYC_AGGREGATED = _NYC / "processed" / "nyc_taxi_aggregated.csv"
+NYC_FEATURES = _NYC / "processed" / "nyc_taxi_features.csv"
+NYC_ARFF = _NYC / "arff" / "nyc_taxi.arff"
+NYC_REG_ARFF = _NYC / "arff" / "nyc_taxi_reg.arff"
+
+_NHTS = ROOT / "data"
+NHTS_RAW = _NHTS / "raw" / "nhts"
+NHTS_JOINED = _NHTS / "processed" / "nhts_joined.csv"
+NHTS_FEATURES = _NHTS / "processed" / "nhts_features.csv"
+NHTS_ARFF = _NHTS / "arff" / "nhts.arff"
 
 YAHOO_TICKERS = [
     # Technology (15)
@@ -54,7 +73,7 @@ NYC_ZONES = [
 
 assert len(NYC_ZONES) == 20, f"Expected 20 zones, got {len(NYC_ZONES)}"
 
-# Zone type encoding: 0=manhattan_core, 1=airport, 2=residential
+# Zone type encoding: 0=manhattan_core, 1=airport, 2=residential, 3=suburban
 ZONE_TYPE = {
     161: 0, 236: 0, 237: 0, 170: 0, 100: 0, 163: 0, 230: 0,  # manhattan_core
     132: 1, 138: 1,                                             # airport
@@ -86,19 +105,12 @@ ZONE_NEIGHBORS: dict[int, list[int]] = {
     244: [114, 169],
 }
 
-# NYC TLC data range: 2022-01 to 2024-12 → exactly 36 files
+# NYC TLC range 2022-01..2024-12 (36 monthly files)
 NYC_YEARS = [2022, 2023, 2024]
 NYC_MONTHS = list(range(1, 13))
 NYC_TLC_BASE_URL = "https://d37ci6vzurychx.cloudfront.net/trip-data"
 
 NHTS_EDITIONS = [2009, 2017, 2022]
-
-# Paths relative to RAW_DIR where NHTS CSVs are expected
-NHTS_LOCAL_DIRS = {
-    2009: "nhts/2009/",
-    2017: "nhts/2017/",
-    2022: "nhts/2022/",
-}
 
 # TRPTRANS codes to keep per target class
 NHTS_PRIVATE_VEHICLE_CODES = list(range(1, 8))    # 1–7

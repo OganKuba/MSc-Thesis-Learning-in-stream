@@ -1,21 +1,18 @@
 import os
 import time
-import sys
-from pathlib import Path
 
 import pandas as pd
 import yfinance as yf
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import config
 
 
-def download_ticker(ticker, start, end, interval):
+def download_ticker(ticker: str) -> pd.DataFrame:
     df = yf.download(
         ticker,
-        start=start,
-        end=end,
-        interval=interval,
+        start=config.YAHOO_START_DATE,
+        end=config.YAHOO_END_DATE,
+        interval=config.YAHOO_INTERVAL,
         auto_adjust=False,
         progress=False,
     )
@@ -29,34 +26,19 @@ def download_ticker(ticker, start, end, interval):
     return df
 
 
-def download_all():
-    out_dir = os.path.join(config.RAW_DIR, "yahoo")
-    os.makedirs(out_dir, exist_ok=True)
-
-    results = {}
-    for ticker in config.YAHOO_TICKERS:
-        dest = os.path.join(out_dir, f"{ticker}.csv")
-        df = download_ticker(
-            ticker,
-            start=config.YAHOO_START_DATE,
-            end=config.YAHOO_END_DATE,
-            interval=config.YAHOO_INTERVAL,
-        )
-        df.reset_index().to_csv(dest, index=False)
-        results[ticker] = df
-        print(f"{ticker}: {len(df)} rows")
-        time.sleep(0.5)
-
+def download_all() -> None:
+    os.makedirs(config.YAHOO_RAW, exist_ok=True)
     frames = []
-    for ticker, df in results.items():
-        frame = df.reset_index()
-        frame["Ticker"] = ticker
-        frames.append(frame)
-    all_df = pd.concat(frames, ignore_index=True)
-    all_df.to_csv(os.path.join(out_dir, "all_tickers.csv"), index=False)
-    print(f"Saved {len(all_df)} rows for {len(results)} tickers")
+    for ticker in config.YAHOO_TICKERS:
+        df = download_ticker(ticker).reset_index()
+        df.to_csv(config.YAHOO_RAW / f"{ticker}.csv", index=False)
+        frames.append(df)
+        print(f"{ticker}: {len(df)} rows")
+        time.sleep(0.5)  # be polite to the Yahoo API
 
-    return results
+    all_df = pd.concat(frames, ignore_index=True)
+    all_df.to_csv(config.YAHOO_RAW / "all_tickers.csv", index=False)
+    print(f"Saved {len(all_df)} rows for {len(frames)} tickers")
 
 
 if __name__ == "__main__":

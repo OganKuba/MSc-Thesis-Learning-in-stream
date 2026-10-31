@@ -1,17 +1,22 @@
-import logging
 import os
-import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import config
+from common.io import require_file
 
-logger = logging.getLogger(__name__)
+_WARMUP_ROWS = 24  # longest rolling window (24h)
 
-_WARMUP_ROWS = 24
+# Rows with NaN in any of these are dropped after warm-up.
+_FEATURE_COLS = [
+    "sin_hour", "cos_hour", "sin_dow", "cos_dow",
+    "is_weekend", "is_holiday", "hour_since_midnight",
+    "trip_count_lag1", "trip_count_lag2",
+    "rolling_mean_4h", "rolling_mean_12h", "rolling_mean_24h",
+    "rolling_std_24h", "delta_trip_count",
+    "zone_type", "neighbor_avg_demand",
+]
 
 _US_HOLIDAYS = frozenset([
     (1, 1),   # New Year's Day
@@ -64,6 +69,7 @@ def _add_time_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _add_demand_history_features(df: pd.DataFrame, grp) -> pd.DataFrame:
+    # All history features use shift(1) so the current hour never leaks in.
     df["trip_count_lag1"] = grp.shift(1)
     df["trip_count_lag2"] = grp.shift(2)
 
@@ -96,7 +102,7 @@ def _neighbor_average_pivot(pivot: pd.DataFrame) -> pd.DataFrame:
 
 
 def _add_zone_features(df: pd.DataFrame) -> pd.DataFrame:
-    df["zone_type"] = df["zone_id"].map(config.ZONE_TYPE).fillna(3).astype("int8")
+    df["zone_type"] = df["zone_id"].map(config.ZONE_TYPE).astype("int8")
 
     pivot = df.pivot_table(
         index="timestamp", columns="zone_id", values="trip_count", aggfunc="sum"
@@ -112,6 +118,7 @@ def _add_zone_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _add_target(df: pd.DataFrame, grp) -> pd.DataFrame:
+    # HIGH when demand exceeds the zone's expanding median of past hours.
     expanding_median = grp.transform(lambda s: s.shift(1).expanding().median())
     df["demand_level"] = np.where(
         df["trip_count"] > expanding_median, "HIGH", "LOW"
@@ -124,65 +131,32 @@ def _drop_warmup_rows(df: pd.DataFrame) -> pd.DataFrame:
     return df[df["_row_num"] >= _WARMUP_ROWS].drop(columns=["_row_num"])
 
 
-def _drop_incomplete_feature_rows(df: pd.DataFrame) -> pd.DataFrame:
-    before = len(df)
-    feature_cols = [
-        "sin_hour", "cos_hour", "sin_dow", "cos_dow",
-        "is_weekend", "is_holiday", "hour_since_midnight",
-        "trip_count_lag1", "trip_count_lag2",
-        "rolling_mean_4h", "rolling_mean_12h", "rolling_mean_24h",
-        "rolling_std_24h", "delta_trip_count",
-        "zone_type", "neighbor_avg_demand",
-        "demand_level",
-    ]
-    df = df.dropna(subset=[c for c in feature_cols if c != "demand_level"])
-    dropped = before - len(df)
-    if dropped > 0:
-        logger.debug("Dropped %d rows with NaN features", dropped)
-
-    return df
-
-
 def add_features(df: pd.DataFrame) -> pd.DataFrame:
     _validate_input(df)
 
     df = _prepare_frame(df)
     df = _add_time_features(df)
 
+    # grp is bound to the pre-merge frame; the left merge keeps row order, so indices still align.
     grp = df.groupby("zone_id")["trip_count"]
     df = _add_demand_history_features(df, grp)
     df = _add_zone_features(df)
     df = _add_target(df, grp)
     df = _drop_warmup_rows(df)
-    df = _drop_incomplete_feature_rows(df)
+    df = df.dropna(subset=_FEATURE_COLS)
     return df.sort_values(["timestamp", "zone_id"]).reset_index(drop=True)
 
 
-def compute_all_features(
-    processed_dir: str = config.PROCESSED_DIR,
-) -> pd.DataFrame:
-
-    in_path = os.path.join(processed_dir, "nyc_taxi_aggregated.csv")
-    if not os.path.exists(in_path):
-        raise FileNotFoundError(
-            f"'{in_path}' not found. Run nyc_taxi.aggregate first."
-        )
-
-    logger.info("Loading %s …", in_path)
-    raw = pd.read_csv(in_path, parse_dates=["timestamp"])
-
-    logger.info("Computing features …")
+def compute_all_features() -> pd.DataFrame:
+    require_file(config.NYC_AGGREGATED, "nyc_taxi.aggregate")
+    raw = pd.read_csv(config.NYC_AGGREGATED, parse_dates=["timestamp"])
     featured = add_features(raw)
 
-    out_path = os.path.join(processed_dir, "nyc_taxi_features.csv")
-    featured.to_csv(out_path, index=False)
-    logger.info("nyc_taxi_features.csv saved → %s  (%d rows)", out_path, len(featured))
+    os.makedirs(config.NYC_FEATURES.parent, exist_ok=True)
+    featured.to_csv(config.NYC_FEATURES, index=False)
+    print(f"Saved {len(featured)} rows -> {config.NYC_FEATURES}")
     return featured
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    df = compute_all_features()
-    print(df.shape)
-    print(df.dtypes)
-    print(df["demand_level"].value_counts())
+    compute_all_features()

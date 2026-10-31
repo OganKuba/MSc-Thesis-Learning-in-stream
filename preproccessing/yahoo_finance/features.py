@@ -1,18 +1,13 @@
-import logging
 import os
-import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import ta
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import config
+from common.io import require_file
 
-logger = logging.getLogger(__name__)
-
-_WARMUP_ROWS = 26
+_WARMUP_ROWS = 26  # longest indicator window (EMA_26)
 _UP_THRESHOLD = 0.005
 _DOWN_THRESHOLD = -0.005
 
@@ -84,6 +79,7 @@ def _add_return_features(df: pd.DataFrame, close: pd.Series) -> pd.DataFrame:
 
 
 def _add_target(df: pd.DataFrame, close: pd.Series) -> pd.DataFrame:
+    # Next-day return thresholded into DOWN / NEUTRAL / UP.
     next_return = close.shift(-1) / close - 1
     df["target"] = np.select(
         [next_return > _UP_THRESHOLD, next_return < _DOWN_THRESHOLD],
@@ -93,25 +89,11 @@ def _add_target(df: pd.DataFrame, close: pd.Series) -> pd.DataFrame:
     return df
 
 
-def _drop_warmup_and_incomplete_rows(df: pd.DataFrame) -> pd.DataFrame:
-    df = df.iloc[_WARMUP_ROWS:-1]
-
-    before = len(df)
-    df = df.dropna()
-    dropped = before - len(df)
-    if dropped > 0:
-        logger.debug("Dropped %d rows with NaN features", dropped)
-
-    return df
-
-
 def add_features(df: pd.DataFrame) -> pd.DataFrame:
     _validate_input(df)
 
     df = df.copy().sort_index()
-
     if len(df) <= _WARMUP_ROWS + 1:
-        logger.debug("Series too short (%d rows) — returning empty DataFrame", len(df))
         return df.iloc[0:0].copy()
 
     close = df["Close"].astype(float)
@@ -124,21 +106,13 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     df = _add_volume_features(df, close, volume)
     df = _add_return_features(df, close)
     df = _add_target(df, close)
-    return _drop_warmup_and_incomplete_rows(df)
+    # Drop warm-up rows and the last row (no next-day target).
+    return df.iloc[_WARMUP_ROWS:-1].dropna()
 
 
-def compute_all_features(
-    raw_dir: str = config.RAW_DIR,
-    processed_dir: str = config.PROCESSED_DIR,
-) -> pd.DataFrame:
-
-    all_path = os.path.join(raw_dir, "yahoo", "all_tickers.csv")
-    if not os.path.exists(all_path):
-        raise FileNotFoundError(
-            f"'{all_path}' not found. Run yahoo_finance.download first."
-        )
-
-    logger.info("Reading %s …", all_path)
+def compute_all_features() -> pd.DataFrame:
+    all_path = config.YAHOO_RAW / "all_tickers.csv"
+    require_file(all_path, "yahoo_finance.download")
     raw = pd.read_csv(all_path, parse_dates=["Date"])
     raw = raw.sort_values(["Date", "Ticker"]).reset_index(drop=True)
 
@@ -146,13 +120,11 @@ def compute_all_features(
     for ticker, grp in raw.groupby("Ticker", sort=True):
         try:
             ohlcv = grp.set_index("Date")[["Open", "High", "Low", "Close", "Volume"]]
-            featured = add_features(ohlcv)
-            featured = featured.reset_index()
+            featured = add_features(ohlcv).reset_index()
             featured["Ticker"] = ticker
             frames.append(featured)
-            logger.debug("  %s: %d feature rows", ticker, len(featured))
         except Exception as exc:
-            logger.warning("Skipping %s: %s", ticker, exc)
+            print(f"Skipping {ticker}: {exc}")
 
     if not frames:
         raise RuntimeError("No ticker produced valid features.")
@@ -160,19 +132,11 @@ def compute_all_features(
     combined = pd.concat(frames, ignore_index=True)
     combined = combined.sort_values(["Date", "Ticker"]).reset_index(drop=True)
 
-    os.makedirs(processed_dir, exist_ok=True)
-    out_path = os.path.join(processed_dir, "yahoo_features.csv")
-    combined.to_csv(out_path, index=False)
-    logger.info(
-        "yahoo_features.csv saved → %s  (%d rows, %d tickers)",
-        out_path, len(combined), combined["Ticker"].nunique(),
-    )
+    os.makedirs(config.YAHOO_FEATURES.parent, exist_ok=True)
+    combined.to_csv(config.YAHOO_FEATURES, index=False)
+    print(f"Saved {len(combined)} rows ({combined['Ticker'].nunique()} tickers) -> {config.YAHOO_FEATURES}")
     return combined
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    df = compute_all_features()
-    print(df.shape)
-    print(df.dtypes)
-    print(df["target"].value_counts())
+    compute_all_features()
