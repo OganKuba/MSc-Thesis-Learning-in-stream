@@ -1,5 +1,7 @@
 package thesis.selection;
 
+import thesis.selection.ranking.FilterRanker;
+
 import java.util.Set;
 
 public interface FeatureSelector {

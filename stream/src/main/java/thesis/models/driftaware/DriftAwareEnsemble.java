@@ -1,0 +1,344 @@
+package thesis.models.driftaware;
+
+import com.yahoo.labs.samoa.instances.Instance;
+import com.yahoo.labs.samoa.instances.InstancesHeader;
+import lombok.Getter;
+import moa.classifiers.core.driftdetection.ADWIN;
+import moa.classifiers.trees.ARFHoeffdingTree;
+import thesis.models.FeatureSpace;
+import thesis.models.FilteredHeaderBuilder;
+import thesis.models.ModelSize;
+import thesis.models.ModelWrapper;
+import thesis.selection.FeatureSelector;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Random;
+import java.util.Set;
+
+/**
+ * Shared core of DA-SRP and DA-ARF: an explicit ensemble of ARF Hoeffding trees, each on its own
+ * feature subspace, with online bagging and a per-learner ADWIN warning/drift channel (Component A,
+ * internal). Subclasses add the external reaction to Level-2 drift alarms and the voting rule.
+ */
+public abstract class DriftAwareEnsemble implements ModelWrapper {
+
+    @Getter private final FeatureSelector selector;
+    protected final FeatureSpace space;
+    protected final int origDim;
+    protected final int numClasses;
+    protected final DriftAwareParams params;
+    protected final Random rng;
+    protected final FeatureImportance importance;
+    private final String headerSuffix;
+
+    protected Member[] ensemble;
+
+    @Getter private long bkgPromotions;
+    @Getter private long intrinsicFullResetCount;
+    @Getter private long driftCount;
+
+    protected DriftAwareEnsemble(FeatureSelector selector, InstancesHeader fullHeader, int numClasses,
+                                 DriftAwareParams params, long seed, FeatureImportance importance,
+                                 String headerSuffix) {
+        if (selector == null) throw new IllegalArgumentException("selector must not be null");
+        if (fullHeader == null) throw new IllegalArgumentException("fullHeader must not be null");
+        if (!selector.isInitialized())
+            throw new IllegalArgumentException("selector must be initialized before wrapping");
+        if (numClasses < 2) throw new IllegalArgumentException("numClasses must be >= 2");
+        this.selector = selector;
+        this.space = new FeatureSpace(fullHeader);
+        this.origDim = space.numFeatures();
+        if (params.subspace().size() > origDim) throw new IllegalArgumentException("subspaceSize > origDim");
+        if (importance != null && importance.getNumFeatures() != origDim)
+            throw new IllegalArgumentException("FeatureImportance dim mismatch");
+        this.numClasses = numClasses;
+        this.params = params;
+        this.rng = new Random(seed);
+        this.importance = importance;
+        this.headerSuffix = headerSuffix;
+        buildEnsemble();
+    }
+
+    /** Per-node subspace size used inside a base tree whose input has {@code dim} features. */
+    protected abstract int perNodeSubspaceSize(int dim);
+
+    /** External reaction to a Level-1 alarm with the Level-2 drifting feature set. */
+    protected abstract void onDriftAlarm(Set<Integer> drifting);
+
+    @Override
+    public void train(Instance full, int classLabel, boolean driftAlarm, Set<Integer> driftingFeatures) {
+        Set<Integer> drifting = (driftingFeatures == null) ? Set.of() : driftingFeatures;
+        for (int i = 0; i < ensemble.length; i++) {
+            Member m = ensemble[i];
+            int k = poisson(params.lambda(), rng);
+            int err = m.predict(full, space) == classLabel ? 0 : 1;
+            m.updateWindow(err == 0);
+            if (k > 0) m.train(full, space, classLabel, k);
+            if (m.background != null) {
+                int kb = poisson(params.lambda(), rng);
+                if (kb > 0) m.background.train(full, space, classLabel, kb);
+            }
+            handleIntrinsicDrift(i, err);
+        }
+        if (driftAlarm) onDriftAlarm(drifting);
+    }
+
+    /** Warning spawns a background learner; drift promotes it, or resets the learner if none. */
+    private void handleIntrinsicDrift(int idx, int err) {
+        Member m = ensemble[idx];
+        if (m.warning != null) {
+            m.warning.setInput(err);
+            if (m.warning.getChange() && m.background == null) m.background = newMember(Set.of());
+        }
+        m.drift.setInput(err);
+        if (!m.drift.getChange()) return;
+        driftCount++;
+        if (m.background != null) {
+            Member promoted = m.background;
+            promoted.drift = new ADWIN(params.tree().driftDelta());
+            promoted.warning = newWarningDetector();
+            promoted.background = null;
+            ensemble[idx] = promoted;
+            bkgPromotions++;
+        } else {
+            ensemble[idx] = newMember(Set.of());
+            intrinsicFullResetCount++;
+        }
+    }
+
+    protected void buildEnsemble() {
+        ensemble = new Member[params.ensembleSize()];
+        for (int i = 0; i < ensemble.length; i++) ensemble[i] = newMember(Set.of());
+    }
+
+    protected Member newMember(Set<Integer> avoid) {
+        int[] sub = sampleSubspace(avoid);
+        InstancesHeader reduced = reducedHeader(sub);
+        return new Member(sub, reduced, newTree(sub.length, reduced), params.accWindow(),
+                newWarningDetector(), new ADWIN(params.tree().driftDelta()));
+    }
+
+    protected ADWIN newWarningDetector() {
+        return params.tree().useBackgroundLearner() ? new ADWIN(params.tree().warningDelta()) : null;
+    }
+
+    protected InstancesHeader reducedHeader(int[] subspace) {
+        return FilteredHeaderBuilder.build(space, subspace, headerSuffix);
+    }
+
+    protected ARFHoeffdingTree newTree(int dim, InstancesHeader header) {
+        ARFHoeffdingTree t = new ARFHoeffdingTree();
+        t.subspaceSizeOption.setValue(perNodeSubspaceSize(dim));
+        t.gracePeriodOption.setValue(params.tree().gracePeriod());
+        t.splitConfidenceOption.setValue(params.tree().splitConfidence());
+        t.maxByteSizeOption.setValue(2000000);
+        t.prepareForUse();
+        t.setModelContext(header);
+        return t;
+    }
+
+    /** Samples a subspace avoiding {@code avoid}: importance-weighted if available, else uniform. */
+    protected int[] sampleSubspace(Set<Integer> avoid) {
+        int target = params.subspace().size();
+        int effective = Math.min(target, origDim - avoid.size());
+        if (effective < 1) effective = Math.min(target, origDim);
+        Set<Integer> exclude = (origDim - avoid.size() < effective) ? Set.of() : avoid;
+        if (importance != null) {
+            double[] w = sharpenAndBlend(importance.getImportance(),
+                    params.subspace().importancePower(), params.subspace().samplingBeta());
+            int[] s = WeightedSubspaceSampler.sample(w, effective, rng, exclude);
+            Arrays.sort(s);
+            return s;
+        }
+        return uniformSubspace(effective, exclude);
+    }
+
+    private int[] uniformSubspace(int size, Set<Integer> avoid) {
+        int[] pool = new int[origDim];
+        int p = 0;
+        for (int i = 0; i < origDim; i++) if (!avoid.contains(i)) pool[p++] = i;
+        if (p < size) {
+            for (int i = 0; i < origDim; i++) pool[i] = i;
+        } else {
+            pool = Arrays.copyOf(pool, p);
+        }
+        shuffle(pool);
+        int[] out = Arrays.copyOf(pool, Math.min(size, pool.length));
+        Arrays.sort(out);
+        return out;
+    }
+
+    protected void shuffle(int[] a) {
+        for (int i = a.length - 1; i > 0; i--) {
+            int j = rng.nextInt(i + 1);
+            int tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+        }
+    }
+
+    /** Drifting features whose importance is at or below the configured quantile. */
+    protected Set<Integer> lowImportanceDrifting(Set<Integer> drifting, double[] scores) {
+        if (drifting == null || drifting.isEmpty()) return Set.of();
+        double threshold = finiteQuantile(scores, params.unstableImportanceQuantile());
+        if (!Double.isFinite(threshold)) return drifting;
+        Set<Integer> out = new HashSet<>();
+        for (int f : drifting) {
+            if (f < 0 || f >= scores.length) continue;
+            if (Double.isFinite(scores[f]) && scores[f] <= threshold) out.add(f);
+        }
+        return out;
+    }
+
+    protected boolean acceptableReplacement(double replacement, double current) {
+        if (!Double.isFinite(replacement)) return false;
+        if (!Double.isFinite(current)) return true;
+        return replacement >= current * params.surgicalReplacementTolerance();
+    }
+
+    @Override
+    public int[] getCurrentSelection() {
+        HashSet<Integer> union = new HashSet<>();
+        for (Member m : ensemble) for (int s : m.subspace) union.add(s);
+        int[] out = new int[union.size()];
+        int j = 0;
+        for (int v : union) out[j++] = v;
+        Arrays.sort(out);
+        return out;
+    }
+
+    public int[][] getAllSubspaces() {
+        int[][] out = new int[ensemble.length][];
+        for (int i = 0; i < ensemble.length; i++) out[i] = ensemble[i].subspace.clone();
+        return out;
+    }
+
+    @Override
+    public long modelByteSize() {
+        long total = 0L;
+        for (Member m : ensemble) {
+            if (m == null) continue;
+            long fg = ModelSize.of(m.tree);
+            if (fg < 0L) return ModelSize.UNAVAILABLE;
+            total += fg;
+            if (m.background != null) {
+                long bg = ModelSize.of(m.background.tree);
+                if (bg < 0L) return ModelSize.UNAVAILABLE;
+                total += bg;
+            }
+        }
+        return total;
+    }
+
+    @Override
+    public void reset() {
+        buildEnsemble();
+        bkgPromotions = intrinsicFullResetCount = driftCount = 0;
+    }
+
+    protected static double[] sharpenAndBlend(double[] base, double power, double beta) {
+        int n = base.length;
+        double[] out = new double[n];
+        double sum = 0.0;
+        for (int i = 0; i < n; i++) {
+            double v = base[i];
+            if (!Double.isFinite(v) || v < 0.0) v = 0.0;
+            v = Math.max(1e-12, v);
+            double p = Math.pow(v, power);
+            if (!Double.isFinite(p) || p < 0.0) p = 0.0;
+            out[i] = p;
+            sum += p;
+        }
+        if (!Double.isFinite(sum) || sum <= 0.0) Arrays.fill(out, 1.0 / n);
+        else for (int i = 0; i < n; i++) out[i] /= sum;
+        if (beta < 1.0) {
+            double u = 1.0 / n, s2 = 0.0;
+            for (int i = 0; i < n; i++) { out[i] = beta * out[i] + (1.0 - beta) * u; s2 += out[i]; }
+            if (Double.isFinite(s2) && s2 > 0.0) for (int i = 0; i < n; i++) out[i] /= s2;
+            else Arrays.fill(out, 1.0 / n);
+        }
+        return out;
+    }
+
+    protected static double finiteQuantile(double[] values, double quantile) {
+        int count = 0;
+        for (double v : values) if (Double.isFinite(v)) count++;
+        if (count == 0) return Double.NaN;
+        double[] finite = new double[count];
+        int j = 0;
+        for (double v : values) if (Double.isFinite(v)) finite[j++] = v;
+        Arrays.sort(finite);
+        int idx = (int) Math.floor(quantile * (finite.length - 1));
+        idx = Math.max(0, Math.min(idx, finite.length - 1));
+        return finite[idx];
+    }
+
+    protected static double scoreAt(double[] s, int i) {
+        if (i < 0 || i >= s.length) return Double.NEGATIVE_INFINITY;
+        return Double.isFinite(s[i]) ? s[i] : Double.NEGATIVE_INFINITY;
+    }
+
+    /** Knuth's Poisson sampler (small lambda, online bagging). */
+    protected static int poisson(double lambda, Random rng) {
+        double l = Math.exp(-lambda);
+        int k = 0;
+        double p = 1.0;
+        do { k++; p *= rng.nextDouble(); } while (p > l);
+        return k - 1;
+    }
+
+    /** One base learner: tree on a fixed subspace, optional background tree, recent-accuracy window. */
+    protected static final class Member {
+        int[] subspace;
+        InstancesHeader reducedHeader;
+        ARFHoeffdingTree tree;
+        Member background;
+        ADWIN warning;
+        ADWIN drift;
+        private final int[] hits;
+        private int wIdx, wCount, wHits;
+
+        Member(int[] subspace, InstancesHeader reduced, ARFHoeffdingTree tree,
+               int accWindow, ADWIN warning, ADWIN drift) {
+            this.subspace = subspace;
+            this.reducedHeader = reduced;
+            this.tree = tree;
+            this.warning = warning;
+            this.drift = drift;
+            this.hits = new int[accWindow];
+        }
+
+        void updateWindow(boolean correct) {
+            int v = correct ? 1 : 0;
+            if (wCount == hits.length) wHits -= hits[wIdx]; else wCount++;
+            hits[wIdx] = v;
+            wHits += v;
+            wIdx = (wIdx + 1) % hits.length;
+        }
+
+        void resetWindow() {
+            Arrays.fill(hits, 0);
+            wIdx = wCount = wHits = 0;
+        }
+
+        double recentAccuracy() { return wCount == 0 ? 0.0 : (double) wHits / wCount; }
+
+        int predict(Instance full, FeatureSpace space) {
+            return ModelWrapper.argMax(votes(full, space));
+        }
+
+        double[] votes(Instance full, FeatureSpace space) {
+            return tree.getVotesForInstance(project(full, space));
+        }
+
+        void train(Instance full, FeatureSpace space, int classLabel, int weight) {
+            Instance proj = project(full, space);
+            proj.setClassValue(classLabel);
+            proj.setWeight(weight);
+            tree.trainOnInstance(proj);
+        }
+
+        private Instance project(Instance full, FeatureSpace space) {
+            return FilteredHeaderBuilder.filteredInstance(full, space, subspace, reducedHeader);
+        }
+    }
+}

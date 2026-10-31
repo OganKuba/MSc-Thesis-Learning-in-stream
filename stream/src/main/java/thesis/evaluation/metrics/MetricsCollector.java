@@ -1,0 +1,88 @@
+package thesis.evaluation.metrics;
+
+import lombok.Getter;
+
+import java.util.function.LongSupplier;
+
+/** Per-run prequential metrics: windowed/cumulative accuracy and kappa, RAM-Hours, latency. */
+public class MetricsCollector {
+
+    private final int ramSampleEvery;
+    private final CohenKappa kappa;
+    private final CumulativeKappa kappaCumulative;
+    private final TemporalKappa kappaTemporal;
+    @Getter private final PrequentialAccuracy accuracy;
+    @Getter private final RAMHours ram;
+
+    private long instances;
+    private long totalPredictNanos;
+    private long totalStepNanos;
+    private long correctTotal;
+    @Getter private long driftCount;
+
+    private LongSupplier modelSizeSupplier;
+
+    public MetricsCollector(int numClasses, int windowSize, int ramSampleEvery) {
+        if (numClasses < 2) throw new IllegalArgumentException("numClasses must be >= 2");
+        if (windowSize < 1) throw new IllegalArgumentException("windowSize must be >= 1");
+        if (ramSampleEvery < 1) throw new IllegalArgumentException("ramSampleEvery must be >= 1");
+        this.ramSampleEvery = ramSampleEvery;
+        this.kappa = new CohenKappa(numClasses, windowSize);
+        this.kappaCumulative = new CumulativeKappa(numClasses);
+        this.kappaTemporal = new TemporalKappa(windowSize);
+        this.accuracy = new PrequentialAccuracy(windowSize);
+        this.ram = new RAMHours();
+        this.ram.start();
+    }
+
+    public void update(int yTrue, int yPred, long elapsedNanos) {
+        update(yTrue, yPred, elapsedNanos, elapsedNanos);
+    }
+
+    public void update(int yTrue, int yPred, long predictNanos, long stepNanos) {
+        if (predictNanos < 0) predictNanos = 0;
+        if (stepNanos < 0) stepNanos = 0;
+        kappa.update(yTrue, yPred);
+        kappaCumulative.update(yTrue, yPred);
+        kappaTemporal.update(yTrue, yPred);
+        accuracy.update(yTrue, yPred);
+        instances++;
+        totalPredictNanos += predictNanos;
+        totalStepNanos += stepNanos;
+        if (yTrue == yPred) correctTotal++;
+        if (instances % ramSampleEvery == 0) sampleRam();
+    }
+
+    private void sampleRam() {
+        if (modelSizeSupplier != null) ram.sampleModelSize(modelSizeSupplier.getAsLong());
+        else ram.sampleFromRuntime();
+    }
+
+    public void setModelSizeSupplier(LongSupplier supplier) {
+        this.modelSizeSupplier = supplier;
+    }
+
+    public void onDriftAlarm() {
+        driftCount++;
+    }
+
+    public Snapshot snapshot() {
+        return new Snapshot(
+                instances,
+                instances == 0 ? 0.0 : (double) correctTotal / instances,
+                accuracy.getAccuracy(),
+                kappa.getKappa(),
+                kappaCumulative.getKappa(),
+                kappaTemporal.getKappaTemporal(),
+                driftCount,
+                ram.getRamHours(),
+                ram.getPeakMB(),
+                instances == 0 ? 0.0 : (totalPredictNanos / 1000.0) / instances,
+                instances == 0 ? 0.0 : (totalStepNanos / 1000.0) / instances);
+    }
+
+    public record Snapshot(long instances, double accuracyOverall, double accuracyWindow,
+                           double kappa, double kappaCumulative, double kappaTemporal,
+                           long driftCount, double ramHoursGB, double peakMB,
+                           double avgPredictMicros, double avgStepMicros) {}
+}

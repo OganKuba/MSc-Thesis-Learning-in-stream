@@ -2,6 +2,8 @@ package thesis.selection;
 
 import lombok.Getter;
 import thesis.discretization.PiDDiscretizer;
+import thesis.selection.ranking.FilterRanker;
+import thesis.selection.ranking.InformationGainRanker;
 
 import java.util.Collections;
 import java.util.LinkedHashSet;

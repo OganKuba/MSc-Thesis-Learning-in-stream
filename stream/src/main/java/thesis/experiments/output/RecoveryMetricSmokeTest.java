@@ -1,6 +1,6 @@
 package thesis.experiments.output;
 
-import thesis.evaluation.MetricsCollector;
+import thesis.evaluation.metrics.MetricsCollector;
 
 import java.util.List;
 import java.util.Set;

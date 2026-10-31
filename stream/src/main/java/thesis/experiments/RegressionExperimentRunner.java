@@ -13,7 +13,7 @@ import thesis.experiments.config.ExperimentConfig;
 import thesis.models.FeatureSpace;
 import thesis.models.FilteredHeaderBuilder;
 import thesis.models.ModelSize;
-import thesis.selection.AdaptiveFeatureCount;
+import thesis.selection.ranking.AdaptiveFeatureCount;
 
 import java.io.FileWriter;
 import java.io.PrintWriter;

@@ -1,9 +1,9 @@
 package thesis.experiments.output;
 
-import thesis.evaluation.FeatureStabilityRatio;
-import thesis.evaluation.MetricsCollector;
-import thesis.models.DAARFWrapper;
-import thesis.models.DriftActionSummary;
+import thesis.evaluation.metrics.FeatureStabilityRatio;
+import thesis.evaluation.metrics.MetricsCollector;
+import thesis.models.driftaware.DAARFWrapper;
+import thesis.models.driftaware.DriftActionSummary;
 
 import java.util.ArrayList;
 import java.util.Arrays;

@@ -1,6 +1,9 @@
 package thesis.selection;
 
 import thesis.discretization.PiDDiscretizer;
+import thesis.selection.ranking.AdaptiveFeatureCount;
+import thesis.selection.ranking.FilterRanker;
+import thesis.selection.ranking.InformationGainRanker;
 
 import java.util.Arrays;
 import java.util.Set;

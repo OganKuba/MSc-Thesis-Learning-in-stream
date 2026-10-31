@@ -1,6 +1,7 @@
 package thesis.selection;
 
 import thesis.discretization.PiDDiscretizer;
+import thesis.selection.ranking.InformationGainRanker;
 
 import java.util.ArrayList;
 import java.util.Arrays;

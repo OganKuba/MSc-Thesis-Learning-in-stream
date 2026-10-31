@@ -1,9 +1,9 @@
 package thesis.experiments.output;
 
-import thesis.evaluation.CDDiagramExporter;
-import thesis.evaluation.FriedmanTest;
-import thesis.evaluation.NemenyiPostHoc;
-import thesis.evaluation.WilcoxonSignedRank;
+import thesis.evaluation.stats.CDDiagramExporter;
+import thesis.evaluation.stats.FriedmanTest;
+import thesis.evaluation.stats.NemenyiPostHoc;
+import thesis.evaluation.stats.WilcoxonSignedRank;
 
 import java.io.IOException;
 import java.io.PrintWriter;
