@@ -136,11 +136,6 @@ public class PerFeatureKSWIN {
         return true;
     }
 
-    public void resetAll() {
-        for (KSWINSingleFeature d : detectors) d.reset();
-        Arrays.fill(lastPValues, 1.0);
-    }
-
     public void resetFeature(int idx) {
         detectors[idx].reset();
         lastPValues[idx] = 1.0;

@@ -63,7 +63,6 @@ public class RAMHours {
         if (peakBytes < 0 || usedBytes > peakBytes) peakBytes = usedBytes;
     }
 
-    @Deprecated
     public void sampleFromRuntime() {
         Runtime r = Runtime.getRuntime();
         long total = r.totalMemory();
@@ -79,7 +78,6 @@ public class RAMHours {
     public double getPeakMB()       { return unavailable ? Double.NaN : getPeakBytes() / (1024.0 * 1024.0); }
     public double getPeakGB()       { return unavailable ? Double.NaN : getPeakBytes() / (1024.0 * 1024.0 * 1024.0); }
     public double getElapsedHours() { return started ? (System.nanoTime() - startNanos) / 3_600_000_000_000.0 : 0.0; }
-    public double getPeakRamHours() { return getPeakGB() * getElapsedHours(); }
 
     public void reset() {
         started = false;

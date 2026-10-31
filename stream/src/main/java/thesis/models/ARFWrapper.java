@@ -25,8 +25,6 @@ public class ARFWrapper implements ModelWrapper {
     private InstancesHeader reducedHeader;
     private int[] cachedSelection;
 
-    private static final boolean DIAG = Boolean.getBoolean("thesis.diag");
-
     public ARFWrapper(FeatureSelector selector, InstancesHeader fullHeader) {
         this(selector, fullHeader, 10, 6.0, false, true, DEFAULT_SEED);
     }
@@ -60,9 +58,6 @@ public class ARFWrapper implements ModelWrapper {
         this.resetOnSelectionChange = resetOnSelectionChange;
         this.useHardFilter = useHardFilter;
         this.seed = seed;
-        if (!useHardFilter && DIAG) {
-            System.err.println("[ARFWrapper][WARN] useHardFilter=false → ARF sees FULL d features.");
-        }
         rebuild();
     }
 

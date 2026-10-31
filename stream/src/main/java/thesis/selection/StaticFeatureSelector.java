@@ -25,7 +25,6 @@ public class StaticFeatureSelector implements FeatureSelector {
 
     private int[] selection;
     private double[] initialScores;
-    private String rankerName;
     @Getter private boolean initialized;
     @Getter private long ignoredNonFiniteRows;
 
@@ -66,7 +65,6 @@ public class StaticFeatureSelector implements FeatureSelector {
         this.kMin = 1;
         this.selection = null;
         this.initialScores = null;
-        this.rankerName = null;
         this.initialized = false;
         this.ignoredNonFiniteRows = 0;
     }
@@ -97,7 +95,6 @@ public class StaticFeatureSelector implements FeatureSelector {
         this.kMin = Math.max(1, Math.min(numFeatures, kMin));
         this.selection = null;
         this.initialScores = null;
-        this.rankerName = null;
         this.initialized = false;
         this.ignoredNonFiniteRows = 0;
     }
@@ -132,7 +129,6 @@ public class StaticFeatureSelector implements FeatureSelector {
         for (int i = 0; i < m; i++) sel[i] = i;
         this.selection = sel;
         this.initialScores = new double[numFeatures];
-        this.rankerName = "identity";
         this.initialized = true;
     }
 
@@ -155,7 +151,6 @@ public class StaticFeatureSelector implements FeatureSelector {
         Arrays.sort(sorted);
         this.selection = sorted;
         this.initialScores = new double[numFeatures];
-        this.rankerName = "explicit";
         this.initialized = true;
     }
 
@@ -223,7 +218,6 @@ public class StaticFeatureSelector implements FeatureSelector {
         }
         Arrays.sort(top);
         this.selection = top;
-        this.rankerName = ranker.name();
         this.initialized = true;
     }
 
@@ -269,11 +263,6 @@ public class StaticFeatureSelector implements FeatureSelector {
     public double[] getInitialScores() {
         ensureInitialized();
         return initialScores == null ? null : Arrays.copyOf(initialScores, initialScores.length);
-    }
-
-    public String getRankerName() {
-        ensureInitialized();
-        return rankerName;
     }
 
     @Override

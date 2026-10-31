@@ -83,19 +83,6 @@ public class KSWINSingleFeature {
     public boolean isDrift()       { return lastDrift; }
     public boolean isReady()       { return reference != null && currentSize == windowSize; }
 
-    public void setReferenceWindow(double[] ref) {
-        if (ref == null || ref.length != windowSize) {
-            throw new IllegalArgumentException(
-                    "reference must have length windowSize=" + windowSize);
-        }
-        this.reference = Arrays.copyOf(ref, ref.length);
-        this.currentSize = 0;
-        this.currentHead = 0;
-        this.lastPValue = 1.0;
-        this.lastKsStatistic = 0.0;
-        this.lastDrift = false;
-    }
-
     public void promoteCurrentToReference() {
         if (currentSize != windowSize) {
             throw new IllegalStateException("current window not full yet");

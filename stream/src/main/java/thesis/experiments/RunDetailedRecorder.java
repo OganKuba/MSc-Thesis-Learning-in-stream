@@ -152,12 +152,12 @@ public final class RunDetailedRecorder {
 
         if (instanceIndex - lastWindowEnd >= windowSize) {
             MetricsCollector.Snapshot snap = metrics.snapshot();
-            double throughput = snap.avgStepMicros > 0.0
-                    ? 1_000_000.0 / snap.avgStepMicros
+            double throughput = snap.avgStepMicros() > 0.0
+                    ? 1_000_000.0 / snap.avgStepMicros()
                     : 0.0;
             recordWindow(lastWindowEnd + 1, instanceIndex,
-                    snap.accuracyWindow, snap.kappa, snap.kappaTemporal,
-                    snap.ramHoursGB, snap.peakMB, throughput, snap.avgPredictMicros);
+                    snap.accuracyWindow(), snap.kappa(), snap.kappaTemporal(),
+                    snap.ramHoursGB(), snap.peakMB(), throughput, snap.avgPredictMicros());
             lastWindowEnd = instanceIndex;
             windowDriftCount = 0;
         }
@@ -398,12 +398,12 @@ public final class RunDetailedRecorder {
         }
         if (lastInstance > lastWindowEnd) {
             MetricsCollector.Snapshot snap = metrics.snapshot();
-            double throughput = snap.avgStepMicros > 0.0
-                    ? 1_000_000.0 / snap.avgStepMicros
+            double throughput = snap.avgStepMicros() > 0.0
+                    ? 1_000_000.0 / snap.avgStepMicros()
                     : 0.0;
             recordWindow(lastWindowEnd + 1, lastInstance,
-                    snap.accuracyWindow, snap.kappa, snap.kappaTemporal,
-                    snap.ramHoursGB, snap.peakMB, throughput, snap.avgPredictMicros);
+                    snap.accuracyWindow(), snap.kappa(), snap.kappaTemporal(),
+                    snap.ramHoursGB(), snap.peakMB(), throughput, snap.avgPredictMicros());
             lastWindowEnd = lastInstance;
         }
         for (long[] e : pendingDriftAfter) {
@@ -491,25 +491,10 @@ public final class RunDetailedRecorder {
         return n == 0 ? Double.NaN : s / n;
     }
 
-    public double stdWindowedTemporalKappa() {
-        if (windows.size() < 2) return 0.0;
-        double m = meanWindowedTemporalKappa();
-        if (Double.isNaN(m)) return 0.0;
-        double s = 0.0; int n = 0;
-        for (WindowRow w : windows) {
-            if (Double.isFinite(w.kappaTemporal)) { s += (w.kappaTemporal - m) * (w.kappaTemporal - m); n++; }
-        }
-        return n < 2 ? 0.0 : Math.sqrt(s / (n - 1));
-    }
-
     public double averageStabilityRatio() {
         double v = stability.getAverageRatio();
         return Double.isNaN(v) ? 1.0 : v;
     }
-
-    public List<RecoveryRow> recoveriesView()       { return Collections.unmodifiableList(recoveries); }
-    public List<SelectionRow> selectionsView()      { return Collections.unmodifiableList(selections); }
-    public List<DriftAlarmRow> driftAlarmsView()    { return Collections.unmodifiableList(driftAlarms); }
 
     public static final class WindowRow {
         public long windowId;

@@ -44,5 +44,4 @@ public class CumulativeKappa {
     }
 
     public double getAccuracy() { return total == 0 ? 0.0 : (double) correct / total; }
-    public long getTotal() { return total; }
 }

@@ -34,9 +34,6 @@ public class StatisticalTestsSmokeTest {
         testWilcoxonRejectsNonFinite();
         testWilcoxonRejectsTooSmallN();
 
-        testPairwiseAllIdenticalIsAllOne();
-        testRunFullProducesReportAndCsvs();
-        testCsvLongScoresRoundTrip();
 
         System.out.println("=".repeat(70));
         System.out.printf("RESULT: %d passed, %d failed%n", passed, failed);
@@ -163,58 +160,6 @@ public class StatisticalTestsSmokeTest {
         try { new WilcoxonSignedRank().test(new double[]{1}, new double[]{2}); }
         catch (IllegalArgumentException e) { t = true; }
         report("Wilcoxon rejects n<2", t);
-    }
-
-    private static void testPairwiseAllIdenticalIsAllOne() {
-        double[][] m = new double[6][4];
-        for (int i = 0; i < 6; i++) for (int j = 0; j < 4; j++) m[i][j] = 0.8;
-        StatisticalTests st = new StatisticalTests();
-        double[][] p = st.pairwiseWilcoxon(m);
-        boolean ok = true;
-        for (int i = 0; i < 4; i++)
-            for (int j = i + 1; j < 4; j++)
-                if (!(p[i][j] >= 0.99)) ok = false;
-        report("pairwiseWilcoxon: identical methods → p≥0.99 for all pairs", ok);
-    }
-
-    private static void testRunFullProducesReportAndCsvs() throws Exception {
-        double[][] m = {
-                {0.90, 0.80, 0.70, 0.60},
-                {0.92, 0.81, 0.69, 0.61},
-                {0.91, 0.82, 0.71, 0.59},
-                {0.93, 0.79, 0.70, 0.62},
-                {0.94, 0.83, 0.72, 0.58}
-        };
-        StatisticalTests st = new StatisticalTests(0.05, true);
-        StatisticalTests.Report rep = st.runFull(m,
-                List.of("ds1", "ds2", "ds3", "ds4", "ds5"),
-                List.of("M1", "M2", "M3", "M4"));
-        Path tmp = Files.createTempDirectory("stat_smoke");
-        rep.exportCD(tmp);
-        boolean filesExist = Files.exists(tmp.resolve("avg_ranks.csv"))
-                && Files.exists(tmp.resolve("rank_matrix.csv"))
-                && Files.exists(tmp.resolve("pairwise_significance.csv"));
-        report("runFull produces CD csvs (" + tmp + ")", filesExist
-                && rep.friedman.pValueChi < 0.05
-                && rep.summary().contains("Friedman"));
-    }
-
-    private static void testCsvLongScoresRoundTrip() throws Exception {
-        Path tmp = Files.createTempDirectory("stat_long");
-        Path file = tmp.resolve("long_scores.csv");
-        double[][][] sc = new double[2][3][2];
-        for (int d = 0; d < 2; d++)
-            for (int m = 0; m < 3; m++)
-                for (int s = 0; s < 2; s++) sc[d][m][s] = 0.5 + 0.1 * m + 0.01 * s + 0.02 * d;
-        double[] avgRanks = {1.0, 2.0, 3.0};
-        double[][] perDsRanks = {{1, 2, 3}, {1, 2, 3}};
-        double[][] pairP = {{Double.NaN, 0.04, 0.001}, {0.04, Double.NaN, 0.5}, {0.001, 0.5, Double.NaN}};
-        CDDiagramExporter.writeLongScores(file, List.of("M1", "M2", "M3"),
-                List.of("ds1", "ds2"), List.of(7, 11), sc, avgRanks, perDsRanks, pairP);
-        List<String> lines = Files.readAllLines(file);
-        boolean headerOk = lines.get(0).startsWith("method,dataset,seed,score,rank,avg_rank");
-        boolean rowsOk = lines.size() == 1 + 2 * 3 * 2;
-        report("long scores CSV header+rows (lines=" + lines.size() + ")", headerOk && rowsOk);
     }
 
     private static void report(String name, boolean ok) {

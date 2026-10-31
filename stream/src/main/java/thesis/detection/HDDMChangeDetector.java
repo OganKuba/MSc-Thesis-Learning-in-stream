@@ -6,7 +6,6 @@ import moa.classifiers.core.driftdetection.HDDM_A_Test;
 import moa.classifiers.core.driftdetection.HDDM_W_Test;
 
 import java.util.Locale;
-import java.util.OptionalDouble;
 
 public class HDDMChangeDetector implements DriftDetector {
 
@@ -51,10 +50,6 @@ public class HDDMChangeDetector implements DriftDetector {
         this.alphaW = alphaW;
         this.lambda = lambda;
         this.detector = build();
-    }
-
-    public OptionalDouble getLambda() {
-        return variant == Variant.W ? OptionalDouble.of(lambda) : OptionalDouble.empty();
     }
 
     public long getInputCount() { return inputs; }

@@ -302,10 +302,6 @@ public class AlarmTriggeredSelector implements FeatureSelector {
         return out;
     }
 
-    public double[] getLastScores() {
-        return lastScores == null ? null : Arrays.copyOf(lastScores, lastScores.length);
-    }
-
     public boolean isCollectingPostDrift() { return collecting; }
     public int getPostDriftCount() { return collected; }
 

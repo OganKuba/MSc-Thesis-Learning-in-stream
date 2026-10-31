@@ -595,7 +595,7 @@ public final class UnifiedStreamExperimentRunner {
             buildFullFeatureRankerFromWarmup();
             model = buildModel(wi.v, selector, header, numClasses, wi.seed, importance);
             detector = buildDetector(wi.v, numFeatures);
-            metrics = new MetricsCollector(numClasses, cfg.windowSize, /*logEvery=*/0, cfg.ramSampleEvery);
+            metrics = new MetricsCollector(numClasses, cfg.windowSize, cfg.ramSampleEvery);
             metrics.setModelSizeSupplier(model::modelByteSize);
             selectorDrivesModel = !(model instanceof NativeDriftAwareSRP)
                     && !(model instanceof DAARFWrapper);
@@ -725,7 +725,7 @@ public final class UnifiedStreamExperimentRunner {
             long wall = System.currentTimeMillis() - t0;
             double secs = wall / 1000.0;
             double thr = secs > 0.0 ? (double) n / secs : 0.0;
-            double stepThr = snap.avgStepMicros > 0.0 ? 1_000_000.0 / snap.avgStepMicros : 0.0;
+            double stepThr = snap.avgStepMicros() > 0.0 ? 1_000_000.0 / snap.avgStepMicros() : 0.0;
             long extKeep = 0, extFull = 0;
             long daKept = 0, daSurg = 0, daFull = 0, daNoRep = 0;
             if (model instanceof DAARFWrapper) {
@@ -741,10 +741,10 @@ public final class UnifiedStreamExperimentRunner {
             }
             return new RunResult(wi.block.id, wi.ds.name, wi.v.name, wi.v.model,
                     wi.v.selector, wi.v.detector, wi.seed, n,
-                    snap.accuracyWindow, snap.kappa, snap.kappaCumulative,
-                    snap.accuracyOverall, snap.kappaTemporal,
-                    snap.driftCount,
-                    snap.ramHoursGB, snap.peakMB, thr, stepThr, wall,
+                    snap.accuracyWindow(), snap.kappa(), snap.kappaCumulative(),
+                    snap.accuracyOverall(), snap.kappaTemporal(),
+                    snap.driftCount(),
+                    snap.ramHoursGB(), snap.peakMB(), thr, stepThr, wall,
                     extKeep, extFull, daKept, daSurg, daFull, daNoRep,
                     "OK", null);
         }

@@ -6,20 +6,10 @@ import lombok.Getter;
 import moa.classifiers.meta.StreamingRandomPatches;
 import thesis.selection.FeatureSelector;
 
-import java.lang.reflect.Array;
-import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.Set;
 
 public class SRPWrapper implements ModelWrapper {
-
-    private static final String[] ENSEMBLE_FIELD_CANDIDATES = {
-            "ensemble", "learners", "baseLearners", "classifiers"
-    };
-    private static final String[] SUBSPACE_FIELD_CANDIDATES = {
-            "subSpaceIndexes", "subspaceIndexes", "subSpace", "subspace",
-            "indices", "subSpaceIndices", "subspaceIndices"
-    };
 
     public static final int DEFAULT_SEED = 1;
 
@@ -34,8 +24,6 @@ public class SRPWrapper implements ModelWrapper {
     private StreamingRandomPatches srp;
     private InstancesHeader reducedHeader;
     private int[] cachedSelection;
-
-    private static final boolean DIAG = Boolean.getBoolean("thesis.diag");
 
     public SRPWrapper(FeatureSelector selector, InstancesHeader fullHeader) {
         this(selector, fullHeader, 10, 6.0, false, true, DEFAULT_SEED);
@@ -73,10 +61,6 @@ public class SRPWrapper implements ModelWrapper {
         this.resetOnSelectionChange = resetOnSelectionChange;
         this.useHardFilter = useHardFilter;
         this.seed = seed;
-        if (!useHardFilter && DIAG) {
-            System.err.println("[SRPWrapper][WARN] useHardFilter=false → SRP sees FULL d features, "
-                    + "FeatureSelector will NOT change model input. Use only for ablation.");
-        }
         rebuild();
     }
 
@@ -156,88 +140,7 @@ public class SRPWrapper implements ModelWrapper {
         srp.trainOnInstance(toModel);
     }
 
-    public int[] getSubspaceIndices(int learnerIdx) {
-        Object[] e = readEnsembleArray();
-        if (e == null) return new int[0];
-        if (learnerIdx < 0 || learnerIdx >= e.length)
-            throw new IndexOutOfBoundsException("learnerIdx out of range: " + learnerIdx);
-        return readSubspace(e[learnerIdx]);
-    }
-
-    public int[][] getAllSubspaceIndices() {
-        Object[] e = readEnsembleArray();
-        if (e == null) return new int[0][];
-        int[][] out = new int[e.length][];
-        for (int i = 0; i < e.length; i++) out[i] = readSubspace(e[i]);
-        return out;
-    }
-
-    public int getActualEnsembleSize() {
-        Object[] e = readEnsembleArray();
-        return e == null ? 0 : e.length;
-    }
-
-    public void requireSubspaceField() {
-        Object[] e = readEnsembleArray();
-        if (e == null || e.length == 0)
-            throw new IllegalStateException("SRP ensemble not available — train first");
-        Class<?> c = e[0].getClass();
-        while (c != null && c != Object.class) {
-            for (Field f : c.getDeclaredFields()) if (f.getType() == int[].class) return;
-            c = c.getSuperclass();
-        }
-        throw new IllegalStateException("No int[] subspace field on " + e[0].getClass().getName());
-    }
-
-    private Object[] readEnsembleArray() {
-        for (String n : ENSEMBLE_FIELD_CANDIDATES) {
-            Object v = readField(srp, n);
-            if (v == null) continue;
-            if (v.getClass().isArray()) {
-                int len = Array.getLength(v);
-                Object[] out = new Object[len];
-                for (int i = 0; i < len; i++) out[i] = Array.get(v, i);
-                return out;
-            }
-        }
-        return null;
-    }
-
-    private static int[] readSubspace(Object learner) {
-        if (learner == null) return new int[0];
-        for (String n : SUBSPACE_FIELD_CANDIDATES) {
-            Object v = readField(learner, n);
-            if (v instanceof int[] && ((int[]) v).length > 0) return ((int[]) v).clone();
-            if (v instanceof Integer[]) {
-                Integer[] b = (Integer[]) v;
-                int[] o = new int[b.length];
-                for (int i = 0; i < b.length; i++) o[i] = b[i];
-                return o;
-            }
-        }
-        return new int[0];
-    }
-
-    private static Object readField(Object obj, String name) {
-        Class<?> c = obj.getClass();
-        while (c != null && c != Object.class) {
-            try {
-                Field f = c.getDeclaredField(name);
-                f.setAccessible(true);
-                return f.get(obj);
-            } catch (NoSuchFieldException e) { c = c.getSuperclass(); }
-            catch (IllegalAccessException e) { return null; }
-        }
-        return null;
-    }
-
-    public Instance buildFilteredInstance(Instance full) {
-        syncSelection();
-        return toModelInstance(full);
-    }
-
     public InstancesHeader getReducedHeader() { syncSelection(); return reducedHeader; }
-    public FeatureSpace getFeatureSpace() { return space; }
 
     @Override public int[] getCurrentSelection() { return cachedSelection.clone(); }
     @Override public void reset() { rebuild(); }

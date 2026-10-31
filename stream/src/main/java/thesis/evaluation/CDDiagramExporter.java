@@ -80,45 +80,6 @@ public class CDDiagramExporter {
         }
     }
 
-    public static void writeLongScores(Path file, List<String> methodNames, List<String> datasetNames,
-                                       List<Integer> seeds, double[][][] scores,
-                                       double[] avgRanks, double[][] perDatasetRanks,
-                                       double[][] pairwisePValues) throws IOException {
-        if (file == null) throw new IllegalArgumentException("file == null");
-        if (scores == null) throw new IllegalArgumentException("scores == null");
-        int M = methodNames.size();
-        int D = datasetNames.size();
-        int S = seeds == null ? 1 : seeds.size();
-        if (scores.length != D) throw new IllegalArgumentException("scores rows != datasets");
-        ensureParent(file);
-        try (BufferedWriter bw = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-            bw.write("method,dataset,seed,score,rank,avg_rank,p_value_vs_first,significant_vs_first");
-            bw.newLine();
-            for (int d = 0; d < D; d++) {
-                if (scores[d] == null || scores[d].length != M)
-                    throw new IllegalArgumentException("scores[" + d + "] bad shape");
-                for (int m = 0; m < M; m++) {
-                    if (scores[d][m] == null || scores[d][m].length != S)
-                        throw new IllegalArgumentException("scores[" + d + "][" + m + "] bad shape");
-                    for (int s = 0; s < S; s++) {
-                        double rank = perDatasetRanks == null ? Double.NaN : perDatasetRanks[d][m];
-                        double avg = avgRanks == null ? Double.NaN : avgRanks[m];
-                        double pv = pairwisePValues == null ? Double.NaN : pairwisePValues[m][0];
-                        boolean sig = Double.isFinite(pv) && pv < 0.05;
-                        bw.write(escape(methodNames.get(m)) + "," + escape(datasetNames.get(d))
-                                + "," + (seeds == null ? 0 : seeds.get(s))
-                                + "," + fmt(scores[d][m][s])
-                                + "," + fmt(rank)
-                                + "," + fmt(avg)
-                                + "," + fmt(pv)
-                                + "," + sig);
-                        bw.newLine();
-                    }
-                }
-            }
-        }
-    }
-
     private static void ensureParent(Path file) throws IOException {
         Path parent = file.toAbsolutePath().getParent();
         if (parent != null) Files.createDirectories(parent);

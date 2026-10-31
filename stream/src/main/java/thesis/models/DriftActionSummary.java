@@ -50,7 +50,6 @@ public final class DriftActionSummary {
     public int[] getOverlapCounts()  { return overlapCounts.clone(); }
     public int[] getSubspaceSizes()  { return subspaceSizes.clone(); }
     public int[] getSwapCounts()     { return swapCounts.clone(); }
-    public int getEnsembleSize()     { return perLearner.length; }
 
     @Override
     public String toString() {

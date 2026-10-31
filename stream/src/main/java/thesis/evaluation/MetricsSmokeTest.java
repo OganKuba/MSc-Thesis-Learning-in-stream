@@ -24,9 +24,6 @@ public class MetricsSmokeTest {
         testFeatureStabilityRatioS1Stays1();
         testFeatureStabilityRatioDetectsChange();
 
-        testRecoveryTimeOneEpisode();
-        testRecoveryTimeMultipleDriftsAndCancel();
-        testRecoveryTimeUnrecoveredAfterMaxWindow();
 
         testRamHoursMonotone();
         testRamHoursPeakMB();
@@ -37,8 +34,6 @@ public class MetricsSmokeTest {
         testCollectorRunSurvivesNegativeRamSample();
 
         testCollectorWindowedNotCumulative();
-        testCollectorOnDriftAndSelectionFlag();
-        testCollectorLogLineNotEmpty();
 
         System.out.println("=".repeat(70));
         System.out.printf("RESULT: %d passed, %d failed%n", passed, failed);
@@ -135,38 +130,6 @@ public class MetricsSmokeTest {
                 r.getLastRatio() == 0.0 && r.wasLastChanged());
     }
 
-    private static void testRecoveryTimeOneEpisode() {
-        RecoveryTime rt = new RecoveryTime(0.05, 1000);
-        for (int i = 0; i < 100; i++) rt.tick();
-        rt.onDriftAlarm(0.8);
-        for (int i = 0; i < 50; i++) { rt.tick(); rt.update(0.1); }
-        rt.tick(); rt.update(0.78);
-        report("RecoveryTime: one episode (last=" + rt.getLastRecoveryTime()
-                        + ", recovered=" + rt.getRecoveredCount() + ")",
-                rt.getRecoveredCount() == 1 && rt.getLastRecoveryTime() == 51);
-    }
-
-    private static void testRecoveryTimeMultipleDriftsAndCancel() {
-        RecoveryTime rt = new RecoveryTime(0.05, 10000);
-        for (int i = 0; i < 10; i++) rt.tick();
-        rt.onDriftAlarm(0.8);
-        for (int i = 0; i < 5; i++) { rt.tick(); rt.update(0.2); }
-        rt.onDriftAlarm(0.7);
-        for (int i = 0; i < 10; i++) { rt.tick(); rt.update(0.7); }
-        report("RecoveryTime: cancel+next drift (cancel=" + rt.getCancelledCount()
-                        + ", recovered=" + rt.getRecoveredCount() + ")",
-                rt.getCancelledCount() == 1 && rt.getRecoveredCount() == 1);
-    }
-
-    private static void testRecoveryTimeUnrecoveredAfterMaxWindow() {
-        RecoveryTime rt = new RecoveryTime(0.05, 100);
-        rt.tick();
-        rt.onDriftAlarm(0.9);
-        for (int i = 0; i < 200; i++) { rt.tick(); rt.update(0.1); }
-        report("RecoveryTime: unrecovered after maxWindow (unrec=" + rt.getUnrecoveredCount() + ")",
-                rt.getUnrecoveredCount() == 1 && rt.getRecoveredCount() == 0);
-    }
-
     private static void testRamHoursMonotone() {
         RAMHours r = new RAMHours();
         r.start();
@@ -238,17 +201,17 @@ public class MetricsSmokeTest {
     }
 
     private static void testCollectorUsesModelSizeSupplier() {
-        MetricsCollector mc = new MetricsCollector(2, 100, 0, 10);
+        MetricsCollector mc = new MetricsCollector(2, 100, 10);
         final long modelBytes = 42L * 1024;
         mc.setModelSizeSupplier(() -> modelBytes);
         for (int i = 0; i < 50; i++) mc.update(0, 0, 1000);
-        double peak = mc.snapshot().peakMB;
+        double peak = mc.snapshot().peakMB();
         report("MetricsCollector charges RAM-Hours to the model, not the JVM (peakMB=" + peak + ")",
                 Math.abs(peak - 42.0 / 1024.0) < 1e-9);
     }
 
     private static void testCollectorRunSurvivesNegativeRamSample() {
-        MetricsCollector mc = new MetricsCollector(2, 100, 0, 10);
+        MetricsCollector mc = new MetricsCollector(2, 100, 10);
         for (int i = 0; i < 50; i++) mc.update(0, 0, 1000);
         boolean threw = false;
         try {
@@ -259,42 +222,23 @@ public class MetricsSmokeTest {
         }
         MetricsCollector.Snapshot snap = mc.snapshot();
         report("MetricsCollector survives a negative RAM sample mid-run (inst="
-                        + snap.instances + ", rh=" + snap.ramHoursGB
+                        + snap.instances() + ", rh=" + snap.ramHoursGB()
                         + ", neg=" + mc.getRam().getNegativeSampleCount() + ")",
                 !threw
-                        && snap.instances == 100
-                        && Double.isFinite(snap.ramHoursGB)
-                        && snap.ramHoursGB >= 0.0
+                        && snap.instances() == 100
+                        && Double.isFinite(snap.ramHoursGB())
+                        && snap.ramHoursGB() >= 0.0
                         && mc.getRam().getNegativeSampleCount() >= 1);
     }
 
     private static void testCollectorWindowedNotCumulative() {
-        MetricsCollector mc = new MetricsCollector(2, 50, 0, 100);
+        MetricsCollector mc = new MetricsCollector(2, 50, 100);
         for (int i = 0; i < 200; i++) mc.update(0, 1, 1000);
         for (int i = 0; i < 50; i++) mc.update(0, 0, 1000);
         double accW = mc.getAccuracy().getAccuracy();
-        double accAll = mc.snapshot().accuracyOverall;
+        double accAll = mc.snapshot().accuracyOverall();
         report("Window accuracy != cumulative (win=" + accW + ", all=" + accAll + ")",
                 accW > 0.95 && accAll < 0.5);
-    }
-
-    private static void testCollectorOnDriftAndSelectionFlag() {
-        MetricsCollector mc = new MetricsCollector(2, 100, 0, 50);
-        for (int i = 0; i < 50; i++) mc.update(0, 0, 500);
-        mc.onDriftAlarm();
-        boolean changed1 = mc.onSelectionChanged(new int[]{0, 1});
-        boolean changed2 = mc.onSelectionChanged(new int[]{0, 1});
-        boolean changed3 = mc.onSelectionChanged(new int[]{0, 2});
-        report("onSelectionChanged returns boolean flag correctly (c1="
-                        + changed1 + ", c2=" + changed2 + ", c3=" + changed3 + ")",
-                !changed1 && !changed2 && changed3 && mc.getDriftCount() == 1);
-    }
-
-    private static void testCollectorLogLineNotEmpty() {
-        MetricsCollector mc = new MetricsCollector(2, 100, 10, 10);
-        for (int i = 0; i < 10; i++) mc.update(0, 0, 1000);
-        report("formatLogLine produces non-empty (shouldLog=" + mc.shouldLog() + ")",
-                mc.shouldLog() && mc.formatLogLine().contains("acc="));
     }
 
     private static void report(String name, boolean ok) {

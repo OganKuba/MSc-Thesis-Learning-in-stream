@@ -3,7 +3,6 @@ package thesis.experiments;
 import thesis.evaluation.CDDiagramExporter;
 import thesis.evaluation.FriedmanTest;
 import thesis.evaluation.NemenyiPostHoc;
-import thesis.evaluation.StatisticalTests;
 import thesis.evaluation.WilcoxonSignedRank;
 
 import java.io.IOException;
@@ -81,8 +80,6 @@ public final class BlockStatisticalAnalysis {
             }
         }
     }
-
-    public List<String> warnings() { return Collections.unmodifiableList(warnings); }
 
     // Short note
 

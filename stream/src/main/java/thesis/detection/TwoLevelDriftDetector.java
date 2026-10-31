@@ -39,7 +39,6 @@ public class TwoLevelDriftDetector {
     private int cooldownLeft;
 
     @Getter private boolean lastGlobalDrift;
-    @Getter private boolean lastGlobalWarning;
     @Getter private Set<Integer> lastDriftingFeatures = Collections.emptySet();
     @Getter private double[] lastPValues;
     @Getter private long updateCount;
@@ -90,7 +89,6 @@ public class TwoLevelDriftDetector {
         buffers.pushRolling(featureValues);
 
         lastGlobalDrift = false;
-        lastGlobalWarning = false;
         lastDriftingFeatures = Collections.emptySet();
 
         if (cooldownLeft > 0) {
@@ -116,7 +114,6 @@ public class TwoLevelDriftDetector {
 
 
         level1.update(predictionError);
-        lastGlobalWarning = level1.isWarningDetected();
 
         if (level1.isChangeDetected()) {
             buffers.snapshotReferenceFromRolling();
@@ -144,21 +141,17 @@ public class TwoLevelDriftDetector {
     }
 
     public boolean isGlobalDriftDetected()   { return lastGlobalDrift; }
-    public boolean isGlobalWarningDetected() { return lastGlobalWarning; }
     public Set<Integer> getDriftingFeatureIndices() {
         return (lastDriftingFeatures == null || lastDriftingFeatures.isEmpty())
                 ? Collections.emptySet()
                 : new LinkedHashSet<>(lastDriftingFeatures);
     }
-    public double getLevel1Estimation() { return level1.getEstimation(); }
-    public String level1Name() { return level1.name(); }
 
     public void reset() {
         level1.reset();
         buffers.reset();
         java.util.Arrays.fill(lastPValues, 1.0);
         lastGlobalDrift = false;
-        lastGlobalWarning = false;
         lastDriftingFeatures = Collections.emptySet();
         updateCount = 0;
         globalAlarms = 0;

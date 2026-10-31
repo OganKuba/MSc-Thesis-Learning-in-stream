@@ -39,10 +39,6 @@ public class EvaluationSmokeTest {
         testRamHoursNegativeSampleClampedInsteadOfThrowing();
         testMetricsCollectorSurvivesNegativeRamSample();
 
-        testRecoveryTimeRecoversWithinTolerance();
-        testRecoveryTimeUnrecoveredAfterMaxWindow();
-        testRecoveryTimeSecondAlarmCountsPreviousAsUnrecovered();
-        testRecoveryTimeBadCtorAndReset();
 
         System.out.println("=".repeat(70));
         System.out.printf("RESULT: %d passed, %d failed%n", passed, failed);
@@ -293,7 +289,7 @@ public class EvaluationSmokeTest {
     }
 
     private static void testMetricsCollectorSurvivesNegativeRamSample() {
-        MetricsCollector mc = new MetricsCollector(2, 100, 0, 10);
+        MetricsCollector mc = new MetricsCollector(2, 100, 10);
         for (int i = 0; i < 50; i++) mc.update(0, 0, 1000);
         boolean threw = false;
         try {
@@ -304,65 +300,12 @@ public class EvaluationSmokeTest {
         }
         MetricsCollector.Snapshot snap = mc.snapshot();
         boolean ok = !threw
-                && snap.instances == 100
-                && Double.isFinite(snap.ramHoursGB)
-                && snap.ramHoursGB >= 0.0
+                && snap.instances() == 100
+                && Double.isFinite(snap.ramHoursGB())
+                && snap.ramHoursGB() >= 0.0
                 && mc.getRam().getNegativeSampleCount() >= 1;
         report("MetricsCollector survives negative RAM sample (inst="
-                + snap.instances + ", rh=" + snap.ramHoursGB + ")", ok);
-    }
-
-    private static void testRecoveryTimeRecoversWithinTolerance() {
-        RecoveryTime rt = new RecoveryTime(0.05, 1000);
-        for (int i = 0; i < 10; i++) { rt.update(0.9); rt.tick(); }
-        rt.onDriftAlarm(0.9);
-        for (int i = 0; i < 50; i++) { rt.update(0.4); rt.tick(); }
-        rt.update(0.88);
-        boolean ok = !rt.isTracking()
-                && rt.getRecoveredCount() == 1
-                && rt.getUnrecoveredCount() == 0
-                && rt.getLastRecoveryTime() == 50
-                && Math.abs(rt.getAverageRecoveryTime() - 50.0) < 1e-9;
-        report("RecoveryTime recovers within tolerance (lastRT="
-                + rt.getLastRecoveryTime() + ")", ok);
-    }
-
-    private static void testRecoveryTimeUnrecoveredAfterMaxWindow() {
-        RecoveryTime rt = new RecoveryTime(0.05, 100);
-        rt.onDriftAlarm(0.9);
-        for (int i = 0; i < 200; i++) { rt.update(0.1); rt.tick(); }
-        boolean ok = !rt.isTracking()
-                && rt.getRecoveredCount() == 0
-                && rt.getUnrecoveredCount() == 1
-                && rt.getLastRecoveryTime() == -1;
-        report("RecoveryTime gives up after maxRecoveryWindow", ok);
-    }
-
-    private static void testRecoveryTimeSecondAlarmCountsPreviousAsUnrecovered() {
-        RecoveryTime rt = new RecoveryTime(0.05, 10_000);
-        rt.onDriftAlarm(0.9);
-        for (int i = 0; i < 30; i++) { rt.update(0.2); rt.tick(); }
-        rt.onDriftAlarm(0.5);
-        for (int i = 0; i < 10; i++) { rt.update(0.49); rt.tick(); }
-        boolean ok = rt.getUnrecoveredCount() == 1
-                && rt.getRecoveredCount() == 1
-                && !rt.isTracking();
-        report("RecoveryTime counts overlapping alarms (rec=" + rt.getRecoveredCount()
-                + ", unrec=" + rt.getUnrecoveredCount() + ")", ok);
-    }
-
-    private static void testRecoveryTimeBadCtorAndReset() {
-        boolean t1 = false, t2 = false, t3 = false;
-        try { new RecoveryTime(-0.1, 100); } catch (IllegalArgumentException e) { t1 = true; }
-        try { new RecoveryTime(1.5, 100); } catch (IllegalArgumentException e) { t2 = true; }
-        try { new RecoveryTime(0.05, 0); } catch (IllegalArgumentException e) { t3 = true; }
-        RecoveryTime rt = new RecoveryTime();
-        rt.onDriftAlarm(0.5);
-        rt.tick(); rt.update(0.1);
-        rt.reset();
-        boolean ok = !rt.isTracking() && rt.getRecoveredCount() == 0
-                && rt.getUnrecoveredCount() == 0 && rt.getLastRecoveryTime() == -1;
-        report("RecoveryTime bad ctor + reset", t1 && t2 && t3 && ok);
+                + snap.instances() + ", rh=" + snap.ramHoursGB() + ")", ok);
     }
 
     private static void report(String name, boolean ok) {
