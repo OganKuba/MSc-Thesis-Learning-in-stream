@@ -1,0 +1,138 @@
+package thesis.experiments.config;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+/** E1-E5 experiment matrix, bound from snake_case JSON; unknown keys are rejected. */
+public final class ExperimentConfig {
+
+    public String outputDir = "results";
+    public int warmup = 1500;
+    public int windowSize = 1000;
+    public int ramSampleEvery = 200;
+    public int numThreads = 12;
+    public long defaultMaxInstances = Long.MAX_VALUE;
+    public boolean skipMissingArff = true;
+    public boolean realDatasetsReadAll = true;
+    public double statisticalAlpha = 0.05;
+    public List<Integer> seeds = new ArrayList<>();
+    public List<Block> blocks = new ArrayList<>();
+
+    public static final class Block {
+        public String id;
+        public String description = "";
+        public String outputFile;
+        public List<DatasetSpec> datasets = new ArrayList<>();
+        public List<VariantSpec> variants = new ArrayList<>();
+    }
+
+    public static final class DatasetSpec {
+        public String name;
+        public String type = "synthetic";
+        public String generator;
+        public String path;
+        public int n = 100_000;
+        public int noiseFeatures = 0;
+        public int numDrifts = 0;
+        public double sigma = 0.01;
+        public double speed = 0.001;
+        public int driftFeatures = 5;
+        public long maxInstances = -1;
+
+        public boolean isArff() { return "arff".equalsIgnoreCase(type); }
+    }
+
+    public static final class VariantSpec {
+        public String name;
+        public String model;
+        public String selector = "S1";
+        public String detector = "ADWIN";
+        public int pidB2 = 8;
+
+        // selectors S2-S4
+        public int periodicInterval = 1000;
+        public int wPostDrift = 1000;
+
+        // adaptive feature count (G-test + BH-FDR)
+        public boolean adaptiveCount = false;
+        public double countFdrQ = 0.10;
+        public int countMinSamples = 200;
+        public int countKMin = 1;
+
+        // drift detector
+        public double detectorDelta = 0.002;
+        public double kswinAlpha = 0.005;
+        public int kswinWindow = 200;
+
+        // ensembles
+        public int ensembleSize = 10;
+        public double lambda = 6.0;
+
+        // DA-SRP / DA-ARF
+        public double tau = 0.5;
+        public double w1 = 0.7;
+        public double importancePower = 2.0;
+        public double samplingBeta = 0.7;
+        @JsonProperty("topk_fraction") public double topKFraction = 0.5;
+        public double correctionAlpha = 0.15;
+        public double maxBlendAlpha = 0.5;
+        public double unlocalizedFallbackFraction = 0.20;
+        public double unstableImportanceQuantile = 0.50;
+        public double surgicalReplacementTolerance = 0.95;
+
+        // DA-ARF only
+        @JsonProperty("daarf_subspace_size") public int daArfSubspaceSize = -1;
+        @JsonProperty("daarf_subspace_fraction") public double daArfSubspaceFraction = 0.5;
+        @JsonProperty("daarf_use_background") public boolean daArfUseBackground = true;
+        @JsonProperty("daarf_warning_delta") public double daArfWarningDelta = 1e-4;
+        @JsonProperty("daarf_drift_delta") public double daArfDriftDelta = 1e-5;
+        @JsonProperty("daarf_external_mode") public String daArfExternalMode = "RESET";
+        @JsonProperty("daarf_tree_grace_period") public int daArfTreeGracePeriod = 50;
+        @JsonProperty("daarf_tree_split_confidence") public double daArfTreeSplitConfidence = 0.01;
+    }
+
+    public static ExperimentConfig load(Path path) throws IOException {
+        ExperimentConfig c = mapper().readValue(path.toFile(), ExperimentConfig.class);
+        c.validate();
+        return c;
+    }
+
+    public static ObjectMapper mapper() {
+        return new ObjectMapper()
+                .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+    }
+
+    private void validate() {
+        if (seeds.isEmpty()) seeds.addAll(List.of(1, 2, 3, 4, 5));
+        if (seeds.size() < 5) {
+            System.err.printf("[Unified][WARN] only %d seed(s) configured; thesis spec requires 5.%n",
+                    seeds.size());
+        }
+        if (numThreads < 1 || numThreads > 64)
+            throw new IllegalArgumentException("num_threads must be in [1,64]");
+        if (blocks.isEmpty()) throw new IllegalArgumentException("blocks empty");
+        for (Block b : blocks) {
+            require(b.id, "id");
+            if (b.datasets.isEmpty()) throw new IllegalArgumentException("block " + b.id + ": datasets empty");
+            if (b.variants.isEmpty()) throw new IllegalArgumentException("block " + b.id + ": variants empty");
+            for (DatasetSpec d : b.datasets) require(d.name, "name");
+            for (VariantSpec v : b.variants) {
+                require(v.name, "name");
+                require(v.model, "model");
+            }
+        }
+    }
+
+    private static void require(String value, String key) {
+        if (value == null || value.isEmpty())
+            throw new IllegalArgumentException("missing required field: " + key);
+    }
+}

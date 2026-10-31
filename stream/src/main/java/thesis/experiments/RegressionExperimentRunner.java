@@ -1,7 +1,5 @@
 package thesis.experiments;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yahoo.labs.samoa.instances.Attribute;
 import com.yahoo.labs.samoa.instances.DenseInstance;
 import com.yahoo.labs.samoa.instances.Instance;
@@ -11,6 +9,7 @@ import moa.MOAObject;
 import moa.classifiers.Classifier;
 import moa.options.ClassOption;
 import moa.streams.ArffFileStream;
+import thesis.experiments.config.ExperimentConfig;
 import thesis.models.FeatureSpace;
 import thesis.models.FilteredHeaderBuilder;
 import thesis.models.ModelSize;
@@ -45,65 +44,43 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class RegressionExperimentRunner {
 
-    // ---- configuration ----
-    static final class DatasetSpec {
-        String name, type, path;
-        int d = 10, driftFeatures = 0, n = 100_000;
-        double speed = 0.0, sigma = 0.05;
-        long maxInstances = -1;
+    public static final class DatasetSpec {
+        public String name;
+        public String type = "arff";
+        public String path;
+        public int d = 10;
+        public int driftFeatures = 0;
+        public int n = 100_000;
+        public double speed = 0.0;
+        public double sigma = 0.05;
+        public long maxInstances = -1;
     }
-    static final class VariantSpec {
-        String name, model, selector = "NONE";
-        int ensembleSize = 10;
-        double countFdrQ = 0.10;
-        int countMinSamples = 200;
+
+    public static final class VariantSpec {
+        public String name;
+        public String model;
+        public String selector = "NONE";
+        public int ensembleSize = 10;
+        public double countFdrQ = 0.10;
+        public int countMinSamples = 200;
     }
-    static final class Cfg {
-        String outputDir = "results_regression";
-        String blockId = "E6";
-        String outputFile = "E6_regression.csv";
-        int warmup = 1500, windowSize = 1000, numThreads = 8, ramSampleEvery = 500;
-        long defaultMaxInstances = 100_000;
-        List<Integer> seeds = new ArrayList<>();
-        List<DatasetSpec> datasets = new ArrayList<>();
-        List<VariantSpec> variants = new ArrayList<>();
+
+    public static final class Cfg {
+        public String outputDir = "results_regression";
+        public String blockId = "E6";
+        public String outputFile = "E6_regression.csv";
+        public int warmup = 1500;
+        public int windowSize = 1000;
+        public int numThreads = 8;
+        public int ramSampleEvery = 500;
+        public long defaultMaxInstances = 100_000;
+        public List<Integer> seeds = new ArrayList<>();
+        public List<DatasetSpec> datasets = new ArrayList<>();
+        public List<VariantSpec> variants = new ArrayList<>();
 
         static Cfg load(Path p) throws Exception {
-            JsonNode r = new ObjectMapper().readTree(p.toFile());
-            Cfg c = new Cfg();
-            c.outputDir = r.path("output_dir").asText(c.outputDir);
-            c.blockId = r.path("block_id").asText(c.blockId);
-            c.outputFile = r.path("output_file").asText(c.outputFile);
-            c.warmup = r.path("warmup").asInt(c.warmup);
-            c.windowSize = r.path("window_size").asInt(c.windowSize);
-            c.numThreads = r.path("num_threads").asInt(c.numThreads);
-            c.ramSampleEvery = r.path("ram_sample_every").asInt(c.ramSampleEvery);
-            c.defaultMaxInstances = r.path("default_max_instances").asLong(c.defaultMaxInstances);
-            r.path("seeds").forEach(n -> c.seeds.add(n.asInt()));
+            Cfg c = ExperimentConfig.mapper().readValue(p.toFile(), Cfg.class);
             if (c.seeds.isEmpty()) c.seeds.addAll(List.of(1, 2, 3, 4, 5));
-            for (JsonNode dj : r.path("datasets")) {
-                DatasetSpec d = new DatasetSpec();
-                d.name = dj.path("name").asText();
-                d.type = dj.path("type").asText("arff");
-                d.path = dj.path("path").asText(null);
-                d.d = dj.path("d").asInt(d.d);
-                d.driftFeatures = dj.path("drift_features").asInt(d.driftFeatures);
-                d.n = dj.path("n").asInt(d.n);
-                d.speed = dj.path("speed").asDouble(d.speed);
-                d.sigma = dj.path("sigma").asDouble(d.sigma);
-                d.maxInstances = dj.path("max_instances").asLong(d.maxInstances);
-                c.datasets.add(d);
-            }
-            for (JsonNode vj : r.path("variants")) {
-                VariantSpec v = new VariantSpec();
-                v.name = vj.path("name").asText();
-                v.model = vj.path("model").asText();
-                v.selector = vj.path("selector").asText(v.selector);
-                v.ensembleSize = vj.path("ensemble_size").asInt(v.ensembleSize);
-                v.countFdrQ = vj.path("count_fdr_q").asDouble(v.countFdrQ);
-                v.countMinSamples = vj.path("count_min_samples").asInt(v.countMinSamples);
-                c.variants.add(v);
-            }
             return c;
         }
     }
@@ -433,7 +410,6 @@ public final class RegressionExperimentRunner {
         Cfg cfg = Cfg.load(configPath);
         Files.createDirectories(Paths.get(cfg.outputDir));
 
-        List<int[]> ignore = new ArrayList<>();
         List<Object[]> work = new ArrayList<>();
         for (DatasetSpec ds : cfg.datasets) {
             if ("arff".equalsIgnoreCase(ds.type) && (ds.path == null || !Files.exists(Paths.get(ds.path)))) {
