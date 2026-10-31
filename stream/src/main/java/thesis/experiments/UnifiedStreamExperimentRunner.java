@@ -339,7 +339,7 @@ public final class UnifiedStreamExperimentRunner {
     public static void main(String[] args) throws Exception {
         Path configPath = args.length > 0
                 ? Paths.get(args[0])
-                : Paths.get("src/main/java/thesis/experiments/master_experiments.json");
+                : Paths.get("src/main/java/thesis/experiments/master_experiments_adaptive.json");
         if (!Files.exists(configPath)) {
             throw new RuntimeException("Config not found: " + configPath.toAbsolutePath());
         }

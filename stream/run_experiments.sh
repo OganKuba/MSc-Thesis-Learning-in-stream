@@ -23,7 +23,7 @@ if [[ ! -f "$SIZEOF_AGENT" ]]; then
   exit 1
 fi
 
-CONFIG="${1:-src/main/java/thesis/experiments/master_experiments.json}"
+CONFIG="${1:-src/main/java/thesis/experiments/master_experiments_adaptive.json}"
 BUILD_DIR="target/classes"
 
 echo "[run] JDK: $($JAVA -version 2>&1 | head -1)"
