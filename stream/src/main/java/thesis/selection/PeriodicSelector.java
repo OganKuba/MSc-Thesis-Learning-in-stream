@@ -38,6 +38,15 @@ public class PeriodicSelector implements FeatureSelector {
     private final PiDDiscretizer discretizer;
     private final RankerFactory rankerFactory;
 
+    // Adaptive feature-count mode: periodic re-selection uses a data-driven significance set
+    // (FDR/HCT on label-free Layer-1 p-values) instead of a fixed top-k with bounded swaps.
+    private final boolean adaptive;
+    private final String countRule;
+    private final double fdrQ;
+    private final double hctAlpha0;
+    private final int countMinSamples;
+    private final int countKMin;
+
     private int[] selection;
     private long[] tenure;
     @Getter private long updates;
@@ -106,6 +115,44 @@ public class PeriodicSelector implements FeatureSelector {
         this.rankerFactory = rankerFactory;
         this.ringBins = new int[periodN][];
         this.ringLabels = new int[periodN];
+        this.adaptive = false;
+        this.countRule = "FDR";
+        this.fdrQ = 0.10;
+        this.hctAlpha0 = 0.5;
+        this.countMinSamples = 200;
+        this.countKMin = 1;
+    }
+
+    /** Adaptive-count constructor: periodic re-selection size is data-driven via IG significance. */
+    public PeriodicSelector(int numFeatures, int numClasses,
+                            int periodN, int minTenure,
+                            PiDDiscretizer discretizer, RankerFactory rankerFactory,
+                            double tieEpsilon,
+                            String countRule, double fdrQ, double hctAlpha0,
+                            int minSamples, int kMin) {
+        if (numFeatures < 1) throw new IllegalArgumentException("numFeatures must be >= 1");
+        if (numClasses < 2) throw new IllegalArgumentException("numClasses must be >= 2");
+        if (periodN < 100) throw new IllegalArgumentException("periodN must be >= 100");
+        if (minTenure < 0) throw new IllegalArgumentException("minTenure must be >= 0");
+        if (discretizer == null) throw new IllegalArgumentException("discretizer must not be null");
+        if (rankerFactory == null) throw new IllegalArgumentException("rankerFactory must not be null");
+        this.numFeatures = numFeatures;
+        this.numClasses = numClasses;
+        this.k = Math.max(1, Math.min(numFeatures, StaticFeatureSelector.defaultK(numFeatures)));
+        this.periodN = periodN;
+        this.minTenure = minTenure;
+        this.maxSwapsPerCycle = Math.max(1, (int) Math.ceil(k * DEFAULT_MAX_SWAP_FRACTION));
+        this.tieEpsilon = tieEpsilon;
+        this.discretizer = discretizer;
+        this.rankerFactory = rankerFactory;
+        this.ringBins = new int[periodN][];
+        this.ringLabels = new int[periodN];
+        this.adaptive = true;
+        this.countRule = (countRule == null) ? "FDR" : countRule;
+        this.fdrQ = fdrQ;
+        this.hctAlpha0 = hctAlpha0;
+        this.countMinSamples = Math.max(1, minSamples);
+        this.countKMin = Math.max(1, Math.min(numFeatures, kMin));
     }
 
     public void setEventListener(EventListener listener) {
@@ -144,7 +191,7 @@ public class PeriodicSelector implements FeatureSelector {
             pushRing(bins, labels[i]);
         }
 
-        int[] top = ranker.selectTopK(k);
+        int[] top = adaptive ? adaptiveSelect() : ranker.selectTopK(k);
         Arrays.sort(top);
         this.selection = top;
         this.tenure = new long[numFeatures];
@@ -192,6 +239,32 @@ public class PeriodicSelector implements FeatureSelector {
             ranker.update(ringBins[i], ringLabels[i]);
         }
         double[] scores = ranker.getFeatureScores();
+
+        if (adaptive) {
+            int[] oldSelection = selection;
+            int[] newSel = adaptiveSelect();
+            Set<Integer> oldSet = new HashSet<>();
+            for (int f : oldSelection) oldSet.add(f);
+            Set<Integer> newSetS = new HashSet<>();
+            for (int f : newSel) newSetS.add(f);
+            Set<Integer> addedIn = new LinkedHashSet<>();
+            Set<Integer> removedOut = new LinkedHashSet<>();
+            for (int f : newSel) if (!oldSet.contains(f)) { tenure[f] = 0; addedIn.add(f); }
+            for (int f : oldSelection) if (!newSetS.contains(f)) removedOut.add(f);
+            boolean changed = !Arrays.equals(oldSelection, newSel);
+            this.selection = newSel;
+            if (changed) {
+                this.lastSelectionTrigger = "periodic";
+                this.swapEvents++;
+                this.swappedFeatures += addedIn.size();
+            }
+            if (listener != null) {
+                listener.onReSelection(updates, oldSelection, selection.clone(),
+                        removedOut, addedIn, scores.clone(), tenure.clone(),
+                        stabilityRatio(oldSelection, selection));
+            }
+            return;
+        }
 
         boolean[] inSel = new boolean[numFeatures];
         for (int idx : selection) inSel[idx] = true;
@@ -246,6 +319,22 @@ public class PeriodicSelector implements FeatureSelector {
         int kept = 0;
         for (int i : newSel) if (oldSet.contains(i)) kept++;
         return (double) kept / oldSel.length;
+    }
+
+    /** Data-driven selection: G-test p-values on the label-free Layer-1 histogram, then FDR/HCT. */
+    private int[] adaptiveSelect() {
+        double[] pv = new double[numFeatures];
+        int targetBins = discretizer.getB2();
+        for (int f = 0; f < numFeatures; f++) {
+            var l1 = discretizer.getFeature(f).getLayer1();
+            pv[f] = (l1 == null) ? 1.0
+                    : AdaptiveFeatureCount.gTestPValue(
+                            l1.getBinCounts(), l1.getClassCounts(), targetBins, countMinSamples);
+        }
+        return "HCT".equalsIgnoreCase(countRule)
+                ? AdaptiveFeatureCount.selectByHCT(pv, hctAlpha0, countKMin, numFeatures)
+                : AdaptiveFeatureCount.selectByFDRHysteresis(
+                        pv, fdrQ, Math.min(1.0, 2.0 * fdrQ), selection, countKMin, numFeatures);
     }
 
     private int[] filteredSortedAsc(int[] candidates, double[] scores, boolean filterTenure) {

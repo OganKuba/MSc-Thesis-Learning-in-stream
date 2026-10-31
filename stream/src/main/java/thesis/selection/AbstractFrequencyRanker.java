@@ -1,6 +1,7 @@
 package thesis.selection;
 
 import lombok.Getter;
+import org.apache.commons.math3.distribution.ChiSquaredDistribution;
 
 import java.util.Arrays;
 
@@ -234,6 +235,67 @@ public abstract class  AbstractFrequencyRanker implements FilterRanker {
 
     protected double featureTotal(int featureIdx) { return featureTotals[featureIdx]; }
     protected double[] classMarginal(int featureIdx) { return featureClassMarginals[featureIdx]; }
+
+    /**
+     * Per-feature G-test (likelihood-ratio) p-value for the null hypothesis that the feature is
+     * independent of the class, computed directly from the current contingency counts. This is the
+     * statistical companion to the Information Gain score: G = 2*sum O*ln(O/E) equals 2*n*MI, and is
+     * asymptotically chi-square with (occBins-1)(occClasses-1) degrees of freedom (Wilks). A small
+     * Williams correction reduces finite-sample bias. Returns p = 1.0 (not significant) when the
+     * feature has fewer than {@code minSamples} observations or its table has fewer than two
+     * occupied bins/classes. Used by the adaptive feature-count rule (see {@link AdaptiveFeatureCount}).
+     */
+    public double[] featurePValues(int minSamples) {
+        double[] pvals = new double[numFeatures];
+        for (int f = 0; f < numFeatures; f++) {
+            double n = featureTotals[f];
+            if (n < minSamples) { pvals[f] = 1.0; continue; }
+
+            int occBins = 0;
+            double sumInvRow = 0.0;
+            for (int b = 0; b < numBins; b++) {
+                double rb = featureBinTotals[f][b];
+                if (rb > 0.0) { occBins++; sumInvRow += 1.0 / rb; }
+            }
+            int occCls = 0;
+            double sumInvCol = 0.0;
+            for (int c = 0; c < numClasses; c++) {
+                double cc = featureClassMarginals[f][c];
+                if (cc > 0.0) { occCls++; sumInvCol += 1.0 / cc; }
+            }
+            int df = (occBins - 1) * (occCls - 1);
+            if (df < 1) { pvals[f] = 1.0; continue; }
+
+            double g = 0.0;
+            for (int b = 0; b < numBins; b++) {
+                double rb = featureBinTotals[f][b];
+                if (rb <= 0.0) continue;
+                for (int c = 0; c < numClasses; c++) {
+                    double o = joint[f][b][c];
+                    if (o <= 0.0) continue;
+                    double e = rb * featureClassMarginals[f][c] / n;
+                    if (e <= 0.0) continue;
+                    g += o * Math.log(o / e);
+                }
+            }
+            g *= 2.0;
+            if (!(g > 0.0)) { pvals[f] = 1.0; continue; }
+
+            // Williams' correction for an R x C contingency table.
+            double qWil = 1.0 + ((n * sumInvRow - 1.0) * (n * sumInvCol - 1.0)) / (6.0 * n * df);
+            double gAdj = (qWil > 0.0) ? g / qWil : g;
+
+            double p;
+            try {
+                p = 1.0 - new ChiSquaredDistribution(df).cumulativeProbability(gAdj);
+            } catch (RuntimeException ex) {
+                p = 1.0;
+            }
+            if (Double.isNaN(p)) p = 1.0;
+            pvals[f] = Math.max(0.0, Math.min(1.0, p));
+        }
+        return pvals;
+    }
 
     @Override public int getNumFeatures() { return numFeatures; }
     @Override public long getTotalSamples() { return totalSamples; }

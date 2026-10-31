@@ -87,20 +87,20 @@ def _impute(df, numeric_cols, cat_cols):
     return df
 
 
-def add_features(df):
-    if "trptrans" not in df.columns:
-        raise KeyError("'trptrans' column required but not found in DataFrame.")
-
-    df = df.copy()
-
+def _clean_numeric_columns(df):
     for col in _NHTS_NUMERIC_COLS:
         if col in df.columns:
             df[col] = _to_numeric_clean(df[col])
+    return df
 
+
+def _add_target(df):
     df["trptrans"] = pd.to_numeric(df["trptrans"], errors="coerce")
     df["mode_target"] = df["trptrans"].map(_TARGET_MAP)
-    df = df.dropna(subset=["mode_target"])
+    return df.dropna(subset=["mode_target"])
 
+
+def _add_trip_features(df):
     dist_col = _first_available(df, ["trpmiles", "tdtrpn"])
     df["trip_distance"] = (
         df[dist_col].clip(0, 200) if dist_col else float("nan")
@@ -128,6 +128,10 @@ def add_features(df):
     td_col = _first_available(df, ["travday"])
     df["day_of_week"] = df[td_col] if td_col else float("nan")
 
+    return df
+
+
+def _add_person_features(df):
     age_col = _first_available(df, ["r_age", "per_r_age"])
     if age_col:
         age = df[age_col].clip(0, 120)
@@ -156,6 +160,10 @@ def add_features(df):
         df[ed_col].clip(1, 5) if ed_col else float("nan")
     )
 
+    return df
+
+
+def _add_household_features(df):
     hs_col = _first_available(df, ["hhsize", "hh_hhsize"])
     df["hh_size"] = (
         df[hs_col].clip(1, 20) if hs_col else float("nan")
@@ -178,6 +186,10 @@ def add_features(df):
         df[hw_col].clip(0, 20) if hw_col else float("nan")
     )
 
+    return df
+
+
+def _add_derived_features(df):
     with np.errstate(divide="ignore", invalid="ignore"):
         df["avg_speed"] = np.where(
             df["trip_duration"] > 0,
@@ -189,18 +201,27 @@ def add_features(df):
         df["urban_rural"].astype(float) * df["hh_vehicles"].astype(float)
     )
 
+    return df
+
+
+def _impute_features(df):
     numeric_feats = [
         "trip_distance", "trip_duration", "num_persons", "trip_purpose",
         "departure_hour", "day_of_week", "hh_size", "hh_vehicles",
         "hh_workers", "avg_speed", "urban_x_vehicles",
     ]
     cat_feats = ["age_group", "worker", "driver", "education", "urban_rural"]
-    df = _impute(df, numeric_feats, cat_feats)
+    return _impute(df, numeric_feats, cat_feats)
 
+
+def _sort_chronologically(df):
     sort_keys = [c for c in ("edition_year", "tdaydate", "strttime") if c in df.columns]
     if sort_keys:
         df = df.sort_values(sort_keys, kind="mergesort").reset_index(drop=True)
+    return df
 
+
+def _add_edition_boundary(df):
     if "edition_year" in df.columns:
         ed = pd.to_numeric(df["edition_year"], errors="coerce")
         df["edition_boundary"] = (
@@ -208,7 +229,10 @@ def add_features(df):
         ).astype("Int8")
     else:
         df["edition_boundary"] = pd.Series(0, index=df.index, dtype="Int8")
+    return df
 
+
+def _select_feature_columns(df):
     feature_cols = [
         "trip_distance", "trip_duration", "num_persons", "trip_purpose",
         "departure_hour", "day_of_week", "age_group", "worker", "driver",
@@ -217,9 +241,24 @@ def add_features(df):
         "mode_target",
     ]
     available = [c for c in feature_cols if c in df.columns]
-    df = df[available].copy()
+    return df[available].copy()
 
-    return df
+
+def add_features(df):
+    if "trptrans" not in df.columns:
+        raise KeyError("'trptrans' column required but not found in DataFrame.")
+
+    df = df.copy()
+    df = _clean_numeric_columns(df)
+    df = _add_target(df)
+    df = _add_trip_features(df)
+    df = _add_person_features(df)
+    df = _add_household_features(df)
+    df = _add_derived_features(df)
+    df = _impute_features(df)
+    df = _sort_chronologically(df)
+    df = _add_edition_boundary(df)
+    return _select_feature_columns(df)
 
 
 def compute_all_features(processed_dir=config.PROCESSED_DIR):

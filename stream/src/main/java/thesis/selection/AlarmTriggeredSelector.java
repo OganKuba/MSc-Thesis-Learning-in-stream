@@ -27,6 +27,15 @@ public class AlarmTriggeredSelector implements FeatureSelector {
     private final PiDDiscretizer discretizer;
     private final RankerFactory rankerFactory;
 
+    // Adaptive feature-count mode: the re-selected set size is data-driven (significance rule on IG
+    // p-values from the label-free Layer-1 histogram) instead of a fixed top-k.
+    private final boolean adaptive;
+    private final String countRule;
+    private final double fdrQ;
+    private final double hctAlpha0;
+    private final int countMinSamples;
+    private final int countKMin;
+
     private FilterRanker ranker;
     private int[] selection;
     private double[] lastScores;
@@ -99,6 +108,42 @@ public class AlarmTriggeredSelector implements FeatureSelector {
         this.rankerFactory = rankerFactory;
         this.driftDecay = driftDecay;
         this.tieEpsilon = tieEpsilon;
+        this.adaptive = false;
+        this.countRule = "FDR";
+        this.fdrQ = 0.10;
+        this.hctAlpha0 = 0.5;
+        this.countMinSamples = 200;
+        this.countKMin = 1;
+    }
+
+    /** Adaptive-count constructor: re-selection size is data-driven via IG significance. */
+    public AlarmTriggeredSelector(int numFeatures, int numClasses, int wPostDrift,
+                                  PiDDiscretizer discretizer, RankerFactory rankerFactory,
+                                  double driftDecay, double tieEpsilon,
+                                  String countRule, double fdrQ, double hctAlpha0,
+                                  int minSamples, int kMin) {
+        if (numFeatures < 1) throw new IllegalArgumentException("numFeatures must be >= 1");
+        if (numClasses < 2) throw new IllegalArgumentException("numClasses must be >= 2");
+        if (wPostDrift < 50) throw new IllegalArgumentException("wPostDrift must be >= 50");
+        if (discretizer == null) throw new IllegalArgumentException("discretizer must not be null");
+        if (rankerFactory == null) throw new IllegalArgumentException("rankerFactory must not be null");
+        if (!(driftDecay > 0.0 && driftDecay <= 1.0))
+            throw new IllegalArgumentException("driftDecay must be in (0,1]");
+        if (!(tieEpsilon >= 0.0)) throw new IllegalArgumentException("tieEpsilon must be >= 0");
+        this.numFeatures = numFeatures;
+        this.numClasses = numClasses;
+        this.k = Math.max(1, Math.min(numFeatures, StaticFeatureSelector.defaultK(numFeatures)));
+        this.wPostDrift = wPostDrift;
+        this.discretizer = discretizer;
+        this.rankerFactory = rankerFactory;
+        this.driftDecay = driftDecay;
+        this.tieEpsilon = tieEpsilon;
+        this.adaptive = true;
+        this.countRule = (countRule == null) ? "FDR" : countRule;
+        this.fdrQ = fdrQ;
+        this.hctAlpha0 = hctAlpha0;
+        this.countMinSamples = Math.max(1, minSamples);
+        this.countKMin = Math.max(1, Math.min(numFeatures, kMin));
     }
 
     public void setEventListener(EventListener listener) {
@@ -136,7 +181,7 @@ public class AlarmTriggeredSelector implements FeatureSelector {
         }
 
         this.lastScores = ranker.getFeatureScores();
-        int[] top = ranker.selectTopK(k);
+        int[] top = adaptive ? adaptiveSelect() : ranker.selectTopK(k);
         Arrays.sort(top);
         this.selection = top;
         this.initialized = true;
@@ -192,7 +237,7 @@ public class AlarmTriggeredSelector implements FeatureSelector {
             if (collected >= wPostDrift) {
                 int[] oldSel = selection;
                 lastScores = ranker.getFeatureScores();
-                int[] top = ranker.selectTopK(k, oldSel, tieEpsilon);
+                int[] top = adaptive ? adaptiveSelect() : ranker.selectTopK(k, oldSel, tieEpsilon);
                 Arrays.sort(top);
                 selection = top;
                 collecting = false;
@@ -220,6 +265,22 @@ public class AlarmTriggeredSelector implements FeatureSelector {
                 if (discretizer.isReady(i)) discretizer.softResetFeature(i, driftDecay);
             }
         }
+    }
+
+    /** Data-driven selection: G-test p-values on the label-free Layer-1 histogram, then FDR/HCT. */
+    private int[] adaptiveSelect() {
+        double[] pv = new double[numFeatures];
+        int targetBins = discretizer.getB2();
+        for (int f = 0; f < numFeatures; f++) {
+            var l1 = discretizer.getFeature(f).getLayer1();
+            pv[f] = (l1 == null) ? 1.0
+                    : AdaptiveFeatureCount.gTestPValue(
+                            l1.getBinCounts(), l1.getClassCounts(), targetBins, countMinSamples);
+        }
+        return "HCT".equalsIgnoreCase(countRule)
+                ? AdaptiveFeatureCount.selectByHCT(pv, hctAlpha0, countKMin, numFeatures)
+                : AdaptiveFeatureCount.selectByFDRHysteresis(
+                        pv, fdrQ, Math.min(1.0, 2.0 * fdrQ), selection, countKMin, numFeatures);
     }
 
     @Override

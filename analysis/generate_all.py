@@ -13,6 +13,8 @@ from analysis import (
     e4_analysis,
     e5_analysis,
     cross_experiment,
+    cumulative_appendix_tables,
+    mean_windowed_kappa,
 )
 
 _GENERATED_SUFFIXES = {".pdf", ".png", ".svg", ".tex"}
@@ -48,6 +50,8 @@ def main():
     e4_analysis.run()
     e5_analysis.run()
     cross_experiment.run()
+    cumulative_appendix_tables.run()
+    mean_windowed_kappa.run()
     print(f"\n>>> Done in {time.time() - t0:.1f}s")
 
 

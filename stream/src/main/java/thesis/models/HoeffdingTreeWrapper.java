@@ -75,9 +75,13 @@ public class HoeffdingTreeWrapper implements ModelWrapper {
     private void syncSelection() {
         int[] curr = selector.getCurrentSelection();
         if (Arrays.equals(curr, cachedSelection)) return;
+        boolean widthChanged = curr.length != cachedSelection.length;
         cachedSelection = curr.clone();
         reducedHeader = FilteredHeaderBuilder.build(space, cachedSelection, "_ht");
-        if (resetOnSelectionChange) {
+        // Adaptive feature count can change the number of active features, i.e. the model's input
+        // arity. A width change is rebuilt from scratch even when resetOnSelectionChange=false,
+        // because the tree's learned splits reference column positions of the old arity.
+        if (resetOnSelectionChange || widthChanged) {
             tree = newTree();
         }
         tree.setModelContext(reducedHeader);

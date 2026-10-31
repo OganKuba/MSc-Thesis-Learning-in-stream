@@ -111,10 +111,14 @@ public class SRPWrapper implements ModelWrapper {
     private void syncSelection() {
         int[] curr = selector.getCurrentSelection();
         if (Arrays.equals(curr, cachedSelection)) return;
+        boolean widthChanged = curr.length != cachedSelection.length;
         cachedSelection = curr.clone();
         if (useHardFilter) {
             reducedHeader = FilteredHeaderBuilder.build(space, cachedSelection, "_srp");
-            if (resetOnSelectionChange) srp = newSRP();
+            // Adaptive feature count can change the input arity; a width change forces a model
+            // rebuild even when resetOnSelectionChange=false, because SRP's per-patch subspace
+            // indices were sampled for the old arity and would otherwise go out of range.
+            if (resetOnSelectionChange || widthChanged) srp = newSRP();
             srp.setModelContext(reducedHeader);
         }
     }

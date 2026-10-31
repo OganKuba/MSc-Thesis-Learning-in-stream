@@ -5,6 +5,7 @@ import com.yahoo.labs.samoa.instances.InstancesHeader;
 import lombok.Getter;
 import moa.classifiers.core.driftdetection.ADWIN;
 import moa.classifiers.trees.ARFHoeffdingTree;
+import thesis.selection.AdaptiveFeatureCount;
 import thesis.selection.FeatureSelector;
 
 import java.util.Arrays;
@@ -38,6 +39,51 @@ public class NativeDriftAwareSRP implements ModelWrapper {
     @Getter private double surgicalReplacementTolerance = 0.95;
     @Getter private int treeGracePeriod = 50;
     @Getter private double treeSplitConfidence = 0.01;
+
+    // Adaptive per-learner subspace size from the IG-score distribution (participation ratio n_eff).
+    // countSource is the IG source used ONLY for the count; it is independent of the weighting field
+    // `importance`, so variant A (uniform sampling, importance=null) can still get an adaptive size.
+    private FeatureImportance countSource;
+    private boolean subspaceFromNeff = false;
+    private double neffMult = 1.0;
+
+    // Heterogeneous per-learner subspace size: each learner draws its own size from [loFrac*d,
+    // defaultFraction*d]. Adds size as an extra diversity axis while capping at the diversity-safe
+    // default, instead of forcing all learners to one (possibly d-sized) value as n_eff did.
+    private boolean heteroSubspace = false;
+    private double heteroLoFrac = 0.25;
+    public void setHeteroSubspace(boolean on, double loFrac) {
+        this.heteroSubspace = on;
+        if (loFrac > 0.0 && loFrac < 1.0) this.heteroLoFrac = loFrac;
+    }
+    private int heteroTarget() {
+        int lo = Math.max(2, (int) Math.ceil(heteroLoFrac * origDim));
+        int hi = Math.max(lo, subspaceSize);
+        return (hi > lo) ? lo + rng.nextInt(hi - lo + 1) : lo;
+    }
+
+    public void setCountSource(FeatureImportance c) { this.countSource = c; }
+    public void setSubspaceFromNeff(boolean on, double mult) {
+        this.subspaceFromNeff = on;
+        if (mult > 0.0 && Double.isFinite(mult)) this.neffMult = mult;
+    }
+
+    /** Target subspace size: n_eff of the IG distribution when enabled, else the fixed default. */
+    private int currentSubspaceTarget() {
+        if (subspaceFromNeff && countSource != null) {
+            double[] mi = countSource.getMIScores();
+            boolean anyPos = false;
+            for (double v : mi) if (v > 0.0 && Double.isFinite(v)) { anyPos = true; break; }
+            if (anyPos) {
+                int floor = Math.max(2, (int) Math.ceil(Math.sqrt(origDim)));
+                int m = AdaptiveFeatureCount.subspaceSize(mi, neffMult, floor, origDim);
+                // Ceiling at the default fraction (0.6d): n_eff may only SHRINK the subspace, never
+                // inflate it toward d, which would collapse ensemble diversity on flat-IG streams.
+                return Math.max(2, Math.min(m, subspaceSize));
+            }
+        }
+        return subspaceSize;
+    }
 
     // tree drift-channel deltas (per-learner ADWIN), like DAARFWrapper
     @Getter private final boolean useBackgroundLearner;
@@ -204,8 +250,9 @@ public class NativeDriftAwareSRP implements ModelWrapper {
     }
 
     private int[] sampleSubspace(Set<Integer> avoid) {
-        int effective = Math.min(subspaceSize, origDim - avoid.size());
-        if (effective < 1) effective = Math.min(subspaceSize, origDim);
+        int target = heteroSubspace ? heteroTarget() : currentSubspaceTarget();
+        int effective = Math.min(target, origDim - avoid.size());
+        if (effective < 1) effective = Math.min(target, origDim);
         Set<Integer> exclude = (origDim - avoid.size() < effective) ? Set.of() : avoid;
         if (importance != null) {
             double[] w = sharpenAndBlend(importance.getImportance(), importancePower, samplingBeta);

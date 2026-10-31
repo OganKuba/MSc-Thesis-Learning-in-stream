@@ -14,6 +14,15 @@ public class StaticFeatureSelector implements FeatureSelector {
     private final PiDDiscretizer discretizer;
     private final RankerFactory rankerFactory;
 
+    // Adaptive feature-count mode: when enabled, the selection size is data-driven (significance
+    // rule on IG p-values) instead of the fixed top-k. Picked once at initialize() and then frozen.
+    private final boolean adaptive;
+    private final String countRule;      // "FDR" | "HCT"
+    private final double fdrQ;
+    private final double hctAlpha0;
+    private final int minSamples;
+    private final int kMin;
+
     private int[] selection;
     private double[] initialScores;
     private String rankerName;
@@ -49,6 +58,43 @@ public class StaticFeatureSelector implements FeatureSelector {
         this.k = k;
         this.discretizer = discretizer;
         this.rankerFactory = rankerFactory;
+        this.adaptive = false;
+        this.countRule = "FDR";
+        this.fdrQ = 0.10;
+        this.hctAlpha0 = 0.5;
+        this.minSamples = 200;
+        this.kMin = 1;
+        this.selection = null;
+        this.initialScores = null;
+        this.rankerName = null;
+        this.initialized = false;
+        this.ignoredNonFiniteRows = 0;
+    }
+
+    /** Adaptive-count constructor: the selection size is chosen once from IG significance at warm-up. */
+    public StaticFeatureSelector(int numFeatures, int numClasses,
+                                 PiDDiscretizer discretizer, RankerFactory rankerFactory,
+                                 String countRule, double fdrQ, double hctAlpha0,
+                                 int minSamples, int kMin) {
+        if (numFeatures < 1) throw new IllegalArgumentException("numFeatures must be >= 1");
+        if (numClasses < 2) throw new IllegalArgumentException("numClasses must be >= 2");
+        if (discretizer == null) throw new IllegalArgumentException("discretizer must not be null");
+        if (rankerFactory == null) throw new IllegalArgumentException("rankerFactory must not be null");
+        if (discretizer.getNumFeatures() != numFeatures)
+            throw new IllegalArgumentException("discretizer numFeatures mismatch");
+        if (discretizer.getNumClasses() != numClasses)
+            throw new IllegalArgumentException("discretizer numClasses mismatch");
+        this.numFeatures = numFeatures;
+        this.numClasses = numClasses;
+        this.k = Math.max(1, Math.min(numFeatures, defaultK(numFeatures))); // fallback/reporting only
+        this.discretizer = discretizer;
+        this.rankerFactory = rankerFactory;
+        this.adaptive = true;
+        this.countRule = (countRule == null) ? "FDR" : countRule;
+        this.fdrQ = fdrQ;
+        this.hctAlpha0 = hctAlpha0;
+        this.minSamples = Math.max(1, minSamples);
+        this.kMin = Math.max(1, Math.min(numFeatures, kMin));
         this.selection = null;
         this.initialScores = null;
         this.rankerName = null;
@@ -58,6 +104,23 @@ public class StaticFeatureSelector implements FeatureSelector {
 
     public static int defaultK(int numFeatures) {
         return Math.max(1, (int) Math.ceil(Math.sqrt(numFeatures)));
+    }
+
+    /**
+     * Per-feature significance p-values for the adaptive count rule, computed from PiD's Layer-1
+     * equal-width histogram (label-independent bin boundaries) rather than the class-informed Layer-2
+     * merge, so the G-test has no label leakage. Aggregated to B2 equal-width groups to limit sparsity.
+     */
+    private double[] layer1PValues() {
+        double[] p = new double[numFeatures];
+        int targetBins = discretizer.getB2();
+        for (int f = 0; f < numFeatures; f++) {
+            var l1 = discretizer.getFeature(f).getLayer1();
+            if (l1 == null) { p[f] = 1.0; continue; }
+            p[f] = AdaptiveFeatureCount.gTestPValue(
+                    l1.getBinCounts(), l1.getClassCounts(), targetBins, minSamples);
+        }
+        return p;
     }
 
     public void initializeIdentity() {
@@ -149,7 +212,15 @@ public class StaticFeatureSelector implements FeatureSelector {
         }
 
         this.initialScores = ranker.getFeatureScores();
-        int[] top = ranker.selectTopK(k);
+        int[] top;
+        if (adaptive) {
+            double[] pvals = layer1PValues();
+            top = "HCT".equalsIgnoreCase(countRule)
+                    ? AdaptiveFeatureCount.selectByHCT(pvals, hctAlpha0, kMin, numFeatures)
+                    : AdaptiveFeatureCount.selectByFDR(pvals, fdrQ, kMin, numFeatures);
+        } else {
+            top = ranker.selectTopK(k);
+        }
         Arrays.sort(top);
         this.selection = top;
         this.rankerName = ranker.name();

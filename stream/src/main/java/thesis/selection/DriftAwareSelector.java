@@ -38,6 +38,16 @@ public class DriftAwareSelector implements FeatureSelector {
     private final PiDDiscretizer discretizer;
     private final RankerFactory rankerFactory;
 
+    // Adaptive feature-count mode: both channels re-select a data-driven significance set
+    // (FDR/HCT on label-free Layer-1 p-values). The alarm channel keeps S4's localisation via the
+    // per-feature histogram decay of the drifting set D before the post-drift recompute.
+    private final boolean adaptive;
+    private final String countRule;
+    private final double fdrQ;
+    private final double hctAlpha0;
+    private final int countMinSamples;
+    private final int countKMin;
+
     private int[] selection;
     private long[] tenure;
     @Getter private long updates;
@@ -125,6 +135,49 @@ public class DriftAwareSelector implements FeatureSelector {
         this.rankerFactory = rankerFactory;
         this.ringBins = new int[periodN][];
         this.ringLabels = new int[periodN];
+        this.adaptive = false;
+        this.countRule = "FDR";
+        this.fdrQ = 0.10;
+        this.hctAlpha0 = 0.5;
+        this.countMinSamples = 200;
+        this.countKMin = 1;
+    }
+
+    /** Adaptive-count constructor: both channels re-select via IG significance (variable size). */
+    public DriftAwareSelector(int numFeatures, int numClasses,
+                              int periodN, int minTenure, int wPostDrift,
+                              PiDDiscretizer discretizer, RankerFactory rankerFactory,
+                              double tieEpsilon, double driftDecay,
+                              String countRule, double fdrQ, double hctAlpha0,
+                              int minSamples, int kMin) {
+        if (numFeatures < 1) throw new IllegalArgumentException("numFeatures must be >= 1");
+        if (numClasses < 2) throw new IllegalArgumentException("numClasses must be >= 2");
+        if (periodN < 100) throw new IllegalArgumentException("periodN must be >= 100");
+        if (minTenure < 0) throw new IllegalArgumentException("minTenure must be >= 0");
+        if (wPostDrift < 50) throw new IllegalArgumentException("wPostDrift must be >= 50");
+        if (discretizer == null) throw new IllegalArgumentException("discretizer must not be null");
+        if (rankerFactory == null) throw new IllegalArgumentException("rankerFactory must not be null");
+        if (!(driftDecay > 0.0 && driftDecay <= 1.0))
+            throw new IllegalArgumentException("driftDecay must be in (0,1]");
+        this.numFeatures = numFeatures;
+        this.numClasses = numClasses;
+        this.k = Math.max(1, Math.min(numFeatures, StaticFeatureSelector.defaultK(numFeatures)));
+        this.periodN = periodN;
+        this.minTenure = minTenure;
+        this.wPostDrift = wPostDrift;
+        this.maxSwapsPerCycle = Math.max(1, (int) Math.ceil(k * DEFAULT_MAX_SWAP_FRACTION));
+        this.tieEpsilon = tieEpsilon;
+        this.driftDecay = driftDecay;
+        this.discretizer = discretizer;
+        this.rankerFactory = rankerFactory;
+        this.ringBins = new int[periodN][];
+        this.ringLabels = new int[periodN];
+        this.adaptive = true;
+        this.countRule = (countRule == null) ? "FDR" : countRule;
+        this.fdrQ = fdrQ;
+        this.hctAlpha0 = hctAlpha0;
+        this.countMinSamples = Math.max(1, minSamples);
+        this.countKMin = Math.max(1, Math.min(numFeatures, kMin));
     }
 
     public void setEventListener(EventListener listener) { this.listener = listener; }
@@ -158,7 +211,7 @@ public class DriftAwareSelector implements FeatureSelector {
             pushRing(bins, labels[i]);
         }
 
-        int[] top = ranker.selectTopK(k);
+        int[] top = adaptive ? adaptiveSelect() : ranker.selectTopK(k);
         Arrays.sort(top);
         this.selection = top;
         this.tenure = new long[numFeatures];
@@ -285,6 +338,10 @@ public class DriftAwareSelector implements FeatureSelector {
         Set<Integer> targets = pendingDriftingFeatures;
         if (targets == null || targets.isEmpty()) return;
 
+        // Adaptive mode: localisation was applied as the per-feature histogram decay of D in
+        // handleAlarm(); re-select the significance set on the post-drift data.
+        if (adaptive) { commitAdaptive(TriggerType.ALARM_WHERE); return; }
+
         Set<Integer> selSet = selectionAsSet();
         int[] outCandidates = filterEligibleOut(selection, targets);
         if (outCandidates.length == 0) return;
@@ -355,6 +412,7 @@ public class DriftAwareSelector implements FeatureSelector {
     }
 
     private void periodicReSelect() {
+        if (adaptive) { commitAdaptive(TriggerType.PERIODIC); return; }
         FilterRanker ranker = rankerFactory.create(numFeatures, discretizer.getB2(), numClasses);
         for (int i = 0; i < ringCount; i++) ranker.update(ringBins[i], ringLabels[i]);
         double[] scores = ranker.getFeatureScores();
@@ -438,6 +496,56 @@ public class DriftAwareSelector implements FeatureSelector {
             return Integer.compare(a, b);
         });
         for (int i = 0; i < arr.length; i++) arr[i] = boxed[i];
+    }
+
+    /** Adaptive-count re-selection: replace the active set with the current IG-significance set. */
+    private void commitAdaptive(TriggerType trigger) {
+        int[] oldSel = selection;
+        int[] newSel = adaptiveSelect();
+        Set<Integer> oldSet = new LinkedHashSet<>();
+        for (int f : oldSel) oldSet.add(f);
+        Set<Integer> newSetS = new LinkedHashSet<>();
+        for (int f : newSel) newSetS.add(f);
+        Set<Integer> addedIn = new LinkedHashSet<>();
+        Set<Integer> removedOut = new LinkedHashSet<>();
+        for (int f : newSel) if (!oldSet.contains(f)) { tenure[f] = 0; addedIn.add(f); }
+        for (int f : oldSel) if (!newSetS.contains(f)) removedOut.add(f);
+        boolean changed = !Arrays.equals(oldSel, newSel);
+        this.selection = newSel;
+        if (changed) {
+            if (trigger == TriggerType.PERIODIC) {
+                this.lastSelectionTrigger = "periodic";
+                this.periodicSwapEvents++;
+                this.swappedByPeriodic += addedIn.size();
+            } else {
+                this.lastSelectionTrigger = "drift_alarm";
+                this.alarmSwapEvents++;
+                this.swappedByAlarm += addedIn.size();
+            }
+        }
+        if (listener != null) {
+            FilterRanker r = rankerFactory.create(numFeatures, discretizer.getB2(), numClasses);
+            for (int i = 0; i < ringCount; i++) r.update(ringBins[i], ringLabels[i]);
+            listener.onSwap(trigger, updates, oldSel, selection.clone(),
+                    removedOut, addedIn, r.getFeatureScores(), tenure.clone(),
+                    stabilityRatio(oldSel, selection));
+        }
+    }
+
+    /** Data-driven selection: G-test p-values on the label-free Layer-1 histogram, then FDR/HCT. */
+    private int[] adaptiveSelect() {
+        double[] pv = new double[numFeatures];
+        int targetBins = discretizer.getB2();
+        for (int f = 0; f < numFeatures; f++) {
+            var l1 = discretizer.getFeature(f).getLayer1();
+            pv[f] = (l1 == null) ? 1.0
+                    : AdaptiveFeatureCount.gTestPValue(
+                            l1.getBinCounts(), l1.getClassCounts(), targetBins, countMinSamples);
+        }
+        return "HCT".equalsIgnoreCase(countRule)
+                ? AdaptiveFeatureCount.selectByHCT(pv, hctAlpha0, countKMin, numFeatures)
+                : AdaptiveFeatureCount.selectByFDRHysteresis(
+                        pv, fdrQ, Math.min(1.0, 2.0 * fdrQ), selection, countKMin, numFeatures);
     }
 
     private void commitSelection(Set<Integer> newSet, String trigger) {

@@ -91,10 +91,14 @@ public class ARFWrapper implements ModelWrapper {
     private void syncSelection() {
         int[] curr = selector.getCurrentSelection();
         if (Arrays.equals(curr, cachedSelection)) return;
+        boolean widthChanged = curr.length != cachedSelection.length;
         cachedSelection = curr.clone();
         if (useHardFilter) {
             reducedHeader = FilteredHeaderBuilder.build(space, cachedSelection, "_arf");
-            if (resetOnSelectionChange) arf = newARF();
+            // Adaptive feature count can change the input arity; a width change forces a rebuild
+            // even when resetOnSelectionChange=false, since ARF's per-node subspace sampling and
+            // learned splits reference the old arity.
+            if (resetOnSelectionChange || widthChanged) arf = newARF();
             arf.setModelContext(reducedHeader);
         }
     }

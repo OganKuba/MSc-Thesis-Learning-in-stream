@@ -105,6 +105,20 @@ public final class UnifiedStreamExperimentRunner {
         public int pidB2 = 8;
         public int daArfTreeGracePeriod = 50;         // A7: base-tree grace period (MOA ARF = 50)
         public double daArfTreeSplitConfidence = 0.01; // A7: base-tree split confidence (MOA ARF = 0.01)
+
+        // Adaptive feature count (replaces fixed K=ceil(sqrt(d))). When enabled, the number of
+        // selected features is data-driven via a significance rule on IG (G-test p-values).
+        public boolean adaptiveCount = false;         // master switch for S1-S4 hard selection
+        public String countRule = "FDR";              // FDR (Benjamini-Hochberg) | HCT (higher criticism)
+        public double countFdrQ = 0.10;               // BH-FDR level q (same as Level-2)
+        public double countHctAlpha0 = 0.5;           // HCT scan fraction
+        public int countMinSamples = 200;             // min per-feature samples before a p-value is trusted
+        public int countKMin = 1;                     // never select fewer than this many features
+        // DA-SRP / DA-ARF subspace sizing from the IG-score distribution (participation ratio).
+        public boolean subspaceFromNeff = false;      // when true, subspace size = clamp(ceil(neffMult*n_eff), floor, d)
+        public double neffMult = 1.0;
+        public boolean heteroSubspace = false;        // when true, each DA learner draws its own size in [heteroLoFrac*d, defaultFraction*d]
+        public double heteroLoFrac = 0.25;
     }
 
     public static final class Block {
@@ -244,6 +258,16 @@ public final class UnifiedStreamExperimentRunner {
             vs.pidB2                = v.path("pid_b2").asInt(vs.pidB2);
             vs.daArfTreeGracePeriod = v.path("daarf_tree_grace_period").asInt(vs.daArfTreeGracePeriod);
             vs.daArfTreeSplitConfidence = v.path("daarf_tree_split_confidence").asDouble(vs.daArfTreeSplitConfidence);
+            vs.adaptiveCount    = v.path("adaptive_count").asBoolean(vs.adaptiveCount);
+            vs.countRule        = v.path("count_rule").asText(vs.countRule);
+            vs.countFdrQ        = v.path("count_fdr_q").asDouble(vs.countFdrQ);
+            vs.countHctAlpha0   = v.path("count_hct_alpha0").asDouble(vs.countHctAlpha0);
+            vs.countMinSamples  = v.path("count_min_samples").asInt(vs.countMinSamples);
+            vs.countKMin        = v.path("count_k_min").asInt(vs.countKMin);
+            vs.subspaceFromNeff = v.path("subspace_from_neff").asBoolean(vs.subspaceFromNeff);
+            vs.neffMult         = v.path("neff_mult").asDouble(vs.neffMult);
+            vs.heteroSubspace   = v.path("hetero_subspace").asBoolean(vs.heteroSubspace);
+            vs.heteroLoFrac     = v.path("hetero_lo_frac").asDouble(vs.heteroLoFrac);
             return vs;
         }
     }
@@ -790,20 +814,52 @@ public final class UnifiedStreamExperimentRunner {
             case "ALL":
                 return new NoFeatureSelection(d);
             case "S1":
+                if (v.adaptiveCount) {
+                    return new StaticFeatureSelector(d, numClasses,
+                            newPid(d, numClasses, v.pidB2),
+                            (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc),
+                            v.countRule, v.countFdrQ, v.countHctAlpha0, v.countMinSamples, v.countKMin);
+                }
                 return new StaticFeatureSelector(d, numClasses, K,
                         newPid(d, numClasses, v.pidB2),
                         (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
             case "S2":
+                if (v.adaptiveCount) {
+                    return new AlarmTriggeredSelector(
+                            d, numClasses, Math.max(50, v.wPostDrift),
+                            newPid(d, numClasses, v.pidB2),
+                            (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc),
+                            AlarmTriggeredSelector.DEFAULT_DRIFT_DECAY,
+                            AlarmTriggeredSelector.DEFAULT_TIE_EPSILON,
+                            v.countRule, v.countFdrQ, v.countHctAlpha0, v.countMinSamples, v.countKMin);
+                }
                 return new AlarmTriggeredSelector(
                         d, numClasses, K, Math.max(50, v.wPostDrift),
                         newPid(d, numClasses, v.pidB2),
                         (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
             case "S3":
+                if (v.adaptiveCount) {
+                    return new PeriodicSelector(
+                            d, numClasses, Math.max(100, v.periodicInterval), 100,
+                            newPid(d, numClasses, v.pidB2),
+                            (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc),
+                            PeriodicSelector.DEFAULT_TIE_EPSILON,
+                            v.countRule, v.countFdrQ, v.countHctAlpha0, v.countMinSamples, v.countKMin);
+                }
                 return new PeriodicSelector(
                         d, numClasses, K, Math.max(100, v.periodicInterval), 100,
                         newPid(d, numClasses, v.pidB2),
                         (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
             case "S4":
+                if (v.adaptiveCount) {
+                    return new DriftAwareSelector(
+                            d, numClasses, Math.max(100, v.periodicInterval), 100,
+                            Math.max(50, v.wPostDrift),
+                            newPid(d, numClasses, v.pidB2),
+                            (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc),
+                            DriftAwareSelector.DEFAULT_TIE_EPSILON, DriftAwareSelector.DEFAULT_DRIFT_DECAY,
+                            v.countRule, v.countFdrQ, v.countHctAlpha0, v.countMinSamples, v.countKMin);
+                }
                 return new DriftAwareSelector(
                         d, numClasses, K, Math.max(100, v.periodicInterval), 100,
                         Math.max(50, v.wPostDrift),
@@ -852,11 +908,11 @@ public final class UnifiedStreamExperimentRunner {
             case "MAJORITY":
             case "MAJORITYCLASS": return new MajorityClassWrapper(selector, numClasses);
             case "NOCHANGE":      return new NoChangeWrapper(selector, numClasses);
-            case "DA-SRP-A":      return newDASRP(v, selector, header, seed, /*imp=*/null, /*topK=*/false);
-            case "DA-SRP-AB":     return newDASRP(v, selector, header, seed, importance, /*topK=*/false);
-            case "DA-SRP-ABC":    return newDASRP(v, selector, header, seed, importance, /*topK=*/true);
-            case "DA-ARF-A":      return newDAARF(v, selector, header, numClasses, seed, /*imp=*/null);
-            case "DA-ARF":        return newDAARF(v, selector, header, numClasses, seed, importance);
+            case "DA-SRP-A":      return newDASRP(v, selector, header, seed, /*imp=*/null, /*topK=*/false, importance);
+            case "DA-SRP-AB":     return newDASRP(v, selector, header, seed, importance, /*topK=*/false, importance);
+            case "DA-SRP-ABC":    return newDASRP(v, selector, header, seed, importance, /*topK=*/true, importance);
+            case "DA-ARF-A":      return newDAARF(v, selector, header, numClasses, seed, /*imp=*/null, importance);
+            case "DA-ARF":        return newDAARF(v, selector, header, numClasses, seed, importance, importance);
             default: throw new IllegalArgumentException("Unknown model: " + v.model);
         }
     }
@@ -881,13 +937,15 @@ public final class UnifiedStreamExperimentRunner {
 
     private static ModelWrapper newDASRP(VariantSpec v, FeatureSelector selector,
                                          InstancesHeader header, int seed,
-                                         FeatureImportance importance, boolean useTopK) {
-        return newNativeDASRP(v, selector, header, seed, importance, useTopK);
+                                         FeatureImportance importance, boolean useTopK,
+                                         FeatureImportance countSource) {
+        return newNativeDASRP(v, selector, header, seed, importance, useTopK, countSource);
     }
 
     private static ModelWrapper newNativeDASRP(VariantSpec v, FeatureSelector selector,
                                                InstancesHeader header, int seed,
-                                               FeatureImportance importance, boolean useTopK) {
+                                               FeatureImportance importance, boolean useTopK,
+                                               FeatureImportance countSource) {
         int origDim = header.numAttributes() - 1;
         int numClasses = header.numClasses();
         int sub = NativeDriftAwareSRP.defaultSubspaceSize(origDim);
@@ -906,12 +964,16 @@ public final class UnifiedStreamExperimentRunner {
         } else {
             da.setCorrectionAlpha(0.0);
         }
+        da.setCountSource(countSource);
+        da.setSubspaceFromNeff(v.subspaceFromNeff, v.neffMult);
+        da.setHeteroSubspace(v.heteroSubspace, v.heteroLoFrac);
         return da;
     }
 
     private static DAARFWrapper newDAARF(VariantSpec v, FeatureSelector selector,
                                          InstancesHeader header, int numClasses,
-                                         int seed, FeatureImportance importance) {
+                                         int seed, FeatureImportance importance,
+                                         FeatureImportance countSource) {
         int origDim = header.numAttributes() - 1;
         int sub;
         if (v.daArfSubspaceSize > 0) {
@@ -937,6 +999,9 @@ public final class UnifiedStreamExperimentRunner {
                 : DAARFWrapper.ExternalActionMode.RESET);
         da.setIntrinsicDriftEnabled(v.daArfIntrinsicDrift);
         da.setGateExternalOnPendingBackground(v.daArfGateExternal);
+        da.setCountSource(countSource);
+        da.setSubspaceFromNeff(v.subspaceFromNeff, v.neffMult);
+        da.setHeteroSubspace(v.heteroSubspace, v.heteroLoFrac);
         return da;
     }
 

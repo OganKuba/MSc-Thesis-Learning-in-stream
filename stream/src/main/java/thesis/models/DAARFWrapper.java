@@ -5,6 +5,7 @@ import com.yahoo.labs.samoa.instances.InstancesHeader;
 import lombok.Getter;
 import moa.classifiers.core.driftdetection.ADWIN;
 import moa.classifiers.trees.ARFHoeffdingTree;
+import thesis.selection.AdaptiveFeatureCount;
 import thesis.selection.FeatureSelector;
 
 import java.util.Arrays;
@@ -131,6 +132,49 @@ public class DAARFWrapper implements ModelWrapper {
 
     public FeatureImportance getFeatureImportance() { return importance; }
 
+    // Adaptive per-tree feature-pool size from the IG-score distribution (participation ratio n_eff).
+    // countSource is used ONLY for the count and is independent of the weighting field `importance`,
+    // so variant A (uniform sampling, importance=null) still gets an adaptive pool size. New/reset
+    // trees draw their pool at the current size (ARF cannot resize a grown tree's pool in place).
+    private FeatureImportance countSource;
+    private boolean subspaceFromNeff = false;
+    private double neffMult = 1.0;
+
+    // Heterogeneous per-tree pool size: each tree draws its own size from [loFrac*d, defaultFraction*d].
+    private boolean heteroSubspace = false;
+    private double heteroLoFrac = 0.25;
+    public void setHeteroSubspace(boolean on, double loFrac) {
+        this.heteroSubspace = on;
+        if (loFrac > 0.0 && loFrac < 1.0) this.heteroLoFrac = loFrac;
+    }
+    private int heteroTarget() {
+        int lo = Math.max(2, (int) Math.ceil(heteroLoFrac * origDim));
+        int hi = Math.max(lo, subspaceSize);
+        return (hi > lo) ? lo + rng.nextInt(hi - lo + 1) : lo;
+    }
+
+    public void setCountSource(FeatureImportance c) { this.countSource = c; }
+    public void setSubspaceFromNeff(boolean on, double mult) {
+        this.subspaceFromNeff = on;
+        if (mult > 0.0 && Double.isFinite(mult)) this.neffMult = mult;
+    }
+
+    private int currentSubspaceTarget() {
+        if (subspaceFromNeff && countSource != null) {
+            double[] mi = countSource.getMIScores();
+            boolean anyPos = false;
+            for (double v : mi) if (v > 0.0 && Double.isFinite(v)) { anyPos = true; break; }
+            if (anyPos) {
+                int floor = Math.max(2, (int) Math.ceil(Math.sqrt(origDim)));
+                int m = AdaptiveFeatureCount.subspaceSize(mi, neffMult, floor, origDim);
+                // Ceiling at the default fraction (0.5d): n_eff may only SHRINK the per-tree pool,
+                // never inflate it toward d, which would collapse ensemble diversity on flat-IG streams.
+                return Math.max(2, Math.min(m, subspaceSize));
+            }
+        }
+        return subspaceSize;
+    }
+
     public void setUnstableImportanceQuantile(double quantile) {
         if (!(quantile >= 0.0 && quantile <= 1.0) || !Double.isFinite(quantile))
             throw new IllegalArgumentException("unstableImportanceQuantile must be in [0, 1]");
@@ -189,7 +233,13 @@ public class DAARFWrapper implements ModelWrapper {
 
     private ARFHoeffdingTree newTree(int dim, InstancesHeader header) {
         ARFHoeffdingTree t = new ARFHoeffdingTree();
-        t.subspaceSizeOption.setValue(dim);
+        // ARF-style per-node random subspacing WITHIN the drift-aware feature pool: at each split
+        // the tree considers m = ceil(0.6 * pool) of the pool's features, re-randomised per node,
+        // mirroring MOA ARF's default 60% per-node subspace ratio applied to the restricted pool.
+        // This restores ARF's local per-node subspace behaviour, unlike DA-SRP which keeps SRP's
+        // global subspace (tree uses the whole projected subspace).
+        int perNode = Math.max(1, Math.min(dim, (int) Math.ceil(0.6 * dim)));
+        t.subspaceSizeOption.setValue(perNode);
         t.gracePeriodOption.setValue(treeGracePeriod);
         t.splitConfidenceOption.setValue(treeSplitConfidence);
         t.maxByteSizeOption.setValue(2000000);
@@ -199,8 +249,9 @@ public class DAARFWrapper implements ModelWrapper {
     }
 
     private int[] sampleSubspace(Set<Integer> avoid) {
-        int effectiveSize = Math.min(subspaceSize, origDim - avoid.size());
-        if (effectiveSize < 1) effectiveSize = Math.min(subspaceSize, origDim);
+        int target = heteroSubspace ? heteroTarget() : currentSubspaceTarget();
+        int effectiveSize = Math.min(target, origDim - avoid.size());
+        if (effectiveSize < 1) effectiveSize = Math.min(target, origDim);
         Set<Integer> exclude = avoid;
         if (origDim - avoid.size() < effectiveSize) exclude = Set.of();
         if (importance != null) {
