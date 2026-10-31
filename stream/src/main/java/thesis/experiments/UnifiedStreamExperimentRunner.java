@@ -14,6 +14,8 @@ import thesis.experiments.config.ExperimentConfig.DatasetSpec;
 import thesis.experiments.config.ExperimentConfig.VariantSpec;
 import thesis.models.ARFWrapper;
 import thesis.models.DAARFWrapper;
+import thesis.models.DriftAwareEnsemble;
+import thesis.models.DriftAwareParams;
 import thesis.models.NativeDriftAwareSRP;
 import thesis.models.FeatureImportance;
 import thesis.models.FeatureSpace;
@@ -381,8 +383,7 @@ public final class UnifiedStreamExperimentRunner {
             detector = buildDetector(wi.v, numFeatures);
             metrics = new MetricsCollector(numClasses, cfg.windowSize, cfg.ramSampleEvery);
             metrics.setModelSizeSupplier(model::modelByteSize);
-            selectorDrivesModel = !(model instanceof NativeDriftAwareSRP)
-                    && !(model instanceof DAARFWrapper);
+            selectorDrivesModel = !(model instanceof DriftAwareEnsemble);
         }
 
         private void buildFullFeatureRankerFromWarmup() {
@@ -410,23 +411,15 @@ public final class UnifiedStreamExperimentRunner {
             recorder.onImportanceSnapshot(warmupCollected, importance.getImportance(),
                     model.getCurrentSelection(), Set.of());
 
-            if (model instanceof NativeDriftAwareSRP) {
-                ((NativeDriftAwareSRP) model).setDriftListener(ev ->
-                        recorder.onDASRPEvent(ev.instanceIdx, ev.summary));
+            if (model instanceof NativeDriftAwareSRP da) {
+                da.setDriftListener(ev -> recorder.onDASRPEvent(ev.instanceIdx(), ev.summary()));
             }
         }
 
         private long runPrequentialLoop() {
             long effMax = effectiveMaxInstances(cfg, wi.ds);
-            long prevExtKeep = 0, prevExtFull = 0, prevExtSurg = 0, prevIntrReset = 0, prevPromo = 0;
-            DAARFWrapper daArf = (model instanceof DAARFWrapper) ? (DAARFWrapper) model : null;
-            if (daArf != null) {
-                prevExtKeep = daArf.getExtKeepCount();
-                prevExtFull = daArf.getExtFullCount();
-                prevExtSurg = daArf.getExtSurgicalCount();
-                prevIntrReset = daArf.getIntrinsicFullResetCount();
-                prevPromo = daArf.getBkgPromotions();
-            }
+            DAARFWrapper daArf = (model instanceof DAARFWrapper d) ? d : null;
+            DAARFWrapper.Counters prev = daArf == null ? null : daArf.counters();
 
             long n = warmupCollected;
             while (stream.hasMoreInstances() && n < effMax) {
@@ -460,20 +453,10 @@ public final class UnifiedStreamExperimentRunner {
                             selector.getCurrentSelection(), drifting);
                 }
                 if (daArf != null) {
-                    long curK = daArf.getExtKeepCount();
-                    long curF = daArf.getExtFullCount();
-                    long curS = daArf.getExtSurgicalCount();
-                    long curI = daArf.getIntrinsicFullResetCount();
-                    long curP = daArf.getBkgPromotions();
-                    if (curK != prevExtKeep || curF != prevExtFull || curS != prevExtSurg
-                            || curI != prevIntrReset || curP != prevPromo) {
-                        recorder.onDAARFEvent(n, curK - prevExtKeep, curF - prevExtFull,
-                                curS - prevExtSurg, curI - prevIntrReset, curP - prevPromo);
-                        prevExtKeep = curK;
-                        prevExtFull = curF;
-                        prevExtSurg = curS;
-                        prevIntrReset = curI;
-                        prevPromo = curP;
+                    DAARFWrapper.Counters cur = daArf.counters();
+                    if (!cur.equals(prev)) {
+                        recorder.onDAARFEvent(n, cur.minus(prev));
+                        prev = cur;
                     }
                 }
             }
@@ -512,12 +495,10 @@ public final class UnifiedStreamExperimentRunner {
             double stepThr = snap.avgStepMicros() > 0.0 ? 1_000_000.0 / snap.avgStepMicros() : 0.0;
             long extKeep = 0, extFull = 0;
             long daKept = 0, daSurg = 0, daFull = 0, daNoRep = 0;
-            if (model instanceof DAARFWrapper) {
-                DAARFWrapper d = (DAARFWrapper) model;
+            if (model instanceof DAARFWrapper d) {
                 extKeep = d.getExtKeepCount();
                 extFull = d.getExtFullCount();
-            } else if (model instanceof NativeDriftAwareSRP) {
-                NativeDriftAwareSRP d = (NativeDriftAwareSRP) model;
+            } else if (model instanceof NativeDriftAwareSRP d) {
                 daKept = d.getTotalKept();
                 daSurg = d.getTotalSurgical();
                 daFull = d.getTotalFull();
@@ -692,11 +673,11 @@ public final class UnifiedStreamExperimentRunner {
             case "MAJORITY":
             case "MAJORITYCLASS": return new MajorityClassWrapper(selector, numClasses);
             case "NOCHANGE":      return new NoChangeWrapper(selector, numClasses);
-            case "DA-SRP-A":      return newDASRP(v, selector, header, seed, /*imp=*/null, /*topK=*/false, importance);
-            case "DA-SRP-AB":     return newDASRP(v, selector, header, seed, importance, /*topK=*/false, importance);
-            case "DA-SRP-ABC":    return newDASRP(v, selector, header, seed, importance, /*topK=*/true, importance);
-            case "DA-ARF-A":      return newDAARF(v, selector, header, numClasses, seed, /*imp=*/null, importance);
-            case "DA-ARF":        return newDAARF(v, selector, header, numClasses, seed, importance, importance);
+            case "DA-SRP-A":      return newDASRP(v, selector, header, seed, null, false);
+            case "DA-SRP-AB":     return newDASRP(v, selector, header, seed, importance, false);
+            case "DA-SRP-ABC":    return newDASRP(v, selector, header, seed, importance, true);
+            case "DA-ARF-A":      return newDAARF(v, selector, header, numClasses, seed, null);
+            case "DA-ARF":        return newDAARF(v, selector, header, numClasses, seed, importance);
             default: throw new IllegalArgumentException("Unknown model: " + v.model);
         }
     }
@@ -721,40 +702,21 @@ public final class UnifiedStreamExperimentRunner {
 
     private static ModelWrapper newDASRP(VariantSpec v, FeatureSelector selector,
                                          InstancesHeader header, int seed,
-                                         FeatureImportance importance, boolean useTopK,
-                                         FeatureImportance countSource) {
-        return newNativeDASRP(v, selector, header, seed, importance, useTopK, countSource);
-    }
-
-    private static ModelWrapper newNativeDASRP(VariantSpec v, FeatureSelector selector,
-                                               InstancesHeader header, int seed,
-                                               FeatureImportance importance, boolean useTopK,
-                                               FeatureImportance countSource) {
+                                         FeatureImportance importance, boolean useTopK) {
         int origDim = header.numAttributes() - 1;
-        int numClasses = header.numClasses();
-        int sub = NativeDriftAwareSRP.defaultSubspaceSize(origDim);
-        NativeDriftAwareSRP da = new NativeDriftAwareSRP(selector, header, numClasses,
-                v.ensembleSize, sub, v.lambda, /*accWindow=*/1000, v.tau,
-                true, /*warnDelta=*/1e-4, /*driftDelta=*/1e-5, seed, importance);
-        da.setImportancePower(v.importancePower);
-        da.setSamplingBeta(v.samplingBeta);
-        da.setUnlocalizedFallbackFraction(v.unlocalizedFallbackFraction);
-        da.setUnstableImportanceQuantile(v.unstableImportanceQuantile);
-        da.setSurgicalReplacementTolerance(v.surgicalReplacementTolerance);
-        if (useTopK) {
-            da.setTopKFraction(v.topKFraction);
-            da.setCorrectionAlpha(v.correctionAlpha);
-            da.setMaxBlendAlpha(v.maxBlendAlpha);
-        } else {
-            da.setCorrectionAlpha(0.0);
-        }
-        return da;
+        DriftAwareParams p = new DriftAwareParams(v.ensembleSize, v.lambda, 1000, v.topKFraction,
+                v.unstableImportanceQuantile, v.surgicalReplacementTolerance,
+                new DriftAwareParams.SubspaceParams(NativeDriftAwareSRP.defaultSubspaceSize(origDim),
+                        v.importancePower, v.samplingBeta),
+                new DriftAwareParams.TreeParams(50, 0.01, true, 1e-4, 1e-5));
+        NativeDriftAwareSRP.Options o = new NativeDriftAwareSRP.Options(v.tau,
+                useTopK ? v.correctionAlpha : 0.0, v.maxBlendAlpha, v.unlocalizedFallbackFraction);
+        return new NativeDriftAwareSRP(selector, header, header.numClasses(), p, o, seed, importance);
     }
 
     private static DAARFWrapper newDAARF(VariantSpec v, FeatureSelector selector,
                                          InstancesHeader header, int numClasses,
-                                         int seed, FeatureImportance importance,
-                                         FeatureImportance countSource) {
+                                         int seed, FeatureImportance importance) {
         int origDim = header.numAttributes() - 1;
         int sub;
         if (v.daArfSubspaceSize > 0) {
@@ -765,19 +727,15 @@ public final class UnifiedStreamExperimentRunner {
             sub = Math.max(2, (int) Math.ceil(Math.sqrt(origDim)));
         }
         sub = Math.min(sub, origDim);
-        DAARFWrapper da = new DAARFWrapper(selector, header, numClasses,
-                v.ensembleSize, sub, v.lambda,
-                /*accWindow=*/1000, v.topKFraction,
-                v.importancePower, v.samplingBeta,
-                v.daArfUseBackground, v.daArfWarningDelta, v.daArfDriftDelta,
-                seed, importance);
-        da.setTreeParams(v.daArfTreeGracePeriod, v.daArfTreeSplitConfidence);
-        da.setUnstableImportanceQuantile(v.unstableImportanceQuantile);
-        da.setSurgicalReplacementTolerance(v.surgicalReplacementTolerance);
-        da.setExternalActionMode("SURGICAL".equalsIgnoreCase(v.daArfExternalMode)
+        DriftAwareParams p = new DriftAwareParams(v.ensembleSize, v.lambda, 1000, v.topKFraction,
+                v.unstableImportanceQuantile, v.surgicalReplacementTolerance,
+                new DriftAwareParams.SubspaceParams(sub, v.importancePower, v.samplingBeta),
+                new DriftAwareParams.TreeParams(v.daArfTreeGracePeriod, v.daArfTreeSplitConfidence,
+                        v.daArfUseBackground, v.daArfWarningDelta, v.daArfDriftDelta));
+        DAARFWrapper.ExternalActionMode mode = "SURGICAL".equalsIgnoreCase(v.daArfExternalMode)
                 ? DAARFWrapper.ExternalActionMode.SURGICAL
-                : DAARFWrapper.ExternalActionMode.RESET);
-        return da;
+                : DAARFWrapper.ExternalActionMode.RESET;
+        return new DAARFWrapper(selector, header, numClasses, p, mode, seed, importance);
     }
 
 

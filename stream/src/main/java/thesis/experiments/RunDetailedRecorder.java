@@ -2,6 +2,7 @@ package thesis.experiments;
 
 import thesis.evaluation.FeatureStabilityRatio;
 import thesis.evaluation.MetricsCollector;
+import thesis.models.DAARFWrapper;
 import thesis.models.DriftActionSummary;
 
 import java.util.ArrayList;
@@ -296,18 +297,16 @@ public final class RunDetailedRecorder {
         return sb.toString();
     }
 
-    public void onDAARFEvent(long instanceIndex, long extKeepDelta, long extFullDelta,
-                             long extSurgicalDelta, long intrinsicResetDelta,
-                             long promotionDelta) {
+    public void onDAARFEvent(long instanceIndex, DAARFWrapper.Counters delta) {
         AdaptationRow r = new AdaptationRow();
         r.instanceIndex = instanceIndex;
         r.eventType = "da_arf";
-        r.keptCount = promotionDelta;            // intrinsic: background promotions
-        r.surgicalCount = extSurgicalDelta;      // A2: external surgical swaps
-        r.fullReplacementCount = intrinsicResetDelta;  // intrinsic: full resets (no background)
+        r.keptCount = delta.bkgPromotions();
+        r.surgicalCount = delta.extSurgical();
+        r.fullReplacementCount = delta.intrinsicFullReset();
         r.noReplacementCount = 0;
-        r.extKeepCount = extKeepDelta;           // external: learners kept
-        r.extFullCount = extFullDelta;           // external: full resets
+        r.extKeepCount = delta.extKeep();
+        r.extFullCount = delta.extFull();
         adaptations.add(r);
     }
 

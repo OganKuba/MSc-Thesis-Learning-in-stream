@@ -18,13 +18,11 @@ public class DAARFRepairSmokeTest {
 
     public static void main(String[] args) {
         System.out.println("=".repeat(70));
-        System.out.println("DA-ARF REPAIR SMOKE TESTS (A2/A3/A4)");
+        System.out.println("DA-ARF EXTERNAL ADAPTATION SMOKE TESTS");
         System.out.println("=".repeat(70));
 
         testSurgicalModeNoResetsFullAndTreeStaysValid();
         testResetModeStillFullReplaces();
-        testIntrinsicOffDisablesIntrinsicDrift();
-        testGatingRunsWithoutCrash();
 
         System.out.println("=".repeat(70));
         System.out.printf("RESULT: %d passed, %d failed%n", passed, failed);
@@ -58,20 +56,12 @@ public class DAARFRepairSmokeTest {
         return in;
     }
 
-    private static DAARFWrapper build(InstancesHeader h, DAARFWrapper.ExternalActionMode mode,
-                                      boolean intrinsic, boolean gate) {
+    private static DAARFWrapper build(InstancesHeader h, DAARFWrapper.ExternalActionMode mode) {
         FeatureImportance imp = new FeatureImportance(F);
-        DAARFWrapper da = new DAARFWrapper(new IdentitySelector(), h, C,
-                /*ensemble=*/6, /*subspace=*/4, /*lambda=*/6.0,
-                /*accWindow=*/200, /*topK=*/0.5,
-                /*power=*/2.0, /*beta=*/0.7,
-                /*useBkg=*/true, /*warnDelta=*/1e-3, /*driftDelta=*/1e-4,
-                /*seed=*/7L, imp);
-        da.setExternalActionMode(mode);
-        da.setIntrinsicDriftEnabled(intrinsic);
-        da.setGateExternalOnPendingBackground(gate);
-        da.setExternalResetFraction(0.5);
-        return da;
+        DriftAwareParams p = new DriftAwareParams(6, 6.0, 200, 0.5, 0.5, 0.95,
+                new DriftAwareParams.SubspaceParams(4, 2.0, 0.7),
+                new DriftAwareParams.TreeParams(50, 0.01, true, 1e-3, 1e-4));
+        return new DAARFWrapper(new IdentitySelector(), h, C, p, mode, 7L, imp);
     }
 
     private static void warmAndAlarm(DAARFWrapper da, InstancesHeader h, int warm, int alarms) {
@@ -95,7 +85,7 @@ public class DAARFRepairSmokeTest {
 
     private static void testSurgicalModeNoResetsFullAndTreeStaysValid() {
         InstancesHeader h = makeHeader();
-        DAARFWrapper da = build(h, DAARFWrapper.ExternalActionMode.SURGICAL, true, false);
+        DAARFWrapper da = build(h, DAARFWrapper.ExternalActionMode.SURGICAL);
         warmAndAlarm(da, h, 400, 6);
         check("surgical: extFullCount stays 0", da.getExtFullCount() == 0);
         check("surgical: some surgical or no-replacement events happened",
@@ -109,26 +99,10 @@ public class DAARFRepairSmokeTest {
 
     private static void testResetModeStillFullReplaces() {
         InstancesHeader h = makeHeader();
-        DAARFWrapper da = build(h, DAARFWrapper.ExternalActionMode.RESET, true, false);
+        DAARFWrapper da = build(h, DAARFWrapper.ExternalActionMode.RESET);
         warmAndAlarm(da, h, 400, 6);
         check("reset: extFullCount > 0", da.getExtFullCount() > 0);
         check("reset: extSurgicalCount == 0", da.getExtSurgicalCount() == 0);
-    }
-
-    private static void testIntrinsicOffDisablesIntrinsicDrift() {
-        InstancesHeader h = makeHeader();
-        DAARFWrapper da = build(h, DAARFWrapper.ExternalActionMode.RESET, false, false);
-        warmAndAlarm(da, h, 800, 6);
-        check("intrinsic-off: driftCount == 0", da.getDriftCount() == 0);
-        check("intrinsic-off: bkgPromotions == 0", da.getBkgPromotions() == 0);
-        check("intrinsic-off: external layer still fires", da.getExtFullCount() > 0);
-    }
-
-    private static void testGatingRunsWithoutCrash() {
-        InstancesHeader h = makeHeader();
-        DAARFWrapper da = build(h, DAARFWrapper.ExternalActionMode.RESET, true, true);
-        warmAndAlarm(da, h, 400, 6);
-        check("gating: runs without crash", true);
     }
 
     private static void assertProbaValid(double[] p) {
