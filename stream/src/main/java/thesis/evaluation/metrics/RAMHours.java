@@ -1,5 +1,7 @@
 package thesis.evaluation.metrics;
 
+import lombok.Getter;
+
 public class RAMHours {
 
     private long startNanos;
@@ -9,8 +11,8 @@ public class RAMHours {
     private long lastBytes;
     private boolean started;
     private boolean firstSample;
-    private long negativeSampleCount;
-    private boolean unavailable;
+    @Getter private long negativeSampleCount;
+    @Getter private boolean unavailable;
 
     public void start() {
         startNanos = System.nanoTime();
@@ -33,7 +35,6 @@ public class RAMHours {
         sample(modelBytes);
     }
 
-    public boolean isUnavailable() { return unavailable; }
 
     public void sample(long usedBytes) {
         if (!started) start();
@@ -71,7 +72,6 @@ public class RAMHours {
         sample(used < 0 ? 0L : used);
     }
 
-    public long getNegativeSampleCount() { return negativeSampleCount; }
 
     public double getRamHours()     { return unavailable ? Double.NaN : accumulatedGBHours; }
     public long getPeakBytes()      { return peakBytes < 0 ? 0 : peakBytes; }

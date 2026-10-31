@@ -10,7 +10,7 @@ public abstract class  AbstractFrequencyRanker implements FilterRanker {
 
     public static final int UNKNOWN_BIN = -1;
 
-    protected final int numFeatures;
+    @Getter protected final int numFeatures;
     protected final int numBins;
     protected final int numClasses;
     protected final int minSamplesReady;
@@ -20,8 +20,8 @@ public abstract class  AbstractFrequencyRanker implements FilterRanker {
     protected final double[] featureTotals;
     protected final double[][] featureClassMarginals;
 
-    protected long totalSamples;
-    protected long rejectedSamples;
+    @Getter protected long totalSamples;
+    @Getter protected long rejectedSamples;
 
     protected AbstractFrequencyRanker(int numFeatures, int numBins, int numClasses) {
         this(numFeatures, numBins, numClasses, 50);
@@ -236,15 +236,7 @@ public abstract class  AbstractFrequencyRanker implements FilterRanker {
     protected double featureTotal(int featureIdx) { return featureTotals[featureIdx]; }
     protected double[] classMarginal(int featureIdx) { return featureClassMarginals[featureIdx]; }
 
-    /**
-     * Per-feature G-test (likelihood-ratio) p-value for the null hypothesis that the feature is
-     * independent of the class, computed directly from the current contingency counts. This is the
-     * statistical companion to the Information Gain score: G = 2*sum O*ln(O/E) equals 2*n*MI, and is
-     * asymptotically chi-square with (occBins-1)(occClasses-1) degrees of freedom (Wilks). A small
-     * Williams correction reduces finite-sample bias. Returns p = 1.0 (not significant) when the
-     * feature has fewer than {@code minSamples} observations or its table has fewer than two
-     * occupied bins/classes. Used by the adaptive feature-count rule (see {@link AdaptiveFeatureCount}).
-     */
+    /** G-test p-value of feature-class independence (G = 2n*MI, Williams-corrected); 1.0 if too few samples. */
     public double[] featurePValues(int minSamples) {
         double[] pvals = new double[numFeatures];
         for (int f = 0; f < numFeatures; f++) {
@@ -297,7 +289,4 @@ public abstract class  AbstractFrequencyRanker implements FilterRanker {
         return pvals;
     }
 
-    @Override public int getNumFeatures() { return numFeatures; }
-    @Override public long getTotalSamples() { return totalSamples; }
-    @Override public long getRejectedSamples() { return rejectedSamples; }
 }

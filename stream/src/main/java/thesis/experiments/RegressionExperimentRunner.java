@@ -32,15 +32,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * E6 — regression external-validity experiment. Self-contained: it does not touch the
- * classification pipeline (E1-E5). Native MOA regressors (FIMTDD, ARF-Reg, SRP-Reg) plus a
- * running-mean baseline are run prequentially on two synthetic drifting-hyperplane regression
- * streams and two real streams re-cast to a continuous target. One variant (ARF-Reg+S1) reuses
- * the thesis's data-driven feature-count rule (G-test -> BH-FDR) with the target discretised into
- * equal-frequency bins, to show the count mechanism transfers to regression.
- *
- * Metrics are computed here (prequential test-then-train): RMSE, MAE, R^2 and RRSE, both windowed
- * and cumulative. R^2 = 1 - SSE_model / SSE_mean; RRSE = sqrt(SSE_model / SSE_mean).
+ * E6 regression check, independent of E1-E5: FIMT-DD, ARF-Reg, SRP-Reg and a running mean on two
+ * drifting-hyperplane and two real streams. ARF-Reg+S1 reuses the G-test + BH-FDR feature count
+ * with the target discretised into equal-frequency bins. Metrics: windowed/cumulative RMSE, MAE, R^2, RRSE.
  */
 public final class RegressionExperimentRunner {
 
@@ -65,6 +59,8 @@ public final class RegressionExperimentRunner {
         public int countMinSamples = 200;
     }
 
+    private record WorkItem(DatasetSpec ds, VariantSpec v, int seed) {}
+
     public static final class Cfg {
         public String outputDir = "results_regression";
         public String blockId = "E6";
@@ -85,7 +81,6 @@ public final class RegressionExperimentRunner {
         }
     }
 
-    // ---- result ----
     static final class Res {
         String block, dataset, variant, model, selector; int seed; long instances;
         double rmse, mae, r2, rmseCum, maeCum, r2Cum, rrseCum;
@@ -93,7 +88,6 @@ public final class RegressionExperimentRunner {
         String status = "OK", error = "";
     }
 
-    // ---- unified stream ----
     interface RegStream { boolean hasNext(); Instance next(); InstancesHeader header(); }
 
     static final class ArffRegStream implements RegStream {
@@ -154,7 +148,6 @@ public final class RegressionExperimentRunner {
         throw new IllegalArgumentException("unknown dataset type: " + ds.type);
     }
 
-    // ---- model construction ----
     private static Classifier buildRegressor(VariantSpec v, int seed) throws Exception {
         String cli;
         switch (v.model.toUpperCase(Locale.ROOT)) {
@@ -166,14 +159,7 @@ public final class RegressionExperimentRunner {
         return (Classifier) ClassOption.cliStringToObject(cli, Classifier.class, null);
     }
 
-    /**
-     * Random Patches for regression, hand-rolled because MOA 2024.07's StreamingRandomPatches only
-     * exposes classification voting (its getVotesForInstance returns class-vote counts, not a
-     * regression value). Each member is an FIMT-DD trained on a fixed random feature subspace with
-     * Poisson($\lambda$) online bagging; the ensemble prediction is the mean of the members'
-     * predictions --- the same subspace-plus-bagging mechanism SRP uses, aggregated for a continuous
-     * target.
-     */
+    /** SRP for regression: FIMT-DD members on fixed random subspaces, Poisson bagging, mean prediction. */
     static final class SrpRegEnsemble {
         final FeatureSpace space;
         final int[][] subspaces;
@@ -242,7 +228,6 @@ public final class RegressionExperimentRunner {
         return k - 1;
     }
 
-    // ---- one run ----
     static Res runOne(Cfg cfg, DatasetSpec ds, VariantSpec v, int seed) {
         Res res = new Res();
         res.block = cfg.blockId; res.dataset = ds.name; res.variant = v.name;
@@ -253,7 +238,7 @@ public final class RegressionExperimentRunner {
             InstancesHeader fullHeader = stream.header();
             int d = fullHeader.numAttributes() - 1;
 
-            // warm-up buffer (consumed, not trained on — mirrors the E1-E5 protocol)
+            // warm-up rows are consumed, not trained on (as in E1-E5)
             int warm = cfg.warmup;
             double[][] wf = new double[warm][]; double[] wy = new double[warm];
             FeatureSpace space = new FeatureSpace(fullHeader);
@@ -265,7 +250,6 @@ public final class RegressionExperimentRunner {
                 collected++;
             }
 
-            // optional static S1 selection (data-driven count via G-test -> BH-FDR)
             boolean useS1 = "S1".equalsIgnoreCase(v.selector);
             int[] selection = null; InstancesHeader header = fullHeader;
             if (useS1) {
@@ -358,8 +342,7 @@ public final class RegressionExperimentRunner {
         }
     }
 
-    /** S1 feature count for regression: discretise the target into equal-frequency bins, then
-     *  reuse the classification G-test -> BH-FDR machinery on Layer-1-style equal-width feature bins. */
+    /** S1 for regression: equal-frequency target bins as classes, then G-test + BH-FDR. */
     private static int[] selectByFdrRegression(double[][] wf, double[] wy, int nRows, int d,
                                                double q, int minSamples) {
         final int Q = 10;      // target bins (treated as classes)
@@ -410,14 +393,14 @@ public final class RegressionExperimentRunner {
         Cfg cfg = Cfg.load(configPath);
         Files.createDirectories(Paths.get(cfg.outputDir));
 
-        List<Object[]> work = new ArrayList<>();
+        List<WorkItem> work = new ArrayList<>();
         for (DatasetSpec ds : cfg.datasets) {
             if ("arff".equalsIgnoreCase(ds.type) && (ds.path == null || !Files.exists(Paths.get(ds.path)))) {
                 System.err.println("[E6] missing ARFF, skip: " + ds.name + " path=" + ds.path);
                 continue;
             }
             for (VariantSpec v : cfg.variants)
-                for (int seed : cfg.seeds) work.add(new Object[]{ds, v, seed});
+                for (int seed : cfg.seeds) work.add(new WorkItem(ds, v, seed));
         }
         System.out.printf(Locale.ROOT, "[E6] launching %d runs on %d threads%n", work.size(), cfg.numThreads);
 
@@ -425,9 +408,9 @@ public final class RegressionExperimentRunner {
         AtomicInteger done = new AtomicInteger();
         ExecutorService pool = Executors.newFixedThreadPool(cfg.numThreads);
         List<Future<?>> fs = new ArrayList<>();
-        for (Object[] wi : work) {
+        for (WorkItem wi : work) {
             fs.add(pool.submit(() -> {
-                Res r = runOne(cfg, (DatasetSpec) wi[0], (VariantSpec) wi[1], (Integer) wi[2]);
+                Res r = runOne(cfg, wi.ds(), wi.v(), wi.seed());
                 int k = done.incrementAndGet();
                 System.out.printf(Locale.ROOT, "[E6] (%d/%d) %s | %s | seed=%d -> n=%d rmse=%.4f r2=%.4f sel=%d [%s]%n",
                         k, work.size(), r.dataset, r.variant, r.seed, r.instances, r.rmse, r.r2, r.selCount, r.status);

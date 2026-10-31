@@ -158,7 +158,7 @@ public final class SyntheticStreamFactory {
         g.instanceRandomSeedOption.setValue(seed);
         g.numberAttributesDriftOption.setValue(numDriftAttrs);
         g.noisePercentageOption.setValue(10);
-        // suppressIrrelevantAttributesOption left OFF: keep the 17 irrelevant
+        // keep the 17 irrelevant LED attributes (suppressIrrelevantAttributesOption off)
         g.prepareForUse();
         return limit(g, numInstances);
     }

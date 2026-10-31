@@ -1,10 +1,5 @@
 package thesis.evaluation.stats;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Arrays;
-import java.util.List;
-
 public class StatisticalTestsSmokeTest {
 
     private static int passed = 0;

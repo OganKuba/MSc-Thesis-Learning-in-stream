@@ -32,11 +32,7 @@ public interface FilterRanker {
         return selectTopK(k, preferredOrder);
     }
 
-    /**
-     * Per-feature significance p-values (G-test for feature-vs-class independence), used by the
-     * adaptive feature-count rule. Implemented by {@link AbstractFrequencyRanker}; other rankers may
-     * not support it.
-     */
+    /** Per-feature G-test p-values; supported by {@link AbstractFrequencyRanker}. */
     default double[] featurePValues(int minSamples) {
         throw new UnsupportedOperationException(
                 "featurePValues not supported by " + getClass().getSimpleName());

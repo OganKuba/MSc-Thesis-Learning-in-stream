@@ -26,7 +26,7 @@ public class WrapperSelectionSmokeTest {
 
     public static void main(String[] args) {
         System.out.println("=".repeat(70));
-        System.out.println("WRAPPER ↔ FEATURESELECTOR SMOKE TESTS");
+        System.out.println("WRAPPER / FEATURESELECTOR SMOKE TESTS");
         System.out.println("=".repeat(70));
 
         testHTReducedHeaderArity();
@@ -60,7 +60,7 @@ public class WrapperSelectionSmokeTest {
         if (failed > 0) System.exit(1);
     }
 
-    // ── helpers (jak w ModelsSmokeTest)
+    // helpers
 
     private static InstancesHeader makeHeader(int F, int numClasses, int classPos) {
         ArrayList<Attribute> attrs = new ArrayList<>(F + 1);
@@ -160,7 +160,7 @@ public class WrapperSelectionSmokeTest {
         void setSelection(int[] s) { this.selection = s.clone(); }
     }
 
-    // ── 1. Reduced header arity = K+1
+    // 1. Reduced header arity = K+1
 
     private static void testHTReducedHeaderArity() {
         int F = 5, K = 2;
@@ -199,7 +199,7 @@ public class WrapperSelectionSmokeTest {
                 red.numAttributes() == K + 1 && red.classIndex() == K);
     }
 
-    // ── 2. Zmiana selekcji NAPRAWDĘ zmienia widok modelu
+    // 2. A selection change changes the model input
 
     private static void testHTSelectionChangesModelInput() {
         int F = 4;
@@ -208,7 +208,7 @@ public class WrapperSelectionSmokeTest {
         HoeffdingTreeWrapper m = new HoeffdingTreeWrapper(sel, h);
         int before = m.getCurrentSelection().length;
         sel.setSelection(new int[]{0, 1, 2});
-        // wymuś sync
+        // force sync
         m.predict(fullInstance(h, new double[]{1, 2, 3, 4}, 0));
         int after = m.getCurrentSelection().length;
         report("HT picks up selection change (" + before + " → " + after + ")",
@@ -261,7 +261,7 @@ public class WrapperSelectionSmokeTest {
             Instance clean = fullInstance(h, data[i], y[i]);
             double[] noisy = data[i].clone();
             for (int f = 0; f < noisy.length; f++) {
-                if (!selSet.contains(f)) noisy[f] = 1e6 + f; // brutalne śmieci
+                if (!selSet.contains(f)) noisy[f] = 1e6 + f; // extreme noise
             }
             Instance dirty = fullInstance(h, noisy, y[i]);
             int pClean = m.predict(clean);
@@ -440,7 +440,7 @@ public class WrapperSelectionSmokeTest {
                 new SRPWrapper(s2, h, 3, 6.0, false, true), h, data, y);
     }
 
-    // ── 6. Default useHardFilter MUST be true
+    // 6. Default useHardFilter is true
 
     private static void testSRPHardFilterDefaultIsTrue() {
         int F = 3, K = 2;
@@ -466,7 +466,7 @@ public class WrapperSelectionSmokeTest {
                 m1.isUseHardFilter() && m2.isUseHardFilter());
     }
 
-    // ── 7. Kto aktualizuje selektor
+    // 7. Who updates the selector
 
     private static void testWrappersDoNotDriveSelector() {
         int F = 3;
@@ -488,7 +488,7 @@ public class WrapperSelectionSmokeTest {
                 srpSel.updateCalls == 0 && arfSel.updateCalls == 0 && htSel.updateCalls == 0);
     }
 
-    // ── reporting
+    // reporting
 
     private static void report(String name, boolean ok) {
         if (ok) { passed++; System.out.println("  [PASSED] " + name); }

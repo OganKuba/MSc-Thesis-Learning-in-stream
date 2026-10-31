@@ -1,5 +1,7 @@
 package thesis.detection;
 
+import lombok.Getter;
+
 public class FeatureBuffers {
 
     private final int numFeatures;
@@ -8,7 +10,7 @@ public class FeatureBuffers {
     private int rollingHead;
     private int rollingSize;
 
-    private double[][] reference;
+    @Getter private double[][] reference;
     private final double[][] post;
     private int postSize;
 
@@ -58,7 +60,6 @@ public class FeatureBuffers {
 
     public void clearPost() { postSize = 0; }
 
-    public double[][] getReference() { return reference; }
 
     public double[][] getPost() {
         if (postSize < windowSize) return null;

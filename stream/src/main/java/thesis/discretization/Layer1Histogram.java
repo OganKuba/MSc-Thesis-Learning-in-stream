@@ -14,8 +14,8 @@ public class Layer1Histogram {
     private int[] binCounts;
     private int[][] classCounts;
 
-    private long underflow;
-    private long overflow;
+    @Getter private long underflow;
+    @Getter private long overflow;
 
     public Layer1Histogram(int b1, int numClasses, double min, double max) {
         if (b1 < 4) throw new IllegalArgumentException("b1 must be >= 4");
@@ -110,6 +110,4 @@ public class Layer1Histogram {
         }
     }
 
-    public long getUnderflow() { return underflow; }
-    public long getOverflow()  { return overflow; }
 }

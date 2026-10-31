@@ -1,8 +1,10 @@
 package thesis.evaluation.metrics;
 
+import lombok.Getter;
+
 public class PrequentialAccuracy {
 
-    private final int windowSize;
+    @Getter private final int windowSize;
     private final boolean[] win;
     private int head;
     private int size;
@@ -31,7 +33,6 @@ public class PrequentialAccuracy {
 
     public double getAccuracy() { return size == 0 ? 0.0 : (double) correct / size; }
     public int getCount()       { return size; }
-    public int getWindowSize()  { return windowSize; }
 
     public void reset() {
         head = 0;

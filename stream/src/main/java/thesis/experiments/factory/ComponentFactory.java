@@ -35,40 +35,26 @@ public final class ComponentFactory {
     private ComponentFactory() {}
 
     public static InstanceStream buildStream(DatasetSpec ds, int seed) {
-        if ("arff".equalsIgnoreCase(ds.type)) {
+        if (ds.isArff()) {
             ArffFileStream s = new ArffFileStream(ds.path, -1);
             s.prepareForUse();
             return s;
         }
         String g = ds.generator == null ? ds.name : ds.generator;
-        InstanceStream base;
-        switch (g.toUpperCase(Locale.ROOT)) {
-            case "SEA":
-                base = ds.numDrifts > 0
-                        ? SyntheticStreamFactory.createMultiDriftSEA(seed, ds.n, ds.numDrifts)
-                        : SyntheticStreamFactory.createSEA(seed, ds.n);
-                break;
-            case "STAGGER":
-                base = ds.numDrifts > 0
-                        ? SyntheticStreamFactory.createMultiDriftSTAGGER(seed, ds.n, ds.numDrifts)
-                        : SyntheticStreamFactory.createSTAGGER(seed, ds.n);
-                break;
-            case "HYPERPLANE":
-                base = SyntheticStreamFactory.createHyperplane(seed, ds.sigma, ds.n);
-                break;
-            case "RANDOMRBF":
-                base = SyntheticStreamFactory.createRandomRBF(seed, ds.speed, ds.n);
-                break;
-            case "CUSTOMFEATUREDRIFT":
-            case "FEATUREDRIFT":
-                base = SyntheticStreamFactory.createCustomFeatureDrift(seed, ds.driftFeatures, ds.sigma, ds.n);
-                break;
-            case "LED":
-            case "LEDDRIFT":
-                base = SyntheticStreamFactory.createLEDDrift(seed, ds.driftFeatures, ds.n);
-                break;
-            default: throw new IllegalArgumentException("Unknown generator: " + g);
-        }
+        InstanceStream base = switch (g.toUpperCase(Locale.ROOT)) {
+            case "SEA" -> ds.numDrifts > 0
+                    ? SyntheticStreamFactory.createMultiDriftSEA(seed, ds.n, ds.numDrifts)
+                    : SyntheticStreamFactory.createSEA(seed, ds.n);
+            case "STAGGER" -> ds.numDrifts > 0
+                    ? SyntheticStreamFactory.createMultiDriftSTAGGER(seed, ds.n, ds.numDrifts)
+                    : SyntheticStreamFactory.createSTAGGER(seed, ds.n);
+            case "HYPERPLANE" -> SyntheticStreamFactory.createHyperplane(seed, ds.sigma, ds.n);
+            case "RANDOMRBF" -> SyntheticStreamFactory.createRandomRBF(seed, ds.speed, ds.n);
+            case "CUSTOMFEATUREDRIFT", "FEATUREDRIFT" ->
+                    SyntheticStreamFactory.createCustomFeatureDrift(seed, ds.driftFeatures, ds.sigma, ds.n);
+            case "LED", "LEDDRIFT" -> SyntheticStreamFactory.createLEDDrift(seed, ds.driftFeatures, ds.n);
+            default -> throw new IllegalArgumentException("Unknown generator: " + g);
+        };
         return ds.noiseFeatures > 0
                 ? SyntheticStreamFactory.addNoiseFeatures(base, ds.noiseFeatures, seed)
                 : base;
@@ -81,79 +67,68 @@ public final class ComponentFactory {
         FeatureSelector.RankerFactory ig = InformationGainRanker::new;
         int wPostDrift = Math.max(50, v.wPostDrift);
         int period = Math.max(100, v.periodicInterval);
-        switch (v.selector.toUpperCase(Locale.ROOT)) {
-            case "NONE":
-            case "NO_FS":
-            case "ALL":
-                return new NoFeatureSelection(d);
-            case "S1":
-                return count != null
-                        ? new StaticFeatureSelector(d, numClasses, pid, ig, count)
-                        : new StaticFeatureSelector(d, numClasses, k, pid, ig);
-            case "S2":
-                return count != null
-                        ? new AlarmTriggeredSelector(d, numClasses, wPostDrift, pid, ig,
-                                AlarmTriggeredSelector.DEFAULT_DRIFT_DECAY, AlarmTriggeredSelector.DEFAULT_TIE_EPSILON, count)
-                        : new AlarmTriggeredSelector(d, numClasses, k, wPostDrift, pid, ig);
-            case "S3":
-                return count != null
-                        ? new PeriodicSelector(d, numClasses, period, 100, pid, ig, PeriodicSelector.DEFAULT_TIE_EPSILON, count)
-                        : new PeriodicSelector(d, numClasses, k, period, 100, pid, ig);
-            case "S4":
-                return count != null
-                        ? new DriftAwareSelector(d, numClasses, period, 100, wPostDrift, pid, ig,
-                                DriftAwareSelector.DEFAULT_TIE_EPSILON, DriftAwareSelector.DEFAULT_DRIFT_DECAY, count)
-                        : new DriftAwareSelector(d, numClasses, k, period, 100, wPostDrift, pid, ig);
-            default: throw new IllegalArgumentException("Unknown selector: " + v.selector);
-        }
+        int minTenure = 100;
+        return switch (v.selector.toUpperCase(Locale.ROOT)) {
+            case "NONE", "NO_FS", "ALL" -> new NoFeatureSelection(d);
+            case "S1" -> count != null
+                    ? new StaticFeatureSelector(d, numClasses, pid, ig, count)
+                    : new StaticFeatureSelector(d, numClasses, k, pid, ig);
+            case "S2" -> count != null
+                    ? new AlarmTriggeredSelector(d, numClasses, wPostDrift, pid, ig,
+                            AlarmTriggeredSelector.DEFAULT_DRIFT_DECAY, AlarmTriggeredSelector.DEFAULT_TIE_EPSILON, count)
+                    : new AlarmTriggeredSelector(d, numClasses, k, wPostDrift, pid, ig);
+            case "S3" -> count != null
+                    ? new PeriodicSelector(d, numClasses, period, minTenure, pid, ig,
+                            PeriodicSelector.DEFAULT_TIE_EPSILON, count)
+                    : new PeriodicSelector(d, numClasses, k, period, minTenure, pid, ig);
+            case "S4" -> count != null
+                    ? new DriftAwareSelector(d, numClasses, period, minTenure, wPostDrift, pid, ig,
+                            DriftAwareSelector.DEFAULT_TIE_EPSILON, DriftAwareSelector.DEFAULT_DRIFT_DECAY, count)
+                    : new DriftAwareSelector(d, numClasses, k, period, minTenure, wPostDrift, pid, ig);
+            default -> throw new IllegalArgumentException("Unknown selector: " + v.selector);
+        };
     }
 
     public static PiDDiscretizer newPid(int d, int numClasses, int b2) {
         return new PiDDiscretizer(d, numClasses, 64, b2, 500, 1000);
     }
 
+    /** KSWIN = ADWIN Level 1 tightened to delta <= 1e-4; Level 2 is per-feature KSWIN in all cases. */
     public static TwoLevelDriftDetector buildDetector(VariantSpec v, int numFeatures) {
         TwoLevelDriftDetector.Config c = new TwoLevelDriftDetector.Config(numFeatures);
         c.level1Delta = v.detectorDelta;
         c.kswinAlpha = v.kswinAlpha;
         c.kswinWindowSize = Math.max(10, v.kswinWindow);
-        switch (v.detector.toUpperCase(Locale.ROOT)) {
-            case "ADWIN":  c.level1Type = TwoLevelDriftDetector.Level1Type.ADWIN;  break;
-            case "HDDM_A": c.level1Type = TwoLevelDriftDetector.Level1Type.HDDM_A; break;
-            case "HDDM_W": c.level1Type = TwoLevelDriftDetector.Level1Type.HDDM_W; break;
-            case "KSWIN":
-                c.level1Type = TwoLevelDriftDetector.Level1Type.ADWIN;
+        c.level1Type = switch (v.detector.toUpperCase(Locale.ROOT)) {
+            case "ADWIN" -> TwoLevelDriftDetector.Level1Type.ADWIN;
+            case "HDDM_A" -> TwoLevelDriftDetector.Level1Type.HDDM_A;
+            case "HDDM_W" -> TwoLevelDriftDetector.Level1Type.HDDM_W;
+            case "KSWIN" -> {
                 c.level1Delta = Math.min(c.level1Delta, 1e-4);
-                break;
-            default: throw new IllegalArgumentException("Unknown detector: " + v.detector);
-        }
+                yield TwoLevelDriftDetector.Level1Type.ADWIN;
+            }
+            default -> throw new IllegalArgumentException("Unknown detector: " + v.detector);
+        };
         return new TwoLevelDriftDetector(c);
     }
 
     public static ModelWrapper buildModel(VariantSpec v, FeatureSelector selector,
-                                   InstancesHeader header, int numClasses,
-                                   int seed, FeatureImportance importance) {
-        String key = v.model.toUpperCase(Locale.ROOT).replace('_', '-');
-        boolean noExternalFeatureSelection = isNoFeatureSelection(v.selector);
-        switch (key) {
-            case "HT":            return new HoeffdingTreeWrapper(selector, header,
-                                          200, 0.01, false, seed);
-            case "ARF":           return new ARFWrapper(selector, header,
-                                          v.ensembleSize, v.lambda, false, !noExternalFeatureSelection,
-                                          seed);
-            case "SRP":           return new SRPWrapper(selector, header,
-                                          v.ensembleSize, v.lambda, false, !noExternalFeatureSelection,
-                                          seed);
-            case "MAJORITY":
-            case "MAJORITYCLASS": return new MajorityClassWrapper(selector, numClasses);
-            case "NOCHANGE":      return new NoChangeWrapper(selector, numClasses);
-            case "DA-SRP-A":      return newDASRP(v, selector, header, seed, null, false);
-            case "DA-SRP-AB":     return newDASRP(v, selector, header, seed, importance, false);
-            case "DA-SRP-ABC":    return newDASRP(v, selector, header, seed, importance, true);
-            case "DA-ARF-A":      return newDAARF(v, selector, header, numClasses, seed, null);
-            case "DA-ARF":        return newDAARF(v, selector, header, numClasses, seed, importance);
-            default: throw new IllegalArgumentException("Unknown model: " + v.model);
-        }
+                                          InstancesHeader header, int numClasses,
+                                          int seed, FeatureImportance importance) {
+        boolean hardFilter = !isNoFeatureSelection(v.selector);
+        return switch (v.model.toUpperCase(Locale.ROOT).replace('_', '-')) {
+            case "HT" -> new HoeffdingTreeWrapper(selector, header, 200, 0.01, false, seed);
+            case "ARF" -> new ARFWrapper(selector, header, v.ensembleSize, v.lambda, false, hardFilter, seed);
+            case "SRP" -> new SRPWrapper(selector, header, v.ensembleSize, v.lambda, false, hardFilter, seed);
+            case "MAJORITY", "MAJORITYCLASS" -> new MajorityClassWrapper(selector, numClasses);
+            case "NOCHANGE" -> new NoChangeWrapper(selector, numClasses);
+            case "DA-SRP-A" -> newDASRP(v, selector, header, seed, null, false);
+            case "DA-SRP-AB" -> newDASRP(v, selector, header, seed, importance, false);
+            case "DA-SRP-ABC" -> newDASRP(v, selector, header, seed, importance, true);
+            case "DA-ARF-A" -> newDAARF(v, selector, header, numClasses, seed, null);
+            case "DA-ARF" -> newDAARF(v, selector, header, numClasses, seed, importance);
+            default -> throw new IllegalArgumentException("Unknown model: " + v.model);
+        };
     }
 
     private static boolean isNoFeatureSelection(String selector) {
@@ -161,6 +136,7 @@ public final class ComponentFactory {
         return "NONE".equals(key) || "NO_FS".equals(key) || "ALL".equals(key);
     }
 
+    /** DA-SRP: A = no importance, AB = importance-weighted sampling, ABC = plus top-K vote correction. */
     private static ModelWrapper newDASRP(VariantSpec v, FeatureSelector selector,
                                          InstancesHeader header, int seed,
                                          FeatureImportance importance, boolean useTopK) {
@@ -175,6 +151,7 @@ public final class ComponentFactory {
         return new NativeDriftAwareSRP(selector, header, header.numClasses(), p, o, seed, importance);
     }
 
+    /** DA-ARF pool size: explicit size, else ceil(fraction * d), else ceil(sqrt(d)); at least 2. */
     private static DAARFWrapper newDAARF(VariantSpec v, FeatureSelector selector,
                                          InstancesHeader header, int numClasses,
                                          int seed, FeatureImportance importance) {

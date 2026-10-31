@@ -81,8 +81,6 @@ public final class BlockStatisticalAnalysis {
         }
     }
 
-    // Short note
-
     private void analyseMetric(String blockId, Metric m,
                                List<RunArtifacts> runs,
                                Path outDir,
@@ -90,7 +88,7 @@ public final class BlockStatisticalAnalysis {
                                PrintWriter wilcoxonW, PrintWriter ranksW,
                                PrintWriter cdCsvW) throws IOException {
 
-        // 1. Build per-(dataset, seed, variant) score table.
+        // per-(dataset, seed, variant) scores
         TreeSet<String> variantSet = new TreeSet<>();
         TreeSet<String> datasetSet = new TreeSet<>();
         Map<String, Map<String, Double>> byVariant = new LinkedHashMap<>();
@@ -140,7 +138,7 @@ public final class BlockStatisticalAnalysis {
             }
         }
 
-        // 3. ranks.csv per (metric, variant) - always written even if
+        // Friedman over datasets with complete scores
         double[][] dmatrix = rowList.toArray(new double[0][]);
         double[] avgRanks = null;
         NemenyiPostHoc.Result nem = null;
@@ -158,10 +156,9 @@ public final class BlockStatisticalAnalysis {
             warn(blockId, m, "need >= 2 complete datasets and >= 2 variants for Friedman; skipping");
         }
 
-        // ranks: avg_rank, mean_score (across datasets), std_score (across
+        // ranks.csv: avg_rank, mean/std score across usable datasets
         for (int j = 0; j < variants.size(); j++) {
             double[] perDs = perDatasetForVariant.get(variants.get(j));
-            // Restrict to usable datasets
             double[] used = new double[usableDatasets.size()];
             for (int k = 0; k < usableDatasets.size(); k++) {
                 int origIdx = datasets.indexOf(usableDatasets.get(k));
@@ -175,7 +172,7 @@ public final class BlockStatisticalAnalysis {
                     fmt(r), fmt(meanScore), fmt(stdScore), usableDatasets.size());
         }
 
-        // 4. friedman.csv
+        // friedman.csv
         if (fr != null) {
             double stat = Double.isFinite(fr.imanDavenport) ? fr.imanDavenport : fr.chiSquared;
             double p = Double.isFinite(fr.pValueF) ? fr.pValueF : fr.pValueChi;
@@ -185,7 +182,7 @@ public final class BlockStatisticalAnalysis {
                     fmt(stat), fmt(p), p < alpha ? 1 : 0, fmt(alpha));
         }
 
-        // 5. Nemenyi - needs avgRanks and the q-table only supports k <= 20.
+        // Nemenyi (q-table supports k <= 20)
         if (fr != null && fr.numMethods <= 20) {
             try {
                 nem = new NemenyiPostHoc(alpha).test(fr.averageRanks, fr.numDatasets);

@@ -1,5 +1,7 @@
 package thesis.evaluation.metrics;
 
+import lombok.Getter;
+
 import java.util.BitSet;
 
 public class FeatureStabilityRatio {
@@ -8,7 +10,7 @@ public class FeatureStabilityRatio {
     private double sumRatios;
     private long updates;
     private long changes;
-    private double lastRatio = Double.NaN;
+    @Getter private double lastRatio = Double.NaN;
     private boolean lastChanged;
 
     public void update(int[] currentSelection) {
@@ -47,7 +49,6 @@ public class FeatureStabilityRatio {
         return sa.equals(sb);
     }
 
-    public double getLastRatio()    { return lastRatio; }
     public boolean wasLastChanged() { return lastChanged; }
     public double getAverageRatio() { return updates == 0 ? Double.NaN : sumRatios / updates; }
     public long getUpdateCount()    { return updates; }

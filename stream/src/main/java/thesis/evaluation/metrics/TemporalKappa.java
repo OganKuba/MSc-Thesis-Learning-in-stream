@@ -1,8 +1,10 @@
 package thesis.evaluation.metrics;
 
+import lombok.Getter;
+
 public class TemporalKappa {
 
-    private final int windowSize;
+    @Getter private final int windowSize;
     private final int[] winTrue;
     private final int[] winPred;
     private final int[] winNc;
@@ -68,7 +70,6 @@ public class TemporalKappa {
     }
 
     public long getWindowCount() { return total; }
-    public int getWindowSize()   { return windowSize; }
 
     public void reset() {
         head = 0;

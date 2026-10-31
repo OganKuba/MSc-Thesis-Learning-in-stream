@@ -1,7 +1,5 @@
 package thesis.evaluation.metrics;
 
-import java.util.Arrays;
-
 public class EvaluationSmokeTest {
 
     private static int passed = 0;

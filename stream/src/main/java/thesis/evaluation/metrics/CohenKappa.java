@@ -1,9 +1,11 @@
 package thesis.evaluation.metrics;
 
+import lombok.Getter;
+
 public class CohenKappa {
 
-    private final int numClasses;
-    private final int windowSize;
+    @Getter private final int numClasses;
+    @Getter private final int windowSize;
     private final long[][] cm;
     private final long[] rowTotals;
     private final long[] colTotals;
@@ -73,8 +75,6 @@ public class CohenKappa {
 
     public double getAccuracy() { return total == 0 ? 0.0 : (double) correct / total; }
     public long getWindowCount() { return total; }
-    public int getWindowSize()   { return windowSize; }
-    public int getNumClasses()   { return numClasses; }
 
     public void reset() {
         for (int i = 0; i < numClasses; i++) {
