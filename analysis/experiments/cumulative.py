@@ -7,10 +7,10 @@ from ..common import latex, ordering
 # Block -> (caption description, results section label).
 BLOCK_LABELS = {
     "E1": ("baseline", "sec:results-e1"),
-    "E2": ("E2 adaptive-selection", "sec:results-e2"),
-    "E3": ("E3 ablation", "sec:results-e3"),
-    "E4": ("E4 Low/HiDyn", "sec:results-e4"),
-    "E5": ("E5 detector-comparison", "sec:results-e5"),
+    "E2": ("adaptive-selection", "sec:results-e2"),
+    "E3": ("ablation", "sec:results-e3"),
+    "E4": ("Low/HiDyn", "sec:results-e4"),
+    "E5": ("detector-comparison", "sec:results-e5"),
 }
 
 

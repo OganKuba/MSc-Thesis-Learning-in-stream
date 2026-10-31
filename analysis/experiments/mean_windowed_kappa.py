@@ -50,15 +50,13 @@ def run():
     colspec = "l" + "c" * len(cols)
     body = (
         "\\scriptsize\n"
-        "\\begin{adjustbox}{max width=\\textwidth}\n"
         f"\\begin{{tabular}}{{{colspec}}}\n"
         "\\toprule\n"
         f"{header}\n"
         "\\midrule\n"
         + "\n".join(rows) + "\n"
         "\\bottomrule\n"
-        "\\end{tabular}\n"
-        "\\end{adjustbox}"
+        "\\end{tabular}"
     )
     caption = (
         "E1 standard Cohen's $\\kappa$ averaged over all evaluation windows for the four streams "

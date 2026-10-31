@@ -1,10 +1,15 @@
 """LaTeX booktabs table formatting and writing."""
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 
 from .. import config
+
+# Tabulars with at least this many columns are scaled down to \textwidth.
+WIDE_TABLE_COLUMNS = 9
 
 
 def escape(s):
@@ -88,7 +93,17 @@ def _row_argmax(row) -> int:
     return int(np.nanargmax(arr))
 
 
+def _fit_wide_tabular(body: str) -> str:
+    """Wrap a wide tabular in \\adjustbox{max width=\\textwidth}."""
+    m = re.search(r"\\begin\{tabular\}\{([lcr]+)\}", body)
+    if m is None or len(m.group(1)) < WIDE_TABLE_COLUMNS:
+        return body
+    body = body.replace(m.group(0), "\\adjustbox{max width=\\textwidth}{%\n" + m.group(0), 1)
+    return body.replace("\\end{tabular}", "\\end{tabular}%\n}", 1)
+
+
 def write_table(name: str, body: str, caption: str, label: str, position: str = "ht"):
+    body = _fit_wide_tabular(body)
     config.TABLES_DIR.mkdir(parents=True, exist_ok=True)
     path = config.TABLES_DIR / f"{name}.tex"
     full = (
