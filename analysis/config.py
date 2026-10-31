@@ -1,9 +1,14 @@
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS_DIR = ROOT / "stream" / "results"
-FIGURES_DIR = RESULTS_DIR / "figures"
-TABLES_DIR = RESULTS_DIR / "tables"
+REGRESSION_DIR = ROOT / "stream" / "results_regression"
+
+# Output root; override with ANALYSIS_OUT to write elsewhere.
+OUTPUT_DIR = Path(os.environ.get("ANALYSIS_OUT", RESULTS_DIR))
+FIGURES_DIR = OUTPUT_DIR / "figures"
+TABLES_DIR = OUTPUT_DIR / "tables"
 
 E1_DIR = RESULTS_DIR / "E1"
 E2_DIR = RESULTS_DIR / "E2"

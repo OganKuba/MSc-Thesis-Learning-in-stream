@@ -15,6 +15,7 @@ from analysis import (
     cross_experiment,
     cumulative_appendix_tables,
     mean_windowed_kappa,
+    regression_report,
 )
 
 _GENERATED_SUFFIXES = {".pdf", ".png", ".svg", ".tex"}
@@ -52,6 +53,7 @@ def main():
     cross_experiment.run()
     cumulative_appendix_tables.run()
     mean_windowed_kappa.run()
+    regression_report.run()
     print(f"\n>>> Done in {time.time() - t0:.1f}s")
 
 

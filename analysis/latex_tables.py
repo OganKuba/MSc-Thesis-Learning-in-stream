@@ -49,7 +49,7 @@ def write_table(name: str, body: str, caption: str, label: str, position: str = 
         f"\\end{{table}}\n"
     )
     path.write_text(full)
-    print(f"  [tab] {path.relative_to(config.ROOT)}")
+    print(f"  [tab] {path.relative_to(config.OUTPUT_DIR)}")
 
 
 def df_to_booktabs(df: pd.DataFrame, ndigits=3, bold_max_per_row=False, index_name=None,

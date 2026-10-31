@@ -1088,4 +1088,4 @@ def export_cd_diagrams(block: str, stat_tests: dict, subdir: str = "stat_tests")
         if svg and svg.exists():
             dest = out / f"{block.lower()}_cd_{metric}.svg"
             shutil.copyfile(svg, dest)
-            print(f"  [fig] {dest.relative_to(config.ROOT)}")
+            print(f"  [fig] {dest.relative_to(config.OUTPUT_DIR)}")

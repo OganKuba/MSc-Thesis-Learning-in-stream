@@ -42,7 +42,7 @@ def save_fig(fig, name: str, subdir: str | None = None):
         written.append(path)
     plt.close(fig)
     if written:
-        print(f"  [fig] {written[0].relative_to(config.ROOT)}")
+        print(f"  [fig] {written[0].relative_to(config.OUTPUT_DIR)}")
 
 
 def add_drift_lines(ax, drift_points, ymin=None, ymax=None, color="red", alpha=0.75, ls="--"):
