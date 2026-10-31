@@ -4,29 +4,12 @@ import org.apache.commons.math3.distribution.ChiSquaredDistribution;
 
 import java.util.Arrays;
 
-/**
- * Data-driven feature-count rules. Given per-feature significance p-values (from
- * {@link AbstractFrequencyRanker#featurePValues(int)}) or Information Gain scores, these methods
- * decide HOW MANY features to keep, replacing the fixed budget K = ceil(sqrt(d)).
- *
- * <p>Two significance-based rules select a variable-size set:
- * <ul>
- *   <li>{@link #selectByFDR} — Benjamini-Hochberg false-discovery-rate control at level q, the same
- *       procedure the two-level detector already uses at Level 2. Default rule for S1-S4.</li>
- *   <li>{@link #selectByHCT} — Higher Criticism thresholding (Donoho and Jin, 2008), optimal when
- *       useful features are rare and weak. Optional variant.</li>
- * </ul>
- * and {@link #effectiveCount} gives the participation ratio used to size DA-SRP/DA-ARF subspaces.
- */
+/** Data-driven feature count: G-test p-values on Layer-1 histograms + Benjamini-Hochberg FDR. */
 public final class AdaptiveFeatureCount {
 
     private AdaptiveFeatureCount() {}
 
-    /**
-     * Benjamini-Hochberg FDR selection. Returns the sorted indices of features whose p-value passes
-     * BH at level {@code q}, clamped to [kMin, kMax]. Never returns an empty set: if BH keeps
-     * nothing, the single most-significant feature (smallest p) is retained.
-     */
+    /** Sorted indices passing BH at level q, clamped to [kMin, kMax]; never empty. */
     public static int[] selectByFDR(double[] p, double q, int kMin, int kMax) {
         int d = p.length;
         Integer[] order = ascendingOrder(p);
@@ -38,11 +21,8 @@ public final class AdaptiveFeatureCount {
     }
 
     /**
-     * BH-FDR selection with hysteresis, to damp width churn in the periodic selectors (S3/S4). A
-     * feature ENTERS the active set only if it clears BH at the strict level {@code q}; a currently
-     * active feature is RETAINED as long as it still clears the looser level {@code qKeep} (>= q).
-     * This two-threshold band stops features near the significance boundary from flipping the input
-     * arity every cycle (which would force a model rebuild). Clamped to [kMin, kMax], never empty.
+     * BH with hysteresis: new features must pass level q, active ones stay while they pass qKeep >= q.
+     * Damps selection-width churn (each width change forces a model rebuild).
      */
     public static int[] selectByFDRHysteresis(double[] p, double q, double qKeep,
                                               int[] current, int kMin, int kMax) {
@@ -55,15 +35,13 @@ public final class AdaptiveFeatureCount {
         if (current != null) {
             for (int f : current) if (f >= 0 && f < d && loose[f] && !keep[f]) { keep[f] = true; n++; }
         }
-        Integer[] order = ascendingOrder(p); // most significant (smallest p) first
+        Integer[] order = ascendingOrder(p);
         int lo = Math.max(1, kMin);
         int hi = Math.min(d, Math.max(lo, kMax));
-        // grow to kMin with the most-significant not-yet-kept features
         for (int i = 0; i < d && n < lo; i++) {
             int f = order[i];
             if (!keep[f]) { keep[f] = true; n++; }
         }
-        // shrink to kMax by dropping the least-significant kept features
         for (int i = d - 1; i >= 0 && n > hi; i--) {
             int f = order[i];
             if (keep[f]) { keep[f] = false; n--; }
@@ -82,56 +60,8 @@ public final class AdaptiveFeatureCount {
     }
 
     /**
-     * Higher Criticism thresholding. Scans thresholds over the smallest {@code alpha0} fraction of
-     * p-values and keeps the prefix that maximises the HC statistic
-     * sqrt(d) (i/d - p_(i)) / sqrt((i/d)(1 - i/d)). Clamped to [kMin, kMax], never empty.
-     */
-    public static int[] selectByHCT(double[] p, double alpha0, int kMin, int kMax) {
-        int d = p.length;
-        Integer[] order = ascendingOrder(p);
-        int lim = Math.max(1, (int) Math.floor(alpha0 * d));
-        double bestHC = Double.NEGATIVE_INFINITY;
-        int bestI = 1;
-        for (int i = 1; i <= lim; i++) {
-            double pi = p[order[i - 1]];
-            double frac = i / (double) d;
-            double denom = Math.sqrt(frac * (1.0 - frac));
-            if (denom <= 0.0) continue;
-            double hc = Math.sqrt(d) * (frac - pi) / denom;
-            if (hc > bestHC) { bestHC = hc; bestI = i; }
-        }
-        return take(order, clampKeep(bestI, kMin, kMax, d));
-    }
-
-    /**
-     * Participation ratio n_eff = (sum s)^2 / sum s^2 over non-negative scores. Equals the number of
-     * features when the distribution is flat and approaches 1 when it is concentrated on one feature.
-     */
-    public static double effectiveCount(double[] scores) {
-        double sum = 0.0, sumSq = 0.0;
-        for (double s : scores) {
-            double v = (Double.isFinite(s) && s > 0.0) ? s : 0.0;
-            sum += v;
-            sumSq += v * v;
-        }
-        if (sumSq <= 0.0) return scores.length;
-        return (sum * sum) / sumSq;
-    }
-
-    /** Subspace size from the IG-score distribution: clamp(ceil(c * n_eff), floor, d). */
-    public static int subspaceSize(double[] igScores, double c, int floor, int d) {
-        double neff = effectiveCount(igScores);
-        int m = (int) Math.ceil(c * neff);
-        return Math.max(Math.max(1, floor), Math.min(d, m));
-    }
-
-    /**
-     * G-test p-value for feature-vs-class independence, computed from an UNSUPERVISED (equal-width)
-     * bin x class count table. The equal-width Layer-1 bins have label-independent boundaries, so this
-     * test has no leakage (unlike a test on the class-informed Layer-2 merge). The {@code b1}
-     * fine bins are first aggregated into at most {@code targetBins} contiguous equal-width groups to
-     * limit sparse-cell inflation of the chi-square approximation. Returns 1.0 (not significant) when
-     * the feature has fewer than {@code minSamples} observations or a degenerate table.
+     * Williams-corrected G-test p-value of feature-vs-class independence on label-free equal-width
+     * bins merged into at most {@code targetBins} groups; 1.0 below {@code minSamples}.
      */
     public static double gTestPValue(int[] binTotals, int[][] binClass, int targetBins, int minSamples) {
         int b1 = binTotals.length;

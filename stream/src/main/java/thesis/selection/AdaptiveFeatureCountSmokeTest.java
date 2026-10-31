@@ -35,12 +35,8 @@ public class AdaptiveFeatureCountSmokeTest {
         System.out.println("p-values  : " + fmt(p));
 
         int[] fdr = AdaptiveFeatureCount.selectByFDR(p, 0.10, 1, d);
-        int[] hct = AdaptiveFeatureCount.selectByHCT(p, 0.5, 1, d);
-        double neff = AdaptiveFeatureCount.effectiveCount(ig);
 
         System.out.println("FDR (q=0.10) selected : " + Arrays.toString(fdr) + "   expected ~ [0, 1]");
-        System.out.println("HCT selected          : " + Arrays.toString(hct));
-        System.out.println("n_eff(IG)             : " + String.format("%.3f", neff));
 
         boolean ok = contains(fdr, 0) && contains(fdr, 1) && !contains(fdr, 2)
                 && !contains(fdr, 3) && !contains(fdr, 4) && !contains(fdr, 5);

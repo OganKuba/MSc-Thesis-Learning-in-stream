@@ -157,22 +157,22 @@ public class AlarmTriggeredSelectorSmokeTest {
 
         for (int f = 0; f < F; f++) x[f] = rng.nextGaussian();
         sel.update(x, rng.nextInt(2), true, Collections.emptySet());
-        boolean afterAlarm = sel.isCollectingPostDrift() && sel.getPostDriftCount() == 1;
+        boolean afterAlarm = sel.isCollecting() && sel.getCollected() == 1;
 
         for (int i = 0; i < W - 2; i++) {
             for (int f = 0; f < F; f++) x[f] = rng.nextGaussian();
             sel.update(x, rng.nextInt(2), false, Collections.emptySet());
         }
         boolean midOk = sel.getReSelections() == beforeCount
-                && sel.isCollectingPostDrift()
-                && sel.getPostDriftCount() == W - 1;
+                && sel.isCollecting()
+                && sel.getCollected() == W - 1;
 
         for (int f = 0; f < F; f++) x[f] = rng.nextGaussian();
         sel.update(x, rng.nextInt(2), false, Collections.emptySet());
 
         boolean fired = sel.getReSelections() == beforeCount + 1
-                && !sel.isCollectingPostDrift()
-                && sel.getPostDriftCount() == 0;
+                && !sel.isCollecting()
+                && sel.getCollected() == 0;
         report("alarm triggers re-selection exactly after W ticks",
                 afterAlarm && midOk && fired);
     }
@@ -221,7 +221,7 @@ public class AlarmTriggeredSelectorSmokeTest {
             sel.update(x, rng.nextInt(2), true, Collections.emptySet());
         }
         boolean stillCollecting = sel.getReSelections() == 0
-                && sel.isCollectingPostDrift()
+                && sel.isCollecting()
                 && sel.getAlarmsIgnoredWhileBusy() == 100
                 && sel.getAlarmsAccepted() == 1;
 

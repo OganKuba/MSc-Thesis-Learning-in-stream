@@ -26,6 +26,7 @@ import thesis.models.ModelWrapper;
 import thesis.models.NoChangeWrapper;
 import thesis.models.SRPWrapper;
 import thesis.pipeline.SyntheticStreamFactory;
+import thesis.selection.AdaptiveCount;
 import thesis.selection.AlarmTriggeredSelector;
 import thesis.selection.DriftAwareSelector;
 import thesis.selection.FeatureSelector;
@@ -572,64 +573,35 @@ public final class UnifiedStreamExperimentRunner {
     }
 
     static FeatureSelector buildSelector(VariantSpec v, int d, int numClasses) {
-        int K = StaticFeatureSelector.defaultK(d);
+        int k = StaticFeatureSelector.defaultK(d);
+        AdaptiveCount count = v.adaptiveCount ? new AdaptiveCount(v.countFdrQ, v.countMinSamples, v.countKMin) : null;
+        PiDDiscretizer pid = newPid(d, numClasses, v.pidB2);
+        FeatureSelector.RankerFactory ig = InformationGainRanker::new;
+        int wPostDrift = Math.max(50, v.wPostDrift);
+        int period = Math.max(100, v.periodicInterval);
         switch (v.selector.toUpperCase(Locale.ROOT)) {
             case "NONE":
             case "NO_FS":
             case "ALL":
                 return new NoFeatureSelection(d);
             case "S1":
-                if (v.adaptiveCount) {
-                    return new StaticFeatureSelector(d, numClasses,
-                            newPid(d, numClasses, v.pidB2),
-                            (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc),
-                            "FDR", v.countFdrQ, 0.5, v.countMinSamples, v.countKMin);
-                }
-                return new StaticFeatureSelector(d, numClasses, K,
-                        newPid(d, numClasses, v.pidB2),
-                        (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
+                return count != null
+                        ? new StaticFeatureSelector(d, numClasses, pid, ig, count)
+                        : new StaticFeatureSelector(d, numClasses, k, pid, ig);
             case "S2":
-                if (v.adaptiveCount) {
-                    return new AlarmTriggeredSelector(
-                            d, numClasses, Math.max(50, v.wPostDrift),
-                            newPid(d, numClasses, v.pidB2),
-                            (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc),
-                            AlarmTriggeredSelector.DEFAULT_DRIFT_DECAY,
-                            AlarmTriggeredSelector.DEFAULT_TIE_EPSILON,
-                            "FDR", v.countFdrQ, 0.5, v.countMinSamples, v.countKMin);
-                }
-                return new AlarmTriggeredSelector(
-                        d, numClasses, K, Math.max(50, v.wPostDrift),
-                        newPid(d, numClasses, v.pidB2),
-                        (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
+                return count != null
+                        ? new AlarmTriggeredSelector(d, numClasses, wPostDrift, pid, ig,
+                                AlarmTriggeredSelector.DEFAULT_DRIFT_DECAY, AlarmTriggeredSelector.DEFAULT_TIE_EPSILON, count)
+                        : new AlarmTriggeredSelector(d, numClasses, k, wPostDrift, pid, ig);
             case "S3":
-                if (v.adaptiveCount) {
-                    return new PeriodicSelector(
-                            d, numClasses, Math.max(100, v.periodicInterval), 100,
-                            newPid(d, numClasses, v.pidB2),
-                            (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc),
-                            PeriodicSelector.DEFAULT_TIE_EPSILON,
-                            "FDR", v.countFdrQ, 0.5, v.countMinSamples, v.countKMin);
-                }
-                return new PeriodicSelector(
-                        d, numClasses, K, Math.max(100, v.periodicInterval), 100,
-                        newPid(d, numClasses, v.pidB2),
-                        (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
+                return count != null
+                        ? new PeriodicSelector(d, numClasses, period, 100, pid, ig, PeriodicSelector.DEFAULT_TIE_EPSILON, count)
+                        : new PeriodicSelector(d, numClasses, k, period, 100, pid, ig);
             case "S4":
-                if (v.adaptiveCount) {
-                    return new DriftAwareSelector(
-                            d, numClasses, Math.max(100, v.periodicInterval), 100,
-                            Math.max(50, v.wPostDrift),
-                            newPid(d, numClasses, v.pidB2),
-                            (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc),
-                            DriftAwareSelector.DEFAULT_TIE_EPSILON, DriftAwareSelector.DEFAULT_DRIFT_DECAY,
-                            "FDR", v.countFdrQ, 0.5, v.countMinSamples, v.countKMin);
-                }
-                return new DriftAwareSelector(
-                        d, numClasses, K, Math.max(100, v.periodicInterval), 100,
-                        Math.max(50, v.wPostDrift),
-                        newPid(d, numClasses, v.pidB2),
-                        (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
+                return count != null
+                        ? new DriftAwareSelector(d, numClasses, period, 100, wPostDrift, pid, ig,
+                                DriftAwareSelector.DEFAULT_TIE_EPSILON, DriftAwareSelector.DEFAULT_DRIFT_DECAY, count)
+                        : new DriftAwareSelector(d, numClasses, k, period, 100, wPostDrift, pid, ig);
             default: throw new IllegalArgumentException("Unknown selector: " + v.selector);
         }
     }
