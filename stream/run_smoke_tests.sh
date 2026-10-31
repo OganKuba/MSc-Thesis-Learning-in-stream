@@ -23,19 +23,24 @@ AGENT_OPT=""
 BUILD_DIR="target/smoke-classes"
 echo "[smoke] compiling to $BUILD_DIR ..."
 rm -rf "$BUILD_DIR" && mkdir -p "$BUILD_DIR"
-find src/main/java -name '*.java' > "$BUILD_DIR/srcs.txt"
+find src/main/java src/test/java -name '*.java' > "$BUILD_DIR/srcs.txt"
 "$JAVAC" -d "$BUILD_DIR" -cp "$CP:$LOMBOK" -processorpath "$LOMBOK" \
     @"$BUILD_DIR/srcs.txt" 2>&1 | grep -v '^Note:' || true
 
 total_pass=0; total_fail=0; bad=()
-for f in $(find src/main/java -name '*SmokeTest.java' | sort); do
-  cls=$(echo "$f" | sed 's|src/main/java/||; s|/|.|g; s|\.java||')
-  out=$(timeout 600 "$JAVA" $AGENT_OPT -cp "$BUILD_DIR:$CP" "$cls" 2>&1 | grep -E '^RESULT' | head -1)
+for f in $(find src/test/java -name '*SmokeTest.java' | sort); do
+  cls=$(echo "$f" | sed 's|src/test/java/||; s|/|.|g; s|\.java||')
+  log=$(timeout 600 "$JAVA" $AGENT_OPT -cp "$BUILD_DIR:$CP" "$cls" 2>&1)
+  rc=$?
+  out=$(grep -E '^RESULT' <<<"$log" | head -1)
   p=$(grep -oE '[0-9]+ passed' <<<"$out" | grep -oE '[0-9]+' || echo 0)
   fl=$(grep -oE '[0-9]+ failed' <<<"$out" | grep -oE '[0-9]+' || echo 0)
   total_pass=$((total_pass + p)); total_fail=$((total_fail + fl))
   status="ok"
-  if [[ "$fl" != "0" ]]; then status="FAILED"; bad+=("$cls"); fi
+  if [[ "$fl" != "0" || "$rc" != "0" ]]; then
+    status="FAILED (exit $rc)"; bad+=("$cls")
+    [[ "$fl" == "0" ]] && total_fail=$((total_fail + 1))
+  fi
   printf '  %-56s %s\n' "${cls#thesis.}" "${out:-no RESULT line} [$status]"
 done
 

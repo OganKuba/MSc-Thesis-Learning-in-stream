@@ -17,7 +17,7 @@ public class EvaluationSmokeTest {
         testCohenKappaPerfectIsOne();
         testCohenKappaRandomIsZeroish();
         testCohenKappaSlidesWindow();
-        testCohenKappaIgnoresOutOfRange();
+        testCohenKappaRejectsOutOfRange();
         testCohenKappaResetAndBadCtor();
 
         testTemporalKappaPerfectVsNoChange();
@@ -94,13 +94,14 @@ public class EvaluationSmokeTest {
         report("CohenKappa slides window", ok);
     }
 
-    private static void testCohenKappaIgnoresOutOfRange() {
+    private static void testCohenKappaRejectsOutOfRange() {
         CohenKappa k = new CohenKappa(2, 100);
         k.update(0, 0);
-        k.update(-1, 0);
-        k.update(0, 99);
-        boolean ok = k.getWindowCount() == 1 && k.getAccuracy() == 1.0;
-        report("CohenKappa ignores out-of-range labels", ok);
+        boolean t1 = false, t2 = false;
+        try { k.update(-1, 0); } catch (IllegalArgumentException e) { t1 = true; }
+        try { k.update(0, 99); } catch (IllegalArgumentException e) { t2 = true; }
+        boolean ok = t1 && t2 && k.getWindowCount() == 1 && k.getAccuracy() == 1.0;
+        report("CohenKappa rejects out-of-range labels", ok);
     }
 
     private static void testCohenKappaResetAndBadCtor() {
@@ -160,9 +161,9 @@ public class EvaluationSmokeTest {
         boolean ok4 = f.getUpdateCount() == 2 && f.getLastRatio() == 0.0;
 
         f.update(new int[]{3, 4});
-        boolean ok5 = f.getUpdateCount() == 2 && f.getLastRatio() == 0.0;
+        boolean ok5 = f.getUpdateCount() == 3 && f.getLastRatio() == 0.0;
 
-        report("FeatureStabilityRatio null is ignored, empty resets baseline "
+        report("FeatureStabilityRatio null is ignored, empty baseline gives ratio 0 "
                         + "(updates=" + f.getUpdateCount() + ", last=" + f.getLastRatio() + ")",
                 ok1 && ok2 && ok3 && ok4 && ok5);
     }
