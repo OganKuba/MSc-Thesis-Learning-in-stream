@@ -26,9 +26,9 @@ MASTER_SUMMARY_FILE = RESULTS_DIR / "master_summary.csv"
 STAT_TESTS_SUBDIR = "stat_tests"
 
 ARFF_FILES = {
-    "NYCTaxi": ROOT / "preproccessing" / "nyc_taxi" / "data" / "arff" / "nyc_taxi.arff",
-    "NHTS": ROOT / "preproccessing" / "data" / "arff" / "nhts.arff",
-    "YahooFinance": ROOT / "preproccessing" / "yahoo_finance" / "data" / "arff" / "yahoo_finance.arff",
+    "NYCTaxi": ROOT / "preprocessing" / "nyc_taxi" / "data" / "arff" / "nyc_taxi.arff",
+    "NHTS": ROOT / "preprocessing" / "data" / "arff" / "nhts.arff",
+    "YahooFinance": ROOT / "preprocessing" / "yahoo_finance" / "data" / "arff" / "yahoo_finance.arff",
 }
 
 # Datasets

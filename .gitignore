@@ -14,11 +14,11 @@ venv/
 /stream/results/
 
 # Generated/raw preprocessing data
-/preproccessing/**/data/
-/preproccessing/**/*.csv
-/preproccessing/**/*.CSV
-/preproccessing/**/*.arff
-/preproccessing/**/*.parquet
-/preproccessing/**/*.zip
-/preproccessing/**/*.docx
-/preproccessing/**/*.pdf
+/preprocessing/**/data/
+/preprocessing/**/*.csv
+/preprocessing/**/*.CSV
+/preprocessing/**/*.arff
+/preprocessing/**/*.parquet
+/preprocessing/**/*.zip
+/preprocessing/**/*.docx
+/preprocessing/**/*.pdf

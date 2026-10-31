@@ -1,7 +1,7 @@
 # stream — drift-aware feature selection experiments (Java 17, MOA 2024.07)
 
 Prequential experiments E1–E5 (classification) and E6 (regression) of the thesis.
-Inputs are the ARFF files produced by `../preproccessing`; outputs go to `results/`
+Inputs are the ARFF files produced by `../preprocessing`; outputs go to `results/`
 (E1–E5) and `results_regression/` (E6) and are read by `../analysis`.
 
 ## Layout (`src/main/java/thesis`)

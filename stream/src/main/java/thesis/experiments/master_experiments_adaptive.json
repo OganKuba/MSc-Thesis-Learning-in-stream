@@ -125,17 +125,17 @@
         {
           "name": "YahooFinance",
           "type": "arff",
-          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preproccessing/yahoo_finance/data/arff/yahoo_finance.arff"
+          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/yahoo_finance/data/arff/yahoo_finance.arff"
         },
         {
           "name": "NYCTaxi",
           "type": "arff",
-          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preproccessing/nyc_taxi/data/arff/nyc_taxi.arff"
+          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/nyc_taxi/data/arff/nyc_taxi.arff"
         },
         {
           "name": "NHTS",
           "type": "arff",
-          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preproccessing/data/arff/nhts.arff"
+          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/data/arff/nhts.arff"
         }
       ]
     },
@@ -403,17 +403,17 @@
         {
           "name": "YahooFinance",
           "type": "arff",
-          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preproccessing/yahoo_finance/data/arff/yahoo_finance.arff"
+          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/yahoo_finance/data/arff/yahoo_finance.arff"
         },
         {
           "name": "NYCTaxi",
           "type": "arff",
-          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preproccessing/nyc_taxi/data/arff/nyc_taxi.arff"
+          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/nyc_taxi/data/arff/nyc_taxi.arff"
         },
         {
           "name": "NHTS",
           "type": "arff",
-          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preproccessing/data/arff/nhts.arff"
+          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/data/arff/nhts.arff"
         }
       ]
     },
