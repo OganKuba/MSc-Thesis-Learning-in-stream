@@ -1,67 +1,45 @@
 package thesis.models;
 
-import com.yahoo.labs.samoa.instances.Instance;
 import com.yahoo.labs.samoa.instances.InstancesHeader;
 import lombok.Getter;
 import moa.classifiers.meta.AdaptiveRandomForest;
 import thesis.selection.FeatureSelector;
 
-import java.util.Arrays;
-import java.util.Set;
+/** MOA Adaptive Random Forest on the selector's subset, or on all features without a hard filter. */
+public class ARFWrapper extends FilteredModelWrapper {
 
-public class ARFWrapper implements ModelWrapper {
-
-    public static final int DEFAULT_SEED = 1;
-
-    @Getter private final FeatureSelector selector;
-    private final FeatureSpace space;
     @Getter private final int ensembleSize;
     @Getter private final double lambda;
-    @Getter private final boolean resetOnSelectionChange;
-    @Getter private final boolean useHardFilter;
     @Getter private final int seed;
 
-    private AdaptiveRandomForest arf;
-    private InstancesHeader reducedHeader;
-    private int[] cachedSelection;
-
     public ARFWrapper(FeatureSelector selector, InstancesHeader fullHeader) {
-        this(selector, fullHeader, 10, 6.0, false, true, DEFAULT_SEED);
+        this(selector, fullHeader, 10, 6.0, false, true, 1);
     }
 
     public ARFWrapper(FeatureSelector selector, InstancesHeader fullHeader,
                       int ensembleSize, double lambda, boolean resetOnSelectionChange) {
-        this(selector, fullHeader, ensembleSize, lambda, resetOnSelectionChange, true, DEFAULT_SEED);
+        this(selector, fullHeader, ensembleSize, lambda, resetOnSelectionChange, true, 1);
     }
 
     public ARFWrapper(FeatureSelector selector, InstancesHeader fullHeader,
                       int ensembleSize, double lambda,
                       boolean resetOnSelectionChange, boolean useHardFilter) {
-        this(selector, fullHeader, ensembleSize, lambda, resetOnSelectionChange, useHardFilter,
-                DEFAULT_SEED);
+        this(selector, fullHeader, ensembleSize, lambda, resetOnSelectionChange, useHardFilter, 1);
     }
 
     public ARFWrapper(FeatureSelector selector, InstancesHeader fullHeader,
                       int ensembleSize, double lambda,
-                      boolean resetOnSelectionChange, boolean useHardFilter,
-                      int seed) {
-        if (selector == null) throw new IllegalArgumentException("selector must not be null");
-        if (fullHeader == null) throw new IllegalArgumentException("fullHeader must not be null");
-        if (!selector.isInitialized())
-            throw new IllegalArgumentException("selector must be initialized before wrapping");
-        if (ensembleSize < 1) throw new IllegalArgumentException("ensembleSize must be >= 1");
-        if (lambda <= 0.0) throw new IllegalArgumentException("lambda must be > 0");
-        this.selector = selector;
-        this.space = new FeatureSpace(fullHeader);
+                      boolean resetOnSelectionChange, boolean useHardFilter, int seed) {
+        super(selector, fullHeader, resetOnSelectionChange, useHardFilter, "_arf",
+                () -> newARF(ensembleSize, lambda, seed));
         this.ensembleSize = ensembleSize;
         this.lambda = lambda;
-        this.resetOnSelectionChange = resetOnSelectionChange;
-        this.useHardFilter = useHardFilter;
         this.seed = seed;
-        rebuild();
     }
 
-    private AdaptiveRandomForest newARF() {
+    private static AdaptiveRandomForest newARF(int ensembleSize, double lambda, int seed) {
+        if (ensembleSize < 1) throw new IllegalArgumentException("ensembleSize must be >= 1");
+        if (lambda <= 0.0) throw new IllegalArgumentException("lambda must be > 0");
         AdaptiveRandomForest a = new AdaptiveRandomForest();
         a.ensembleSizeOption.setValue(ensembleSize);
         try {
@@ -74,70 +52,9 @@ public class ARFWrapper implements ModelWrapper {
         return a;
     }
 
-    private void rebuild() {
-        cachedSelection = selector.getCurrentSelection().clone();
-        arf = newARF();
-        reducedHeader = useHardFilter
-                ? FilteredHeaderBuilder.build(space, cachedSelection, "_arf")
-                : space.getHeader();
-        arf.setModelContext(reducedHeader);
-    }
-
-    private void syncSelection() {
-        int[] curr = selector.getCurrentSelection();
-        if (Arrays.equals(curr, cachedSelection)) return;
-        boolean widthChanged = curr.length != cachedSelection.length;
-        cachedSelection = curr.clone();
-        if (useHardFilter) {
-            reducedHeader = FilteredHeaderBuilder.build(space, cachedSelection, "_arf");
-            // Adaptive feature count can change the input arity; a width change forces a rebuild
-            // even when resetOnSelectionChange=false, since ARF's per-node subspace sampling and
-            // learned splits reference the old arity.
-            if (resetOnSelectionChange || widthChanged) arf = newARF();
-            arf.setModelContext(reducedHeader);
-        }
-    }
-
-    private Instance toModelInstance(Instance full) {
-        return useHardFilter
-                ? FilteredHeaderBuilder.filteredInstance(full, space, cachedSelection, reducedHeader)
-                : full;
-    }
-
     @Override
-    public double[] predictProba(Instance full) {
-        syncSelection();
-        return arf.getVotesForInstance(toModelInstance(full));
-    }
-
-    @Override
-    public int predict(Instance full) {
-        double[] v = predictProba(full);
-        if (v == null || v.length == 0) return 0;
-        int best = 0;
-        for (int i = 1; i < v.length; i++) if (v[i] > v[best]) best = i;
-        return best;
-    }
-
-    @Override
-    public void train(Instance full, int classLabel) { train(full, classLabel, false, Set.of()); }
-
-    @Override
-    public void train(Instance full, int classLabel,
-                      boolean driftAlarm, Set<Integer> driftingFeatures) {
-        syncSelection();
-        Instance toModel = useHardFilter
-                ? FilteredHeaderBuilder.filteredInstance(full, space, cachedSelection, reducedHeader)
-                : full;
-        toModel.setClassValue(classLabel);
-        arf.trainOnInstance(toModel);
-    }
-
-    @Override public int[] getCurrentSelection() { return cachedSelection.clone(); }
-    @Override public void reset() { rebuild(); }
-    @Override public long modelByteSize() { return ModelSize.of(arf); }
-    @Override public String name() {
-        return "ARF(size=" + ensembleSize + ", lambda=" + lambda
-                + ", hardFilter=" + useHardFilter + ", seed=" + seed + ") + " + selector.name();
+    public String name() {
+        return "ARF(size=" + ensembleSize + ", lambda=" + lambda + ", hardFilter=" + isUseHardFilter()
+                + ", seed=" + seed + ") + " + getSelector().name();
     }
 }
