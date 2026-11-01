@@ -13,6 +13,9 @@ Dla każdego problemu: opis, dowód, decyzja, co trzeba zmienić i co trzeba prz
 | D4 | NYC Taxi | `ZONE_TYPE`: kategorie umowne | nie | do decyzji przy D1 | 🟡 |
 | D5 | NHTS | `trip_purpose` dla edycji 2009 źle zakodowany lub imputowany | tak (NHTS w E1, E3) | otwarta | 🟡 |
 | D6 | NHTS | **Target `mode_target` źle zakodowany**: kody `TRPTRANS` znaczą co innego w każdej edycji | **tak, krytyczne** (NHTS w E1, E3) | do poprawy | 🔴 |
+| D7 | Yahoo (i NYC) | Przeciek etykiet między wierszami z tej samej daty/godziny w strumieniu | **tak** (Yahoo E1, E3, E6; NYC E1, E3) | do decyzji | 🟡 |
+| D8 | Yahoo | `Close` nie uwzględnia dywidend → sztuczne spadki w dniu ex-dividend | małe (~0,9% wierszy) | do decyzji | 🟡 |
+| T3 | Yahoo, tekst | Wybór tickerów = dzisiejsze duże spółki (survivorship bias); brak wzmianki w ograniczeniach | nie | dopisać w §3.16.1 | 🔴 |
 | C1 | Preprocessing | `common/arff.py`: kruche przypadki brzegowe (nominal float, `pd.NA`, brak cytowania wartości) | nie (dziś nie występują) | poprawić później | 🔴 |
 | T1 | NHTS, tekst | Praca mówi o dołączeniu `vehpub`, kod tego nie robi | nie | poprawić tekst | 🔴 |
 | T2 | Stream, tekst | Opis `PerFeatureKSWIN`/`KSWINSingleFeature` niezgodny z kodem | nie | poprawić tekst | 🔴 |
@@ -182,6 +185,50 @@ Zmieni się też liczba wierszy NHTS, bo ruch pieszy i rowerowy z 2009 i 2022 pr
 
 ---
 
+## D7. Przeciek etykiet między wierszami z tej samej chwili czasu 🟡
+
+**Opis.** Strumień Yahoo to 80 tickerów posortowanych po `(Date, Ticker)`: dla każdej daty `t` po kolei 80 wierszy.
+Target wiersza `(t, ticker)` to zwrot `t → t+1`. W protokole prequential etykieta jest ujawniana od razu po predykcji,
+więc zanim model oceni ticker B w dniu `t`, poznał już etykiety tickerów A… z **tego samego dnia `t`**, czyli kierunek rynku
+w dniu `t+1`. Ruchy spółek są silnie skorelowane (czynnik rynkowy), więc kolejne wiersze z tej samej daty zdradzają target.
+W rzeczywistości żadna z tych etykiet nie jest znana przed zamknięciem sesji `t+1`.
+
+**Dowód** (`results/master_summary.csv`, E1, YahooFinance; 3 klasy, rozkład 36/32/32%):
+- `NoChange` (powtarza etykietę poprzedniego wiersza): accuracy **0.507**, kappa **0.248**. Dla prawdziwej predykcji zwrotu na następny dzień oczekiwane jest około 0.33 / 0.0.
+- W danych średnio **56,6%** tickerów w danym dniu ma tę samą etykietę.
+- ARF ma kappa 0.28, czyli tylko nieco więcej niż `NoChange`. Duża część „wyniku” na Yahoo pochodzi z tego przecieku.
+
+**Rozbieżność z pracą:** §4.1.3 (*Temporal Kappa and Autocorrelation Effects*, s. 117) tłumaczy siłę `NoChange` na Yahoo
+„autokorelacją” i „short-term label persistence”. Faktyczny mechanizm to współbieżne etykiety innych tickerów z tej samej daty.
+
+**NYC Taxi: ten sam mechanizm, słabszy.** Wiersze to 20 stref w tej samej godzinie `t`. Etykieta (popyt w godzinie `t`
+wysoki lub niski) jest silnie skorelowana między strefami (popyt w całym mieście). `NoChange` ma kappa 0.274. D3 to jawna wersja
+tego samego zjawiska.
+
+**Opcje poprawki (do decyzji):**
+- (a) **Target rynkowo neutralny (Yahoo):** etykieta z nadwyżkowego zwrotu `r_i(t+1) − średnia_wszystkich(t+1)` zamiast surowego zwrotu. Usuwa czynnik wspólny, a `NoChange` powinien spaść do poziomu losowego. Zmiana tylko w preprocessingu.
+- (b) **Opóźnione etykiety w runnerze:** etykiety wierszy z chwili `t` ujawniane dopiero po przetworzeniu wszystkich wierszy z `t` (dla Yahoo dopiero od `t+1`). Rozwiązuje problem dla Yahoo i NYC jednocześnie, ale wymaga zmiany pętli prequential i semantyki ewaluacji. Duża zmiana.
+- (c) **Tylko tekst:** opisać mechanizm poprawnie w §4.1.3 i §3.16 jako ograniczenie reprezentacji strumienia (§3.4.5) i zinterpretować wyniki Yahoo/NYC jako górną granicę.
+
+**Co wymaga (a):** nowe `yahoo_features.csv`, `yahoo_finance.arff` i `yahoo_finance_reg.arff` (target regresji też jest zwrotem `t+1`),
+przeliczenie YahooFinance w **E1, E3 i E6** (te same bloki co D1, więc jedno wspólne przeliczenie), regeneracja tabel i rysunków
+(Rys. 4.2 `e1_kappa_timeseries_YahooFinance`, Rys. 4.16 `e3_kappa_timeseries_YahooFinance`) oraz zmiana opisu targetu w §3.4.1 i Tab. 3.5.
+
+---
+
+## D8. Yahoo: dywidendy w `Close` 🟡
+
+`download.py` pobiera dane z `auto_adjust=False`, a `features.py` liczy wszystko z `Close`, a nie z `Adj Close`. Podziały akcji są uwzględnione
+(nie ma skoków stosunku `Adj Close`/`Close` > 5%), ale dywidendy nie. W **1 748 z 201 059** wierszy (około 0,9%) korekta dywidendowa przekracza 0,5%,
+czyli próg klasy. Spadek kursu w dniu ex-dividend może więc dać sztuczną etykietę `DOWN`, a cechy zwrotów są lekko zaburzone.
+**Poprawka:** liczyć zwroty i target z `Adj Close` (albo `auto_adjust=True`). Zmienia ARFF Yahoo, więc warto zrobić razem z D7.
+
+## T3. Yahoo: survivorship bias 🔴
+80 tickerów to spółki duże **dzisiaj**, z danymi wstecz od 2015. Spółki, które w tym czasie upadły albo wypadły z indeksu, są pominięte.
+Poprawka: dopisać jedno zdanie w §3.16.1 (*Dataset-Related Limitations*, s. 110). Dane się nie zmieniają.
+
+---
+
 ## C1. `preprocessing/common/arff.py`: przypadki brzegowe 🔴
 
 Dla obecnych danych plik działa poprawnie (ARFF-y są identyczne bajt w bajt z oryginałami). Poniższe przypadki dziś nie występują,
@@ -231,9 +278,9 @@ tabele Nemenyiego i Wilcoxona dla `kappa_temporal` i `recovery_time`). **Opcja:*
 ---
 
 ## Kolejność prac (propozycja)
-1. Zdecydować D3, D4 i D5.
+1. Zdecydować D3, D4, D5, D7 i D8.
 2. C1: utwardzić `common/arff.py` (hashe obecnych ARFF bez zmian).
-3. Preprocessing: D1, D2, D6 (oraz D3, D4 i D5, jeśli tak zdecydujemy), potem regeneracja ARFF. Zbiory poza NYC i NHTS muszą mieć identyczne hashe.
+3. Preprocessing: D1, D2, D6 (oraz D3, D4, D5, D7 i D8, jeśli tak zdecydujemy), potem regeneracja ARFF. Zbiory poza NYC i NHTS muszą mieć identyczne hashe.
 4. Stream: przeliczenie E1, E3 i E6 do katalogu tymczasowego, porównanie i podmiana `results/`.
 5. Analysis: regeneracja tabel i wykresów, diff z wersją w pracy.
-6. Tekst: T1, T2, opis cech NYC (i NHTS) oraz liczby w rozdziale 4.
+6. Tekst: T1, T2, T3, opis cech NYC (i NHTS) oraz liczby w rozdziale 4.
