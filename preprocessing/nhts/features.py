@@ -107,27 +107,28 @@ def _add_household_features(df):
     return df
 
 
-def _add_derived_features(df):
-    with np.errstate(divide="ignore", invalid="ignore"):
-        df["avg_speed"] = np.where(
-            df["trip_duration"] > 0,
-            df["trip_distance"] / (df["trip_duration"] / 60.0),
-            0.0,
-        )
+def _add_avg_speed(df):
+    # Undefined (NaN, imputed later) when distance or duration is missing or duration is 0.
+    duration_h = df["trip_duration"].where(df["trip_duration"] > 0) / 60.0
+    df["avg_speed"] = df["trip_distance"] / duration_h
+    return df
+
+
+def _add_interactions(df):
+    # Computed after imputation so it matches the imputed components.
     df["urban_x_vehicles"] = df["urban_rural"].astype(float) * df["hh_vehicles"].astype(float)
     return df
 
 
 def _impute(df):
-    """Median for numeric features, mode for categorical ones."""
+    """Median (numeric) / mode (categorical) of the first NHTS_IMPUTE_ROWS rows of the ordered stream."""
+    reference = df.iloc[:config.NHTS_IMPUTE_ROWS]
     for col in _NUMERIC_FEATURES:
-        if df[col].isna().any():
-            df[col] = df[col].fillna(df[col].median())
+        if col in df and df[col].isna().any():
+            df[col] = df[col].fillna(reference[col].median())
     for col in _CATEGORICAL_FEATURES:
         if df[col].isna().any():
-            mode_val = df[col].mode()
-            if len(mode_val) > 0:
-                df[col] = df[col].fillna(mode_val.iloc[0])
+            df[col] = df[col].fillna(reference[col].mode().iloc[0])
     return df
 
 
@@ -153,9 +154,10 @@ def add_features(df):
     df = _add_trip_features(df)
     df = _add_person_features(df)
     df = _add_household_features(df)
-    df = _add_derived_features(df)
-    df = _impute(df)
+    df = _add_avg_speed(df)
     df = _sort_chronologically(df)
+    df = _impute(df)
+    df = _add_interactions(df)
     df = _add_edition_boundary(df)
     return df[OUTPUT_COLS].copy()
 

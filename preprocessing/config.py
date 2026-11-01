@@ -75,6 +75,8 @@ NHTS_EDITIONS = [2009, 2017, 2022]
 # Public files give only the year and month of a trip, so trips are ordered by edition and month
 # and shuffled within each month with this fixed seed (the ARFF is identical on every rebuild).
 NHTS_ORDER_SEED = 0
+# Imputation statistics come from the first rows of the stream only (= Java warm-up length), no look-ahead.
+NHTS_IMPUTE_ROWS = 1500
 
 # TRPTRANS code -> target class, per edition (codes differ between survey editions).
 # Unlisted codes are dropped: airplane, boat/ferry, golf cart / light electric vehicle, "other".
