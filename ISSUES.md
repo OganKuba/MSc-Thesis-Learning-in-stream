@@ -11,6 +11,8 @@ Dla każdego problemu: opis, dowód, decyzja, co trzeba zmienić i co trzeba prz
 | D2 | NYC Taxi | Złe nazwy 7 stref w komentarzach `config.py` | nie | poprawić razem z D1 | 🔴 |
 | D3 | NYC Taxi | `neighbor_avg_demand` używa popytu z tej samej godziny `t` | tak (szczególnie E6) | do decyzji przy D1 | 🟡 |
 | D4 | NYC Taxi | `ZONE_TYPE`: kategorie umowne | nie | do decyzji przy D1 | 🟡 |
+| D10 | NYC Taxi | Brak wierszy dla godzin bez kursów → lagi/okna/mediana liczone po wierszach, nie po godzinach (5 stref ma 58–83% brakujących godzin) | **tak, krytyczne** (NYC E1, E3, E6) | do poprawy razem z D1 | 🔴 |
+| D11 | NYC Taxi | Drobne: DST, `hour_since_midnight` = godzina, `avg_tip_pct` zaniżony przez gotówkę | małe | opcjonalnie | 🟡 |
 | D5 | NHTS | `trip_purpose` dla edycji 2009 źle zakodowany lub imputowany | tak (NHTS w E1, E3) | otwarta | 🟡 |
 | D6 | NHTS | **Target `mode_target` źle zakodowany**: kody `TRPTRANS` znaczą co innego w każdej edycji | **tak, krytyczne** (NHTS w E1, E3) | do poprawy | 🔴 |
 | D7 | Yahoo (i NYC) | Przeciek etykiet między wierszami z tej samej daty/godziny w strumieniu | **tak** (Yahoo E1, E3, E6; NYC E1, E3) | do decyzji | 🟡 |
@@ -90,7 +92,26 @@ według błędnych nazw stref (D2), więc łączy strefy odległe od siebie.
 | 168 | Meatpacking/West Village West | Mott Haven/Port Morris (Bronx) |
 | 169 | Midwood | Mount Hope (Bronx) |
 
-**Poprawka:** poprawić komentarze razem z D1. Praca nie wymienia nazw stref, więc nic w tekście się nie zmienia.
+**Najpewniej zamierzone ID** (według nazw z komentarzy): 41 Central Harlem, 43 Central Park, 61 Crown Heights North,
+128 Inwood Hill Park, 137 Kips Bay, 158 Meatpacking/West Village West, 165 Midwood.
+Popyt w czerwcu 2023 (kursy na godzinę):
+
+| Zamierzona | Kursy/h | Użyta | Kursy/h |
+|---|---|---|---|
+| 43 Central Park | 75 | 42 | 4.2 |
+| 137 Kips Bay | 49 | 119 | 0.3 |
+| 158 Meatpacking | 41 | 168 | 0.6 |
+| 41 Central Harlem | 11 | 37 | 0.8 |
+| 61 Crown Heights N. | 1.1 | 62 | 0.3 |
+| 128 Inwood Hill Park | 0.0 | 114 | (wysoki) |
+| 165 Midwood | (b. niski) | 169 | 0.2 |
+
+**Poprawka (do decyzji):**
+- (a) poprawić tylko komentarze i zostawić obecne ID;
+- (b) przejść na zamierzone ID. Zmienia to zbiór stref, więc trzeba przeliczyć to samo co w D1.
+
+Zamierzone strefy też bywają puste (128, 165), więc przy (b) warto wybrać 20 stref według progu popytu
+(np. ≥ 5 kursów/h w każdej kategorii), a nie według nazw. Wiąże się z D4 i D10.
 
 ---
 
@@ -101,6 +122,10 @@ według błędnych nazw stref (D2), więc łączy strefy odległe od siebie.
 
 **Praca to opisuje:** `main.tex:2849–2850` mówi *„a per-timestamp cross-zone average at the same t, not a temporal lag”*.
 Kod jest więc zgodny z tekstem, ale metodologicznie jest to informacja niedostępna w chwili predykcji.
+
+**Kontekst:** praca definiuje zadanie NYC jako *nowcasting* („the label describes the hour that has just been observed”,
+§3.4.2, s. 68). Przy takim ujęciu cechy z bieżącej godziny są dopuszczalne; podobnie bieżące są cztery cechy `avg_*` (Tab. 3.6).
+Dla klasyfikacji D3 jest więc spójne z tekstem.
 
 **Ryzyko:**
 - **E6 (regresja `trip_count`):** popyt sąsiadów w chwili `t` silnie przewiduje własny popyt w chwili `t`, więc R² dla NYCTaxi może być zawyżone.
@@ -122,6 +147,61 @@ Liczności 7/2/5/6 zgadzają się z `main.tex:2602`, ale podział jest umowny:
 
 **Do decyzji przy D1:** zostawić podział i opisać w pracy kryterium albo oprzeć go na kategorii TLC
 (`service_zone`: Yellow Zone / Boro Zone / Airports). Zmiana kategorii zmienia cechę `zone_type`, więc trzeba przeliczyć to samo co w D1.
+
+---
+
+## D10. NYC Taxi: brakujące godziny 🔴 (krytyczne)
+
+**Opis.** `aggregate.py` grupuje kursy po `(strefa, godzina)`, więc godzina bez żadnego kursu **nie ma wiersza**.
+`features.py` liczy potem wszystko po **wierszach**, a nie po godzinach:
+- `trip_count_lag1` / `lag2` (`shift(1)`, `shift(2)`) dla rzadkich stref wskazują na „poprzedni wiersz”, czyli często kilka godzin albo dni wcześniej;
+- `rolling_mean_4h/12h/24h` i `rolling_std_24h` to ostatnie 4, 12 i 24 **wiersze**;
+- target `demand_level` porównuje z rosnącą medianą tylko godzin z co najmniej jednym kursem, a godziny zerowe są pominięte;
+- warm-up „24 h” (`_WARMUP_ROWS = 24`) to 24 wiersze.
+
+**Dowód** (`nyc_taxi_aggregated.csv`, 2022–2024 = 26 304 godziny):
+
+| Strefa | Brakujących godzin | Mediana kursów w istniejących |
+|---|---|---|
+| 169 Mount Hope | 82.7% | 1 |
+| 119 Highbridge | 80.6% | 1 |
+| 62 Crown Heights S. | 70.4% | 1 |
+| 168 Mott Haven | 58.8% | 1 |
+| 37 Bushwick South | 57.6% | 1 |
+| 244, 7, 42 | 11–20% | 2–4 |
+| 138 LaGuardia | 9.7% | 163 |
+| pozostałe 11 | ≤ 1.3% | 26–214 |
+
+Dla 5 stref cechy „4h/12h/24h” i lagi nie mają więc znaczenia czasowego, a etykiety przy medianie 1 kursu są w dużej mierze szumem
+(`trip_count > 1` czy nie).
+
+**Rozbieżność z pracą:**
+- §3.4.2 i Tab. 3.6 opisują „rolling mean (4 h, 12 h, 24 h)”, `trip_count_{t−1}` i „24-hour warm-up per zone”;
+- target opisany jest jako mediana „all previous hourly trip counts”.
+
+**Poprawka:**
+- uzupełnić siatkę godzin: dla każdej strefy `reindex` na pełny zakres godzin, z `trip_count = 0`;
+- cechy `avg_*` dla godzin zerowych: NaN, a MOA zapisze je jako `?`;
+- dopiero potem liczyć lagi, okna i target;
+- rozważyć też wymianę stref o bardzo niskim popycie (zob. D2).
+
+Zmienia to liczbę instancji (dziś 405 306), więc trzeba poprawić §3.4.2 i Tab. 3.4.
+
+**Co wymaga:** to samo przeliczenie co D1 (NYCTaxi w E1, E3 i E6). Zrobić w jednym kroku z D1–D4.
+
+---
+
+## D11. NYC Taxi: drobne 🟡
+- **Filtry kursów są w porządku.** Sprawdzone na plikach 2022-03 i 2024-07:
+  - usuwają 2–4% kursów, głównie ujemne opłaty (zwroty i anulacje), zerowy dystans i czas poniżej minuty;
+  - około 11% usuniętych to prawdziwe kursy z brakującym dystansem;
+  - najwięcej traci strefa 168 (66–80% zostaje), bo ma bardzo mało kursów.
+  - Ewentualnie: `trip_count` liczyć **przed** filtrami dystansu i opłaty (to popyt, a nie jakość rekordu), a filtry stosować tylko do średnich `avg_*`.
+- **Przypisanie do godziny jest poprawne:** `dt.floor("h")`, więc kurs z 10:59 trafia do godziny 10:00. Liczy się według czasu odbioru, a znaczniki TLC są w czasie lokalnym NY.
+- **DST:** jesienią godzina 01:00 występuje dwa razy i jest sklejana w jeden wiersz, a wiosną godziny 02:00 brakuje. To dwie godziny rocznie, pomijalne.
+- `_prepare_frame` ustawia `utc=True` na czasie lokalnym. Godzina się nie przesuwa, ale etykieta strefy czasowej jest błędna. Kosmetyka.
+- `hour_since_midnight = hour + minute/60`, ale minuta to zawsze 0, więc to ta sama wartość co godzina i dubluje `sin_hour`/`cos_hour`.
+- `avg_tip_pct`: napiwki gotówkowe nie są rejestrowane (`tip_amount = 0`), a gotówką płaci 16–20% kursów, więc cecha jest zaniżona i zależy od udziału gotówki.
 
 ---
 
@@ -204,7 +284,8 @@ W rzeczywistości żadna z tych etykiet nie jest znana przed zamknięciem sesji 
 
 **NYC Taxi: ten sam mechanizm, słabszy.** Wiersze to 20 stref w tej samej godzinie `t`. Etykieta (popyt w godzinie `t`
 wysoki lub niski) jest silnie skorelowana między strefami (popyt w całym mieście). `NoChange` ma kappa 0.274. D3 to jawna wersja
-tego samego zjawiska.
+tego samego zjawiska. Przy ujęciu *nowcasting* (§3.4.2) etykiety innych stref z tej samej godziny są znane na koniec
+tej godziny, więc dla NYC jest to bardziej kwestia opisu niż błąd.
 
 **Opcje poprawki (do decyzji):**
 - (a) **Target rynkowo neutralny (Yahoo):** etykieta z nadwyżkowego zwrotu `r_i(t+1) − średnia_wszystkich(t+1)` zamiast surowego zwrotu. Usuwa czynnik wspólny, a `NoChange` powinien spaść do poziomu losowego. Zmiana tylko w preprocessingu.
@@ -310,7 +391,7 @@ tabele Nemenyiego i Wilcoxona dla `kappa_temporal` i `recovery_time`). **Opcja:*
 ## Kolejność prac (propozycja)
 1. Zdecydować D3, D4, D5, D7, D8 i D9.
 2. C1: utwardzić `common/arff.py` (hashe obecnych ARFF bez zmian).
-3. Preprocessing: D1, D2, D6 (oraz D3, D4, D5, D7, D8 i D9, jeśli tak zdecydujemy), potem regeneracja ARFF. Zbiory poza NYC i NHTS muszą mieć identyczne hashe.
+3. Preprocessing: D1, D2, D6, D10 (oraz D3, D4, D5, D7, D8 i D9, jeśli tak zdecydujemy), potem regeneracja ARFF. Zbiory poza NYC i NHTS muszą mieć identyczne hashe.
 4. Stream: przeliczenie E1, E3 i E6 do katalogu tymczasowego, porównanie i podmiana `results/`.
 5. Analysis: regeneracja tabel i wykresów, diff z wersją w pracy.
 6. Tekst: T1, T2, T3, opis cech NYC (i NHTS) oraz liczby w rozdziale 4.
