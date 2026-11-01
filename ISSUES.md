@@ -15,6 +15,7 @@ Dla każdego problemu: opis, dowód, decyzja, co trzeba zmienić i co trzeba prz
 | D6 | NHTS | **Target `mode_target` źle zakodowany**: kody `TRPTRANS` znaczą co innego w każdej edycji | **tak, krytyczne** (NHTS w E1, E3) | do poprawy | 🔴 |
 | D7 | Yahoo (i NYC) | Przeciek etykiet między wierszami z tej samej daty/godziny w strumieniu | **tak** (Yahoo E1, E3, E6; NYC E1, E3) | do decyzji | 🟡 |
 | D8 | Yahoo | `Close` nie uwzględnia dywidend → sztuczne spadki w dniu ex-dividend | małe (~0,9% wierszy) | do decyzji | 🟡 |
+| D9 | Yahoo | Cechy cenowe w jednostkach absolutnych (różne skale między tickerami) + OBV skumulowany (trend) | prawdopodobnie tak (Yahoo E1, E3) | opcjonalnie razem z D7 | 🟡 |
 | T3 | Yahoo, tekst | Wybór tickerów = dzisiejsze duże spółki (survivorship bias); brak wzmianki w ograniczeniach | nie | dopisać w §3.16.1 | 🔴 |
 | C1 | Preprocessing | `common/arff.py`: kruche przypadki brzegowe (nominal float, `pd.NA`, brak cytowania wartości) | nie (dziś nie występują) | poprawić później | 🔴 |
 | T1 | NHTS, tekst | Praca mówi o dołączeniu `vehpub`, kod tego nie robi | nie | poprawić tekst | 🔴 |
@@ -223,6 +224,35 @@ przeliczenie YahooFinance w **E1, E3 i E6** (te same bloki co D1, więc jedno ws
 czyli próg klasy. Spadek kursu w dniu ex-dividend może więc dać sztuczną etykietę `DOWN`, a cechy zwrotów są lekko zaburzone.
 **Poprawka:** liczyć zwroty i target z `Adj Close` (albo `auto_adjust=True`). Zmienia ARFF Yahoo, więc warto zrobić razem z D7.
 
+## D9. Yahoo: skale cech między tickerami i OBV 🟡
+
+**Opis.** 80 tickerów jest wymieszanych w jednym strumieniu, a 13 z 36 cech jest w jednostkach absolutnych: `Open`, `High`, `Low`, `Close`,
+`Volume`, `SMA_5`, `SMA_20`, `EMA_12`, `EMA_26`, `MACD`, `ATR_14`, `Momentum_10` i `OBV`. Tab. 3.5 (s. 67) wymienia je zgodnie z kodem, więc kod
+jest zgodny z tekstem. Jest to jednak słabość projektowa.
+
+**Dowód** (`yahoo_features.csv`, mediana dla każdego tickera; podane min i max po tickerach):
+- `Close` / `SMA_20`: od 6.6 do 532;
+- `Volume`: od 4.7e5 do 4.2e8;
+- `ATR_14`: od 0.29 do 11.8;
+- `OBV`: od −6.6e8 do 5.7e10.
+
+Dla porównania cechy względne mają podobny zakres u wszystkich tickerów, np. `Volume_zscore` −0.31…−0.19, a `daily_return` około 0.
+
+**Skutki:**
+- Drzewa mogą dzielić po poziomie ceny, czyli w praktyce rozpoznawać ticker, a nie uczyć się ogólnej reguły.
+- `OBV` to skumulowana suma od początku danych (dla AAPL średnia w ostatnim roku jest około 6,5 razy większa niż w pierwszym), więc z konstrukcji ma trend. Daje to sztuczny dryf cechy i zależy od daty startu.
+- Detektor KS na Level 2 będzie zgłaszał te cechy jako dryfujące z powodu trendu cen, a nie zmiany zależności od targetu. Wpływa to na S2, S4 i DA-*.
+- Drobiazg: korelacja `daily_return` i `log_return` wynosi 0.9986, więc są praktycznie identyczne.
+
+**Opcja poprawki:** cechy względne, tzn. `SMA_k/Close − 1`, `EMA_k/Close − 1`, `MACD/Close`, `ATR_14/Close`, `Momentum_10/Close`;
+zamiast `OBV` jego zmiana albo z-score w oknie; surowe OHLCV usunąć albo zastąpić np. `(High − Low)/Close` i `Open/Close(t−1) − 1`.
+Zmienia to definicje cech w Tab. 3.5 i Dodatku A.1 (s. 179) oraz liczbę cech.
+
+**Co wymaga:** to samo przeliczenie co D7 (Yahoo w E1, E3 i E6), więc jeśli w ogóle, to razem z D7.
+Bez poprawki wystarczy opisać to w §3.16.
+
+---
+
 ## T3. Yahoo: survivorship bias 🔴
 80 tickerów to spółki duże **dzisiaj**, z danymi wstecz od 2015. Spółki, które w tym czasie upadły albo wypadły z indeksu, są pominięte.
 Poprawka: dopisać jedno zdanie w §3.16.1 (*Dataset-Related Limitations*, s. 110). Dane się nie zmieniają.
@@ -278,9 +308,9 @@ tabele Nemenyiego i Wilcoxona dla `kappa_temporal` i `recovery_time`). **Opcja:*
 ---
 
 ## Kolejność prac (propozycja)
-1. Zdecydować D3, D4, D5, D7 i D8.
+1. Zdecydować D3, D4, D5, D7, D8 i D9.
 2. C1: utwardzić `common/arff.py` (hashe obecnych ARFF bez zmian).
-3. Preprocessing: D1, D2, D6 (oraz D3, D4, D5, D7 i D8, jeśli tak zdecydujemy), potem regeneracja ARFF. Zbiory poza NYC i NHTS muszą mieć identyczne hashe.
+3. Preprocessing: D1, D2, D6 (oraz D3, D4, D5, D7, D8 i D9, jeśli tak zdecydujemy), potem regeneracja ARFF. Zbiory poza NYC i NHTS muszą mieć identyczne hashe.
 4. Stream: przeliczenie E1, E3 i E6 do katalogu tymczasowego, porównanie i podmiana `results/`.
 5. Analysis: regeneracja tabel i wykresów, diff z wersją w pracy.
 6. Tekst: T1, T2, T3, opis cech NYC (i NHTS) oraz liczby w rozdziale 4.
