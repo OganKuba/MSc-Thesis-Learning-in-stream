@@ -2,6 +2,15 @@ import os
 
 import numpy as np
 import pandas as pd
+from pandas.tseries.holiday import (
+    AbstractHolidayCalendar,
+    Holiday,
+    USLaborDay,
+    USMartinLutherKingJr,
+    USMemorialDay,
+    USPresidentsDay,
+    USThanksgivingDay,
+)
 
 import config
 from common.io import require_file
@@ -22,26 +31,26 @@ _FEATURE_COLS = _LAGGED_AVG_COLS + [
     "neighbor_avg_demand_lag1",
 ]
 
-_US_HOLIDAYS = frozenset([
-    (1, 1),   # New Year's Day
-    (1, 15),  # MLK Day (approx.)
-    (2, 19),  # Presidents Day (approx.)
-    (5, 27),  # Memorial Day (approx.)
-    (6, 19),  # Juneteenth
-    (7, 4),   # Independence Day
-    (9, 2),   # Labor Day (approx.)
-    (11, 11), # Veterans Day
-    (11, 28), # Thanksgiving (approx.)
-    (12, 25), # Christmas
-])
+class _MajorUSHolidays(AbstractHolidayCalendar):
+    """Ten major U.S. holidays on their actual dates (floating ones computed per year, no observed-day shifts)."""
+    rules = [
+        Holiday("New Year's Day", month=1, day=1),
+        USMartinLutherKingJr,
+        USPresidentsDay,
+        USMemorialDay,
+        Holiday("Juneteenth", month=6, day=19),
+        Holiday("Independence Day", month=7, day=4),
+        USLaborDay,
+        Holiday("Veterans Day", month=11, day=11),
+        USThanksgivingDay,
+        Holiday("Christmas Day", month=12, day=25),
+    ]
 
 
 def _is_holiday(dt_series: pd.Series) -> pd.Series:
-    return pd.array(
-        [int((m, d) in _US_HOLIDAYS)
-         for m, d in zip(dt_series.dt.month, dt_series.dt.day)],
-        dtype="int8",
-    )
+    days = dt_series.dt.tz_localize(None).dt.normalize()
+    holidays = _MajorUSHolidays().holidays(start=days.min(), end=days.max())
+    return days.isin(holidays).astype("int8").to_numpy()
 
 
 def _validate_input(df: pd.DataFrame) -> None:
