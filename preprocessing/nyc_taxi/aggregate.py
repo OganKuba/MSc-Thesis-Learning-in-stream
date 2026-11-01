@@ -59,9 +59,25 @@ def aggregate_file(path: Path) -> pd.DataFrame:
     return result[OUTPUT_COLS]
 
 
+def _hour_grid() -> pd.DatetimeIndex:
+    """Every local NYC hour in the study period; the non-existent spring-forward hour is skipped."""
+    hours = pd.date_range(f"{min(config.NYC_YEARS)}-01-01", f"{max(config.NYC_YEARS)}-12-31 23:00", freq="h")
+    local = hours.tz_localize("America/New_York", nonexistent="NaT", ambiguous=True)
+    return hours[local.notna()]
+
+
+def _complete_hours(df: pd.DataFrame) -> pd.DataFrame:
+    """One row per (zone, hour): hours without pickups get trip_count = 0 and NaN averages."""
+    index = pd.MultiIndex.from_product([config.NYC_DEMAND_ZONES, _hour_grid()], names=["zone_id", "timestamp"])
+    df = df.set_index(["zone_id", "timestamp"]).reindex(index).reset_index()
+    df["trip_count"] = df["trip_count"].fillna(0).astype(int)
+    return df[OUTPUT_COLS]
+
+
 def aggregate_all() -> pd.DataFrame:
     parquet_files = sorted(config.NYC_RAW.glob("yellow_tripdata_*.parquet"))
     combined = pd.concat([aggregate_file(p) for p in parquet_files], ignore_index=True)
+    combined = _complete_hours(combined)
     combined = combined.sort_values(["timestamp", "zone_id"]).reset_index(drop=True)
 
     os.makedirs(config.NYC_AGGREGATED.parent, exist_ok=True)

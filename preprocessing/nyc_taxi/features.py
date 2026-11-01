@@ -9,7 +9,9 @@ from common.io import require_file
 _WARMUP_ROWS = 24  # longest rolling window (24h)
 
 # Rows with NaN in any of these are dropped after warm-up.
-_FEATURE_COLS = [
+_AVG_COLS = ["avg_trip_distance", "avg_trip_duration", "avg_fare_amount", "avg_tip_pct"]
+
+_FEATURE_COLS = _AVG_COLS + [
     "sin_hour", "cos_hour", "sin_dow", "cos_dow",
     "is_weekend", "is_holiday", "hour_since_midnight",
     "trip_count_lag1", "trip_count_lag2",
@@ -51,6 +53,12 @@ def _prepare_frame(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
     return df.sort_values(["zone_id", "timestamp"]).reset_index(drop=True)
+
+
+def _fill_empty_hour_averages(df: pd.DataFrame) -> pd.DataFrame:
+    # Hours without pickups have no trip averages; carry the zone's last observed values forward.
+    df[_AVG_COLS] = df.groupby("zone_id")[_AVG_COLS].ffill()
+    return df
 
 
 def _add_time_features(df: pd.DataFrame) -> pd.DataFrame:
@@ -123,6 +131,7 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     # Neighbour demand uses all aggregated zones; the stream keeps only NYC_ZONES.
     neighbor_demand = _neighbor_demand(df)
     df = df[df["zone_id"].isin(config.NYC_ZONES)].reset_index(drop=True)
+    df = _fill_empty_hour_averages(df)
     df = _add_time_features(df)
 
     # grp is bound to the pre-merge frame; the left merge keeps row order, so indices still align.
