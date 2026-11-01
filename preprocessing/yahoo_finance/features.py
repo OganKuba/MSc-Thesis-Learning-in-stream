@@ -13,7 +13,7 @@ _DOWN_THRESHOLD = -0.005
 
 
 def _validate_input(df: pd.DataFrame) -> None:
-    required = {"Open", "High", "Low", "Close", "Volume"}
+    required = {"Open", "High", "Low", "Close", "Adj Close", "Volume"}
     missing = required - set(df.columns)
     if missing:
         raise KeyError(f"Missing required OHLCV columns: {missing}")
@@ -67,6 +67,7 @@ def _add_volume_features(
 
 
 def _add_return_features(df: pd.DataFrame, close: pd.Series) -> pd.DataFrame:
+    # close = dividend-adjusted close, so returns are total returns (no artificial drop on ex-dividend days).
     df["daily_return"] = close.pct_change(1)
     df["log_return"] = np.log(close / close.shift(1))
     df["volatility_20"] = df["daily_return"].rolling(20, min_periods=20).std()
@@ -79,7 +80,7 @@ def _add_return_features(df: pd.DataFrame, close: pd.Series) -> pd.DataFrame:
 
 
 def _add_target(df: pd.DataFrame, close: pd.Series) -> pd.DataFrame:
-    # Next-day return thresholded into DOWN / NEUTRAL / UP.
+    # Next-day total return (dividend-adjusted close) thresholded into DOWN / NEUTRAL / UP.
     next_return = close.shift(-1) / close - 1
     df["target"] = np.select(
         [next_return > _UP_THRESHOLD, next_return < _DOWN_THRESHOLD],
@@ -97,6 +98,9 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
         return df.iloc[0:0].copy()
 
     close = df["Close"].astype(float)
+    # Returns and the target use the adjusted close; price-level indicators keep the raw close, because
+    # back-adjusted levels are rescaled by dividends paid later (a small look-ahead).
+    adj_close = df["Adj Close"].astype(float)
     high = df["High"].astype(float)
     low = df["Low"].astype(float)
     volume = df["Volume"].astype(float)
@@ -104,10 +108,11 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     df = _add_trend_features(df, close)
     df = _add_oscillator_features(df, close, high, low)
     df = _add_volume_features(df, close, volume)
-    df = _add_return_features(df, close)
-    df = _add_target(df, close)
+    df = _add_return_features(df, adj_close)
+    df = _add_target(df, adj_close)
     # Drop warm-up rows and the last row (no next-day target).
-    return df.iloc[_WARMUP_ROWS:-1].dropna()
+    # Adj Close is an input only, not a stream feature.
+    return df.iloc[_WARMUP_ROWS:-1].dropna().drop(columns="Adj Close")
 
 
 def compute_all_features() -> pd.DataFrame:
@@ -119,7 +124,7 @@ def compute_all_features() -> pd.DataFrame:
     frames: list[pd.DataFrame] = []
     for ticker, grp in raw.groupby("Ticker", sort=True):
         try:
-            ohlcv = grp.set_index("Date")[["Open", "High", "Low", "Close", "Volume"]]
+            ohlcv = grp.set_index("Date")[["Open", "High", "Low", "Close", "Adj Close", "Volume"]]
             featured = add_features(ohlcv).reset_index()
             featured["Ticker"] = ticker
             frames.append(featured)
