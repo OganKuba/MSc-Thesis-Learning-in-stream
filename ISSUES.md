@@ -13,6 +13,7 @@ Dla każdego problemu: opis, dowód, decyzja, co trzeba zmienić i co trzeba prz
 | D4 | NYC Taxi | `ZONE_TYPE`: kategorie umowne | nie | do decyzji przy D1 | 🟡 |
 | D5 | NHTS | `trip_purpose` dla edycji 2009 źle zakodowany lub imputowany | tak (NHTS w E1, E3) | otwarta | 🟡 |
 | D6 | NHTS | **Target `mode_target` źle zakodowany**: kody `TRPTRANS` znaczą co innego w każdej edycji | **tak, krytyczne** (NHTS w E1, E3) | do poprawy | 🔴 |
+| C1 | Preprocessing | `common/arff.py`: kruche przypadki brzegowe (nominal float, `pd.NA`, brak cytowania wartości) | nie (dziś nie występują) | poprawić później | 🔴 |
 | T1 | NHTS, tekst | Praca mówi o dołączeniu `vehpub`, kod tego nie robi | nie | poprawić tekst | 🔴 |
 | T2 | Stream, tekst | Opis `PerFeatureKSWIN`/`KSWINSingleFeature` niezgodny z kodem | nie | poprawić tekst | 🔴 |
 | A1 | Analysis | Rys. 4.6 (`e1_feature_importance_warmup`) poza pipeline | nie | otwarta | 🟡 |
@@ -181,6 +182,30 @@ Zmieni się też liczba wierszy NHTS, bo ruch pieszy i rowerowy z 2009 i 2022 pr
 
 ---
 
+## C1. `preprocessing/common/arff.py`: przypadki brzegowe 🔴
+
+Dla obecnych danych plik działa poprawnie (ARFF-y są identyczne bajt w bajt z oryginałami). Poniższe przypadki dziś nie występują,
+ale przy zmianach danych (np. przy poprawce D6) mogą po cichu wygenerować błędny plik.
+
+1. **Nominal: nagłówek ≠ dane** (`_format_value`, gałąź `nominal`).
+   - Nagłówek zapisuje `str(v)` (np. `{1.0,2.0}`), a dane `str(int(val))` (np. `1`), więc MOA odrzuci plik.
+   - `int(val)` obcina też liczby niecałkowite (2.5 → `2`), choć komentarz mówi tylko o „integral floats”.
+   - Poprawka: jedna funkcja formatująca wartość nominalną, używana i w nagłówku, i w danych.
+2. **Braki danych.** Rozpoznawane są tylko `None` i `float` NaN.
+   - `pd.NA` (kolumny `Int8`/`Int16`, np. `age_group`) wywoła błąd formatowania.
+   - `np.float32` NaN zostanie zapisany jako `nan` zamiast `?`.
+   - Poprawka: `pd.isna(val)`.
+3. **Brak cytowania wartości nominalnych.** Nazwy atrybutów są cytowane (`_quote_if_needed`), wartości w `{...}` i w danych nie. Wartość ze spacją albo przecinkiem zepsuje plik.
+   - Poprawka: cytować wartości tą samą regułą.
+4. **Drobiazgi:**
+   - `write_numeric_arff` otwiera plik bez `encoding="utf-8"`, tworzy katalog przez `os.path.dirname(path)` bez `abspath` i nie cytuje nazw atrybutów;
+   - `hasattr(series, "cat")` zamienić na `isinstance(series.dtype, pd.CategoricalDtype)`.
+
+**Co wymaga:** tylko zmiana kodu. Weryfikacja: wszystkie obecne ARFF-y muszą mieć identyczne sha256 jak przed zmianą. Niczego nie trzeba przeliczać.
+Najlepiej zrobić to **przed** regeneracją danych dla D1, D5 i D6.
+
+---
+
 ## T1. NHTS: `vehpub` 🔴
 `main.tex:2659` mówi, że tabela pojazdów jest dołączana. `nhts/load.py` wczytuje tylko trip, person i household.
 **Poprawka:** usunąć tę wzmiankę z tekstu. Wyniki się nie zmieniają.
@@ -207,7 +232,8 @@ tabele Nemenyiego i Wilcoxona dla `kappa_temporal` i `recovery_time`). **Opcja:*
 
 ## Kolejność prac (propozycja)
 1. Zdecydować D3, D4 i D5.
-2. Preprocessing: D1, D2 (oraz D3, D4 i D5, jeśli tak zdecydujemy), potem regeneracja ARFF. Zbiory poza NYC i NHTS muszą mieć identyczne hashe.
-3. Stream: przeliczenie E1, E3 i E6 do katalogu tymczasowego, porównanie i podmiana `results/`.
-4. Analysis: regeneracja tabel i wykresów, diff z wersją w pracy.
-5. Tekst: T1, T2, opis cech NYC (i NHTS) oraz liczby w rozdziale 4.
+2. C1: utwardzić `common/arff.py` (hashe obecnych ARFF bez zmian).
+3. Preprocessing: D1, D2, D6 (oraz D3, D4 i D5, jeśli tak zdecydujemy), potem regeneracja ARFF. Zbiory poza NYC i NHTS muszą mieć identyczne hashe.
+4. Stream: przeliczenie E1, E3 i E6 do katalogu tymczasowego, porównanie i podmiana `results/`.
+5. Analysis: regeneracja tabel i wykresów, diff z wersją w pracy.
+6. Tekst: T1, T2, opis cech NYC (i NHTS) oraz liczby w rozdziale 4.
