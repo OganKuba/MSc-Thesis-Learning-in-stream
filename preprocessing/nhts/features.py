@@ -132,7 +132,11 @@ def _impute(df):
 
 
 def _sort_chronologically(df):
-    return df.sort_values(["edition_year", "tdaydate", "strttime"], kind="mergesort").reset_index(drop=True)
+    """Edition, then month (TDAYDATE = YYYYMM); random but fixed order within a month (day is not published)."""
+    shuffle_key = np.random.default_rng(config.NHTS_ORDER_SEED).permutation(len(df))
+    df = df.assign(_shuffle=shuffle_key)
+    df = df.sort_values(["edition_year", "tdaydate", "_shuffle"], kind="mergesort")
+    return df.drop(columns="_shuffle").reset_index(drop=True)
 
 
 def _add_edition_boundary(df):

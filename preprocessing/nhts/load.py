@@ -11,7 +11,7 @@ HH_COLS = ["hhsize", "hhvehcnt", "urbrur", "wrkcount"]
 
 TRIP_KEYS = ["houseid", "personid"]
 HH_KEY = "houseid"
-SORT_COLS = ["tdaydate", "strttime"]
+SORT_COLS = ["tdaydate"]  # year+month only; final order is set in nhts.features
 
 FILE_NAMES = {
     2009: {"trip": "DAYV2PUB.csv", "person": "PERV2PUB.csv", "hh": "HHV2PUB.csv"},
@@ -62,7 +62,7 @@ def load_edition(edition):
     trips = trips.merge(hh, on=HH_KEY, how="left")
 
     trips["edition_year"] = edition
-    trips = trips.sort_values(SORT_COLS).reset_index(drop=True)
+    trips = trips.sort_values(SORT_COLS, kind="mergesort").reset_index(drop=True)
     print(f"{edition}: {len(trips)} rows after filter")
     return trips
 
