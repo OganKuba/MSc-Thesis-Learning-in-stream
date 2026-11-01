@@ -19,57 +19,74 @@ def _validate_input(df: pd.DataFrame) -> None:
         raise KeyError(f"Missing required OHLCV columns: {missing}")
 
 
-def _add_trend_features(df: pd.DataFrame, close: pd.Series) -> pd.DataFrame:
-    df["SMA_5"] = close.rolling(5, min_periods=5).mean()
-    df["SMA_20"] = close.rolling(20, min_periods=20).mean()
-    df["EMA_12"] = close.ewm(span=12, adjust=False, min_periods=12).mean()
-    df["EMA_26"] = close.ewm(span=26, adjust=False, min_periods=26).mean()
-    df["MACD"] = df["EMA_12"] - df["EMA_26"]
+# All features are scale-free (ratios, percentages, oscillators), so they are comparable across
+# tickers and do not trend with the price level.
+FEATURE_COLS = [
+    # candle
+    "gap", "hl_range", "close_location",
+    # trend: distance of the close from its moving averages
+    "SMA_5_dist", "SMA_20_dist", "EMA_12_dist", "EMA_26_dist", "MACD_pct",
+    # oscillators / volatility
+    "RSI_14", "BB_width", "ATR_pct", "Stoch_K", "Stoch_D", "Momentum_10_pct",
+    # volume
+    "OBV_flow_20", "Volume_zscore",
+    # returns
+    "daily_return", "volatility_20",
+] + [f"{name}_lag{lag}" for lag in range(1, 6) for name in ("daily_return", "RSI_14", "Volume_zscore")]
+
+
+def _add_candle_features(df, open_, high, low, close):
+    df["gap"] = open_ / close.shift(1) - 1
+    df["hl_range"] = (high - low) / close
+    # Where the close sits in the day's range (0 = low, 1 = high); 0.5 when high == low.
+    span = (high - low).replace(0, np.nan)
+    df["close_location"] = ((close - low) / span).fillna(0.5)
     return df
 
 
-def _add_oscillator_features(
-    df: pd.DataFrame,
-    close: pd.Series,
-    high: pd.Series,
-    low: pd.Series,
-) -> pd.DataFrame:
-    rsi = ta.momentum.RSIIndicator(close=close, window=14)
-    df["RSI_14"] = rsi.rsi()
+def _add_trend_features(df, close):
+    sma_5 = close.rolling(5, min_periods=5).mean()
+    sma_20 = close.rolling(20, min_periods=20).mean()
+    ema_12 = close.ewm(span=12, adjust=False, min_periods=12).mean()
+    ema_26 = close.ewm(span=26, adjust=False, min_periods=26).mean()
+    df["SMA_5_dist"] = close / sma_5 - 1
+    df["SMA_20_dist"] = close / sma_20 - 1
+    df["EMA_12_dist"] = close / ema_12 - 1
+    df["EMA_26_dist"] = close / ema_26 - 1
+    df["MACD_pct"] = (ema_12 - ema_26) / close
+    return df
 
-    rolling_std_20 = close.rolling(20, min_periods=20).std()
-    df["BB_width"] = 4 * rolling_std_20 / df["SMA_20"]
 
-    atr = ta.volatility.AverageTrueRange(high=high, low=low, close=close, window=14)
-    df["ATR_14"] = atr.average_true_range()
+def _add_oscillator_features(df, close, high, low):
+    df["RSI_14"] = ta.momentum.RSIIndicator(close=close, window=14).rsi()
+
+    sma_20 = close.rolling(20, min_periods=20).mean()
+    df["BB_width"] = 4 * close.rolling(20, min_periods=20).std() / sma_20
+
+    atr = ta.volatility.AverageTrueRange(high=high, low=low, close=close, window=14).average_true_range()
+    df["ATR_pct"] = atr / close
 
     low_14 = low.rolling(14, min_periods=14).min()
     high_14 = high.rolling(14, min_periods=14).max()
-    hl_range = high_14 - low_14
-    df["Stoch_K"] = 100 * (close - low_14) / hl_range.replace(0, np.nan)
+    df["Stoch_K"] = 100 * (close - low_14) / (high_14 - low_14).replace(0, np.nan)
     df["Stoch_D"] = df["Stoch_K"].rolling(3, min_periods=3).mean()
-    df["Momentum_10"] = close - close.shift(10)
+    df["Momentum_10_pct"] = close / close.shift(10) - 1
     return df
 
 
-def _add_volume_features(
-    df: pd.DataFrame,
-    close: pd.Series,
-    volume: pd.Series,
-) -> pd.DataFrame:
-    obv = ta.volume.OnBalanceVolumeIndicator(close=close, volume=volume)
-    df["OBV"] = obv.on_balance_volume()
-
+def _add_volume_features(df, close, volume):
     vol_mean = volume.rolling(20, min_periods=20).mean()
     vol_std = volume.rolling(20, min_periods=20).std()
+    # Net signed volume over 20 days relative to the average daily volume (OBV without its cumulative trend).
+    obv = ta.volume.OnBalanceVolumeIndicator(close=close, volume=volume).on_balance_volume()
+    df["OBV_flow_20"] = (obv - obv.shift(20)) / (20 * vol_mean)
     df["Volume_zscore"] = (volume - vol_mean) / (vol_std + 1e-9)
     return df
 
 
-def _add_return_features(df: pd.DataFrame, close: pd.Series) -> pd.DataFrame:
+def _add_return_features(df, close):
     # close = dividend-adjusted close, so returns are total returns (no artificial drop on ex-dividend days).
     df["daily_return"] = close.pct_change(1)
-    df["log_return"] = np.log(close / close.shift(1))
     df["volatility_20"] = df["daily_return"].rolling(20, min_periods=20).std()
 
     for lag in range(1, 6):
@@ -97,6 +114,7 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     if len(df) <= _WARMUP_ROWS + 1:
         return df.iloc[0:0].copy()
 
+    open_ = df["Open"].astype(float)
     close = df["Close"].astype(float)
     # Returns and the target use the adjusted close; price-level indicators keep the raw close, because
     # back-adjusted levels are rescaled by dividends paid later (a small look-ahead).
@@ -105,14 +123,14 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     low = df["Low"].astype(float)
     volume = df["Volume"].astype(float)
 
+    df = _add_candle_features(df, open_, high, low, close)
     df = _add_trend_features(df, close)
     df = _add_oscillator_features(df, close, high, low)
     df = _add_volume_features(df, close, volume)
     df = _add_return_features(df, adj_close)
     df = _add_target(df, adj_close)
-    # Drop warm-up rows and the last row (no next-day target).
-    # Adj Close is an input only, not a stream feature.
-    return df.iloc[_WARMUP_ROWS:-1].dropna().drop(columns="Adj Close")
+    # Drop warm-up rows and the last row (no next-day target); raw OHLCV are inputs only.
+    return df.iloc[_WARMUP_ROWS:-1][FEATURE_COLS + ["target"]].dropna()
 
 
 def compute_all_features() -> pd.DataFrame:
