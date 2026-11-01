@@ -52,7 +52,7 @@ def load_edition(edition):
     hh = _read(_find(edition_dir, files["hh"]), edition)
 
     trips["trptrans"] = pd.to_numeric(trips["trptrans"], errors="coerce")
-    trips = trips[trips["trptrans"].isin(config.NHTS_VALID_TRPTRANS)]
+    trips = trips[trips["trptrans"].isin(config.nhts_mode_map(edition).keys())]
 
     trips = _select(trips, TRIP_COLS, TRIP_KEYS)
     persons = _select(persons, PERSON_COLS, TRIP_KEYS)

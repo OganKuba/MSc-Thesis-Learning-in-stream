@@ -6,12 +6,6 @@ import pandas as pd
 import config
 from common.io import require_file
 
-_TARGET_MAP = {
-    **{c: "PRIVATE_VEHICLE" for c in config.NHTS_PRIVATE_VEHICLE_CODES},
-    **{c: "PUBLIC_TRANSIT" for c in config.NHTS_TRANSIT_CODES},
-    **{c: "ACTIVE" for c in config.NHTS_ACTIVE_CODES},
-}
-
 _AGE_BINS = [-1, 17, 34, 54, 64, 120]
 _AGE_LABELS = [0, 1, 2, 3, 4]
 
@@ -61,7 +55,12 @@ def _clean_numeric_columns(df):
 
 def _add_target(df):
     df["trptrans"] = pd.to_numeric(df["trptrans"], errors="coerce")
-    df["mode_target"] = df["trptrans"].map(_TARGET_MAP)
+    # Mode codes differ between editions, so the class is looked up per edition.
+    edition = pd.to_numeric(df["edition_year"], errors="coerce")
+    df["mode_target"] = pd.Series(pd.NA, index=df.index, dtype="object")
+    for ed in config.NHTS_EDITIONS:
+        rows = edition == ed
+        df.loc[rows, "mode_target"] = df.loc[rows, "trptrans"].map(config.nhts_mode_map(ed))
     return df.dropna(subset=["mode_target"])
 
 

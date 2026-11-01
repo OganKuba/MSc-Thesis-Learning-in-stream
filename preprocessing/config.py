@@ -73,10 +73,28 @@ NYC_ZONE_MAP_URL = "https://d37ci6vzurychx.cloudfront.net/misc/taxi_zones.zip"
 
 NHTS_EDITIONS = [2009, 2017, 2022]
 
-# TRPTRANS codes to keep per target class
-NHTS_PRIVATE_VEHICLE_CODES = list(range(1, 8))    # 1–7
-NHTS_TRANSIT_CODES = list(range(10, 17))           # 10–16
-NHTS_ACTIVE_CODES = list(range(17, 20))            # 17–19
-NHTS_VALID_TRPTRANS = (
-    NHTS_PRIVATE_VEHICLE_CODES + NHTS_TRANSIT_CODES + NHTS_ACTIVE_CODES
-)
+# TRPTRANS code -> target class, per edition (codes differ between survey editions).
+# Unlisted codes are dropped: airplane, boat/ferry, golf cart / light electric vehicle, "other".
+# 2009 and 2017 follow the NHTS codebooks; 2022 still to be confirmed against the 2022 codebook.
+NHTS_MODE_CLASSES = {
+    2009: {
+        "PRIVATE_VEHICLE": [1, 2, 3, 4, 5, 6, 7, 19],   # car, van, SUV, pickup, other truck, RV, motorcycle, taxi
+        "PUBLIC_TRANSIT": [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 24],  # buses, rail, subway, streetcar, special transit
+        "ACTIVE": [22, 23],                              # bicycle, walk
+    },
+    2017: {
+        "PRIVATE_VEHICLE": [3, 4, 5, 6, 8, 9, 17, 18],  # car, SUV, van, pickup, motorcycle, RV, taxi/rideshare, rental car
+        "PUBLIC_TRANSIT": [10, 11, 12, 13, 14, 15, 16],  # school/public/paratransit/charter/intercity bus, rail, subway
+        "ACTIVE": [1, 2],                                # walk, bicycle
+    },
+    2022: {
+        "PRIVATE_VEHICLE": [1, 2, 3, 4, 6, 7, 15, 16],  # car, van, SUV, pickup, RV, motorcycle, taxi, rideshare
+        "PUBLIC_TRANSIT": [8, 9, 10, 11, 12, 13, 17],    # public/school bus, streetcar, subway, commuter rail, Amtrak, paratransit
+        "ACTIVE": [18, 19, 20],                          # bicycle, e-scooter, walk
+    },
+}
+
+
+def nhts_mode_map(edition: int) -> dict[int, str]:
+    """TRPTRANS code -> target class for one NHTS edition."""
+    return {code: cls for cls, codes in NHTS_MODE_CLASSES[edition].items() for code in codes}
