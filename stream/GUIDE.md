@@ -25,6 +25,32 @@ bash run_smoke_tests.sh          # testy z src/test/java
 
 ---
 
+## Gdzie to sprawdzić w pracy
+Numery stron pochodzą z obecnego `main.pdf` (odczytane z `main.aux`).
+
+| Kod | Praca: sekcja / tabela / rysunek | Strona |
+|---|---|---|
+| `master_experiments_adaptive.json` (bloki, zbiory, warianty) | §3.3.2 *Experimental Settings*; Tab. 3.1 *Composition of experimental blocks E1–E6*; Tab. 3.11 *Objective of each experiment group* | 61–62, 107 |
+| `ComponentFactory.buildModel` / nazwy wariantów | §3.3.3 *Compared Methods*; Tab. 3.2 *Main model–feature-selection configurations* | 63 |
+| `FilteredModelWrapper` (przebudowa modelu po zmianie cech) | §3.3.4 *Model Update Semantics After Feature Subset Changes* | 64 |
+| `SyntheticStreamFactory` | §3.4.4 *Synthetic Data Streams*; Tab. 3.8 *Synthetic data generator configurations*; Dodatek A.5, Tab. 1.6 | 71, 184–186 |
+| `UnifiedStreamExperimentRunner.runPrequentialLoop` | §3.6 *Stream Processing Pipeline*; Rys. 3.2 | 75–76 |
+| `discretization/*` (PiD) | §3.7 *Online Discretization via TV-PiD*; Rys. 3.3 | 78–79 |
+| `detection/TwoLevelDriftDetector`, `PerFeatureKSWIN` | §3.8 *Two-Level Drift Detection*; Rys. 3.4; Tab. 3.9 *Drift detectors*; Tab. 3.10 *Rank-1 BH threshold* (FDR w Level 2) | 81–84 |
+| `selection/ranking/InformationGainRanker` | §3.9.1 *Filter-Based Feature Ranking* | 85 |
+| `selection/ranking/AdaptiveFeatureCount` (G-test + BH) | §3.9.2 *Adaptive Feature-Count Rule* | 86 |
+| `selection/*` S1–S4 | §3.9.3 *Feature Selection Strategies: S1–S4*; Rys. 3.5–3.7 | 88–91 |
+| `DriftAwareEnsemble` + `NativeDriftAwareSRP` | §3.10 DA-SRP; §3.10.2 Komponent A, §3.10.3 B, §3.10.4 C; Rys. 3.8 | 92–96 |
+| `DriftAwareEnsemble` + `DAARFWrapper` | §3.11 DA-ARF; §3.11.1 A, §3.11.2 B, §3.11.3 C; Rys. 3.9–3.10 | 97–100 |
+| Nazwy klas i metod (`runPrequentialLoop`, `usesSharedStateDetector`, …) | §3.13.2 *Implementation of Proposed Modules* (`main.tex:3327–3350`); Dodatek B, Tab. 2.1 *Implementation modules* | 102, 187 |
+| Seedy, wątki, JSON, HDDM_W | §3.13.1 *Software Environment*; §3.13.3 *Reproducibility Settings* | 101–103 |
+| `evaluation/metrics/*` | §3.14.1 *Evaluation Protocol*; §3.14.2 *Performance Metrics* | 104–105 |
+| `evaluation/stats/*`, `BlockStatisticalAnalysis` | §3.14.4 *Statistical Analysis* | 107 |
+| `RegressionExperimentRunner` | §3.15 *Applicability to Regression*; Tab. 3.3 *Regression variants* | 64, 108 |
+| Ograniczenia implementacji (pomiar RAM, czas) | §3.16.6 *Implementation and Measurement Limitations* | 112 |
+
+---
+
 ## Mapa pakietów (`src/main/java/thesis/`)
 ```
 experiments/            punkty wejścia (main) i pętla przebiegu
@@ -154,12 +180,14 @@ evaluation/stats/       Friedman, Nemenyi, Wilcoxon, diagram CD
 ---
 
 ## Checklista „kod vs praca”
-- [ ] Pętla prequential (kolejność predict → detektor → selektor → train) i warm-up 1500
-- [ ] Dwupoziomowa detekcja, opóźnienie alarmu i `KSWINSingleFeature` (`main.tex:3339`)
-- [ ] PiD i IG, adaptive K (G-test + BH-FDR, `q = 0.10`)
-- [ ] S1–S4: opisy i parametry
-- [ ] DA-SRP: KEEP/SURGICAL/FULL, `tau`, komponenty A/B/C
-- [ ] DA-ARF: reset najsłabszych drzew, frakcja resetu, głosowanie top-K
-- [ ] Ważność = 0.7·IG + 0.3·KS
-- [ ] Metryki (kappa, temporal kappa, RAM-Hours, recovery) i testy statystyczne (α = 0.05)
-- [ ] Bloki E1–E5 w JSON odpowiadają tabelom w pracy (zbiory, warianty, 5 seedów, 100k instancji)
+- [ ] Pętla prequential (kolejność predict → detektor → selektor → train) i warm-up 1500: §3.6, Rys. 3.2 (s. 75–76), §3.14.1 (s. 104)
+- [ ] Dwupoziomowa detekcja, opóźnienie alarmu i `KSWINSingleFeature` (`main.tex:3339`): §3.8, Rys. 3.4, Tab. 3.9–3.10 (s. 81–84), §3.13.2 (s. 102)
+- [ ] PiD: §3.7 (s. 78); IG: §3.9.1 (s. 85); adaptive K (G-test + BH-FDR, `q = 0.10`): §3.9.2 (s. 86)
+- [ ] S1–S4: opisy i parametry: §3.9.3, Rys. 3.5–3.7 (s. 88–91)
+- [ ] DA-SRP: KEEP/SURGICAL/FULL, `tau = 0.5`, komponenty A/B/C: §3.10, Rys. 3.8 (s. 92–96)
+- [ ] DA-ARF: reset najsłabszych drzew (frakcja 0.20), głosowanie top-K: §3.11, Rys. 3.9–3.10 (s. 97–100)
+- [ ] Ważność = 0.7·IG + 0.3·KS: §3.10.3 / §3.11.2 (s. 95, 100)
+- [ ] Przebudowa modelu po zmianie zbioru cech: §3.3.4 (s. 64)
+- [ ] Metryki (kappa, temporal kappa, RAM-Hours, recovery): §3.14.2 (s. 105); testy (α = 0.05): §3.14.4 (s. 107)
+- [ ] Bloki E1–E5 w JSON odpowiadają Tab. 3.1, 3.2, 3.8 (zbiory, warianty, 5 seedów, 100k instancji) (s. 62–63, 71)
+- [ ] Nazwy klas w Dodatku B, Tab. 2.1 (s. 187) i w §3.13.2 istnieją w kodzie

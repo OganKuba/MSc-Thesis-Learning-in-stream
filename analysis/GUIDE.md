@@ -18,6 +18,31 @@ ANALYSIS_OUT=/tmp/out python -m analysis          # do innego katalogu (np. do p
 
 ---
 
+## Gdzie to sprawdzić w pracy
+Numery stron pochodzą z obecnego `main.pdf` (odczytane z `main.aux`). Tabele z Dodatku C mają w PDF-ie numerację 3.x.
+
+**Metodologia** (definicje, które kod analizy musi realizować):
+- Metryki (kappa, temporal kappa, RAM-Hours, recovery): §3.14.2 *Performance Metrics*, s. 105
+- Testy statystyczne i diagram CD: §3.14.4 *Statistical Analysis*, s. 107
+- Indeksy cech na wykresach ważności (`arff_attribute_names`, `NOISE_FEATURES`): Dodatek A.4–A.5, Tab. 1.3–1.6, s. 181–186
+
+**Rozdział 4 i Dodatek C: artefakt → numer w pracy → generator.**
+Tabele `friedman`, `avg_ranks`, `nemenyi` i `wilcoxon` powstają w `tables/stats.py` (wywoływanym z `experiments/eN.py`), tabele `cumulative_*` w `experiments/cumulative.py`, a wykresy przez funkcje z `plots/*` wywoływane w `experiments/eN.py`.
+
+| Blok | Sekcja (strona) | Tabele | Rysunki | Generator |
+|---|---|---|---|---|
+| E1 | §4.1 (113–123), C.1 (188–192) | 4.1 `tab_e1_baselines` · 4.2 `temporal_kappa` · 4.3 `recovery` · 4.4 `resources` · 4.5 `friedman` · C: 3.1 `accuracy`, 3.2 `mean_windowed_kappa`, 3.3 `nemenyi_kappa`, 3.4 `wilcoxon_kappa`, 3.5–3.6 `cumulative_*` | 4.1–4.2 `e1_kappa_timeseries_*` · 4.3 `e1_drift_alarm_counts` · 4.4 `e1_recovery_depth` · 4.5 `e1_feature_importance_heatmap` · 4.6 `e1_feature_importance_warmup` ⚠️ | `experiments/e1.py`, `mean_windowed_kappa.py`; 4.6 to skrypt w folderze pracy |
+| E2 | §4.2 (124–134), C.2 (193–197) | 4.6 `resources` · 4.7 `stability` · 4.8 `drift_response` · 4.9 `temporal_kappa` · 4.10 `friedman` · C: 3.7 `kappa`, 3.8 `accuracy`, 3.9 `delta_vs_raw`, 3.10–3.11 `nemenyi`/`wilcoxon`, 3.12–3.13 `cumulative_*` | 4.7 `e2_kappa_heatmap` · 4.8 `e2_adaptive_vs_static` · 4.9 `e2_kappa_timeseries_*` · 4.10 `e2_feature_importance_heatmap` · 4.11–4.12 `e2_selection_timeline_*` · 4.13 `e2_recovery_depth` | `experiments/e2.py` |
+| E3 | §4.3 (135–145), C.3 (198–202) | 4.11 `ablation` · 4.12 `ablation_deltas` · 4.13 `temporal_kappa` · 4.14 `resources` · 4.15 `friedman` · 4.16 `avg_ranks_kappa` · C: 3.14 `accuracy`, 3.15 `adaptation_actions`, 3.16–3.17 `nemenyi`/`wilcoxon`, 3.18–3.19 `cumulative_*` | 4.14 `e3_ablation_bar` · 4.15–4.16 `e3_kappa_timeseries_*` · 4.17 `e3_action_vs_overlap` · 4.18 `e3_importance_evolution_*` | `experiments/e3.py` |
+| E4 | §4.4 (146–153), C.4 (203–204) | 4.17 `kappa` · 4.18 `dynamics_sensitivity` · 4.19 `adaptation_actions` · 4.20 `temporal_kappa` · 4.21 `resources` · 4.22 `friedman` · 4.23 `avg_ranks` · 4.24 `nemenyi` · 4.25 `wilcoxon` · C: 3.20 `accuracy`, 3.21–3.22 `cumulative_*` | 4.19 `e4_kappa_by_dynamics` · 4.20 `e4_kappa_timeseries_*` · 4.21 `e4_drift_alarm_counts` · 4.22 `e4_adaptation_actions` · 4.23 `e4_recovery_depth` | `experiments/e4.py` |
+| E5 | §4.5 (153–163), C.5 (204–207) | 4.26 `kappa` · 4.27 `detector_ranking` · 4.28 `alarm_effectiveness` · 4.29 `temporal_kappa` · 4.30 `resources` · 4.31 `friedman` · 4.32 `avg_ranks` · C: 3.23 `accuracy`, 3.24–3.25 `nemenyi`/`wilcoxon`, 3.26–3.27 `cumulative_*` | 4.24 `e5_kappa_heatmap` · 4.25 `e5_drift_alarm_counts` + `e5_alarms_vs_kappa` · 4.26 `e5_alarm_effectiveness` · 4.27–4.28 `e5_kappa_timeseries_*` · 4.29 `e5_alarm_effect_timeline_SEA-HiDyn` · 4.30 `e5_recovery_depth` | `experiments/e5.py` |
+| E6 | §4.6 (164–166) | 4.33 `tab_e6_regression` | 4.31 `e6_regression_r2` | `experiments/e6_regression.py` |
+| Cross | §4.7 (167–172), C.6 (208–209) | 4.34 `tab_cross_best_methods` · C: 3.28 `tab_cross_resource_vs_kappa` | 4.32 `cross_pareto_front` · 4.33 `cross_synthetic_vs_real` | `experiments/cross.py` |
+
+Krótkie nazwy tabel w kolumnie „Tabele” rozwijają się do `tab_<blok>_<nazwa>`, np. `tab_e2_stability`.
+
+---
+
 ## Kolejność czytania
 
 ### 1. `pipeline.py` i `__main__.py` (punkt wejścia)
@@ -110,8 +135,10 @@ oraz tabele Nemenyiego i Wilcoxona dla `kappa_temporal` i `recovery_time`. Ich k
 `config.PER_DATASET_FIGURES` albo usunąć.
 
 ## Checklista „kod vs praca”
-- [ ] Każda tabela i rysunek z pracy ma swój generator; podpisy się zgadzają
-- [ ] Pogrubienia „najlepszy wynik” są liczone tak, jak opisuje tekst
-- [ ] Pozycje dryfów na wykresach odpowiadają generatorom z `stream/`
-- [ ] Definicje: RAM-Hours/100k, alarm użyteczny, recovery
-- [ ] Testy statystyczne: α, które metryki i jak czytać diagram CD
+- [ ] Każda tabela i rysunek z pracy ma swój generator; podpisy się zgadzają (mapa powyżej)
+- [ ] Pogrubienia „najlepszy wynik” są liczone tak, jak opisuje tekst (podpisy tabel w rozdz. 4 i dodatku C)
+- [ ] Pozycje dryfów na wykresach odpowiadają generatorom z `stream/`: Tab. 3.8 (s. 71)
+- [ ] Definicje RAM-Hours/100k, alarmu użytecznego i recovery: §3.14.2 (s. 105) vs `common/aggregate.py`
+- [ ] Testy statystyczne (α, które metryki, diagram CD): §3.14.4 (s. 107) vs `tables/stats.py`
+- [ ] Nazwy cech na wykresach ważności: Tab. 1.3–1.6 (s. 184–186)
+- [ ] Rys. 4.6 (`e1_feature_importance_warmup`) nie jest generowany przez pipeline; sprawdź skrypt w folderze pracy

@@ -18,6 +18,25 @@ python -m nhts.features           # pojedynczy krok
 
 ---
 
+## Gdzie to sprawdzić w pracy
+Numery stron pochodzą z obecnego `main.pdf` (odczytane z `main.aux`). Tabele w dodatkach mają w PDF-ie numerację typu 1.x i 2.x.
+
+| Kod | Praca: sekcja / tabela | Strona |
+|---|---|---|
+| `config.py` (tickery, strefy, edycje) | Tab. 3.4 *Summary of experimental datasets* | 66 |
+| `yahoo_finance/*` | §3.4.1 *Yahoo Finance Data*; Tab. 3.5 *Yahoo Finance feature set* | 66–67 |
+| `yahoo_finance/features.py` (definicje wskaźników) | Dodatek A.1 *Yahoo Finance Technical Indicators* | 179 |
+| `nyc_taxi/*` | §3.4.2 *NYC TLC Taxi Trips*; Tab. 3.6 *NYC Taxi feature set* | 68–69 |
+| `nyc_taxi/features.py` (definicje cech) | Dodatek A.2; Tab. 1.1 (dodatek) *NYC Taxi feature definitions* | 181–182 |
+| `nhts/load.py` (pliki, join, `vehpub` ⚠️) | §3.4.3 *NHTS*; `main.tex:2659` | 69–70 |
+| `nhts/features.py` | Tab. 3.7 *NHTS feature set*; Dodatek A.3; Tab. 1.2 (dodatek) | 70, 181–183 |
+| Kolejność kolumn w ARFF (`build_stream.py`) | Dodatek A.4; Tab. 1.3–1.5 (dodatek) *feature index → name* | 184–185 |
+| Strumień = kolejność wierszy (sortowanie) | §3.4.5 *Stream Representation of Datasets* | 73 |
+| Inżynieria cech offline (brak przecieku targetu) | §3.5 *Offline Feature Engineering Strategy*, §3.5.1 | 74 |
+| `build_regression_arff.py` | §3.4.6 *Regression Datasets (E6)* | 73 |
+
+---
+
 ## Kolejność czytania
 
 ### 1. `config.py` (wspólne stałe)
@@ -108,8 +127,9 @@ Lista `STEPS` w poprawnej kolejności: Yahoo, potem NYC, NHTS i na końcu regres
 | E6 | `yahoo_finance_reg.arff`, `nyc_taxi_reg.arff` | liczbowy |
 
 ## Checklista „kod vs praca”
-- [ ] Tickery, zakres dat i progi ±0.5% (Yahoo)
-- [ ] Strefy, typy stref, filtry przejazdów i definicja `HIGH`/`LOW` (NYC)
-- [ ] Edycje, grupy kodów, cechy i imputacja (NHTS); poprawić `vehpub`
-- [ ] Kolumny usuwane przed ARFF (żadnego przecieku targetu)
-- [ ] Targety w E6
+- [ ] Tickery, zakres dat i progi ±0.5% (Yahoo): §3.4.1, Tab. 3.5, A.1 (s. 66–67, 179)
+- [ ] Strefy, typy stref, filtry przejazdów i definicja `HIGH`/`LOW` (NYC): §3.4.2, Tab. 3.6, Tab. 1.1 (s. 68–69, 182)
+- [ ] Edycje, grupy kodów, cechy i imputacja (NHTS): §3.4.3, Tab. 3.7, Tab. 1.2 (s. 69–70, 183); poprawić `vehpub` (`main.tex:2659`)
+- [ ] Kolumny usuwane przed ARFF (żadnego przecieku targetu): §3.5 (s. 74)
+- [ ] Kolejność atrybutów w ARFF = Tab. 1.3–1.5 (s. 184–185)
+- [ ] Targety w E6: §3.4.6 (s. 73)
