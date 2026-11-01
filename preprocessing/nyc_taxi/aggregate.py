@@ -13,28 +13,21 @@ OUTPUT_COLS = [
 
 
 def aggregate_file(path: Path) -> pd.DataFrame:
-    """Filter one monthly TLC file and aggregate trips per (zone, hour)."""
+    """Aggregate one monthly TLC file per (zone, hour): demand from all pickups, averages from clean records."""
     df = pd.read_parquet(path, columns=[
         "tpep_pickup_datetime", "tpep_dropoff_datetime",
         "PULocationID", "trip_distance", "fare_amount", "tip_amount",
     ])
 
     df = df.dropna(subset=["PULocationID"])
-    df = df[df["trip_distance"].between(0.1, 100)]
-    df = df[df["fare_amount"].between(1, 500)]
     # Stream zones plus their neighbours (needed for neighbor_avg_demand).
     df = df[df["PULocationID"].astype(int).isin(config.NYC_DEMAND_ZONES)]
-    if df.empty:
-        return pd.DataFrame(columns=OUTPUT_COLS)
+    # Negative fares are refund/correction rows of trips already recorded.
+    df = df[~(df["fare_amount"] < 0)]
 
     df["tpep_pickup_datetime"] = pd.to_datetime(df["tpep_pickup_datetime"], errors="coerce")
     df["tpep_dropoff_datetime"] = pd.to_datetime(df["tpep_dropoff_datetime"], errors="coerce")
-    df = df.dropna(subset=["tpep_pickup_datetime", "tpep_dropoff_datetime"])
-
-    df["trip_duration"] = (
-        df["tpep_dropoff_datetime"] - df["tpep_pickup_datetime"]
-    ).dt.total_seconds() / 60.0
-    df = df[df["trip_duration"].between(1, 180)]
+    df = df.dropna(subset=["tpep_pickup_datetime"])
 
     # Keep only pickups inside the file's own month (files contain stray timestamps).
     file_year, file_month = map(int, Path(path).stem.split("_")[-1].split("-"))
@@ -46,16 +39,26 @@ def aggregate_file(path: Path) -> pd.DataFrame:
         return pd.DataFrame(columns=OUTPUT_COLS)
 
     df["timestamp"] = df["tpep_pickup_datetime"].dt.floor("h")
-    df["tip_pct"] = df["tip_amount"] / df["fare_amount"] * 100
     df["zone_id"] = df["PULocationID"].astype(int)
+    df["trip_duration"] = (
+        df["tpep_dropoff_datetime"] - df["tpep_pickup_datetime"]
+    ).dt.total_seconds() / 60.0
+    df["tip_pct"] = df["tip_amount"] / df["fare_amount"] * 100
 
-    result = df.groupby(["zone_id", "timestamp"]).agg(
-        trip_count=("zone_id", "size"),
+    # Demand counts every pickup; record-quality filters apply only to the trip averages.
+    counts = df.groupby(["zone_id", "timestamp"]).size().rename("trip_count")
+    clean = df[
+        df["trip_distance"].between(0.1, 100)
+        & df["fare_amount"].between(1, 500)
+        & df["trip_duration"].between(1, 180)
+    ]
+    averages = clean.groupby(["zone_id", "timestamp"]).agg(
         avg_trip_distance=("trip_distance", "mean"),
         avg_trip_duration=("trip_duration", "mean"),
         avg_fare_amount=("fare_amount", "mean"),
         avg_tip_pct=("tip_pct", "mean"),
-    ).reset_index()
+    )
+    result = pd.concat([counts, averages], axis=1).reset_index()
     return result[OUTPUT_COLS]
 
 
