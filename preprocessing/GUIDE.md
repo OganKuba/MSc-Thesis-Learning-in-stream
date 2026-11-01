@@ -16,6 +16,12 @@ python -m yahoo_finance.download  # pobieranie danych osobno (wynik nie jest rep
 python -m nhts.features           # pojedynczy krok
 ```
 
+Walidacja wygenerowanych danych (szczegóły: `validation/README.md`):
+
+```bash
+python -m validation              # 94 testy jakości danych + raport validation/report.md
+```
+
 ---
 
 ## Gdzie to sprawdzić w pracy
