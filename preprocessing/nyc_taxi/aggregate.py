@@ -22,7 +22,8 @@ def aggregate_file(path: Path) -> pd.DataFrame:
     df = df.dropna(subset=["PULocationID"])
     df = df[df["trip_distance"].between(0.1, 100)]
     df = df[df["fare_amount"].between(1, 500)]
-    df = df[df["PULocationID"].astype(int).isin(config.NYC_ZONES)]
+    # Stream zones plus their neighbours (needed for neighbor_avg_demand).
+    df = df[df["PULocationID"].astype(int).isin(config.NYC_DEMAND_ZONES)]
     if df.empty:
         return pd.DataFrame(columns=OUTPUT_COLS)
 

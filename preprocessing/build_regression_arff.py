@@ -10,7 +10,7 @@ NYC_REG_FEATURES = [
     "is_weekend", "is_holiday", "hour_since_midnight",
     "trip_count_lag1", "trip_count_lag2",
     "rolling_mean_4h", "rolling_mean_12h", "rolling_mean_24h",
-    "rolling_std_24h", "zone_type", "neighbor_avg_demand",
+    "rolling_std_24h", "neighbor_avg_demand",
 ]
 
 YAHOO_DROP_COLS = {"Date", "Ticker", "target"}

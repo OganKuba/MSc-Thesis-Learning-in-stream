@@ -15,7 +15,7 @@ _FEATURE_COLS = [
     "trip_count_lag1", "trip_count_lag2",
     "rolling_mean_4h", "rolling_mean_12h", "rolling_mean_24h",
     "rolling_std_24h", "delta_trip_count",
-    "zone_type", "neighbor_avg_demand",
+    "neighbor_avg_demand",
 ]
 
 _US_HOLIDAYS = frozenset([
@@ -89,32 +89,17 @@ def _add_demand_history_features(df: pd.DataFrame, grp) -> pd.DataFrame:
     return df
 
 
-def _neighbor_average_pivot(pivot: pd.DataFrame) -> pd.DataFrame:
-    def _neighbor_avg(row: pd.Series) -> pd.Series:
-        result = {}
-        for zone in pivot.columns:
-            neighbors = config.ZONE_NEIGHBORS.get(int(zone), [])
-            avail = [n for n in neighbors if n in pivot.columns]
-            result[zone] = row[avail].mean() if avail else float("nan")
-        return pd.Series(result)
-
-    return pivot.apply(_neighbor_avg, axis=1)
-
-
-def _add_zone_features(df: pd.DataFrame) -> pd.DataFrame:
-    df["zone_type"] = df["zone_id"].map(config.ZONE_TYPE).astype("int8")
-
-    pivot = df.pivot_table(
-        index="timestamp", columns="zone_id", values="trip_count", aggfunc="sum"
+def _neighbor_demand(df: pd.DataFrame) -> pd.DataFrame:
+    """Mean trip_count of each stream zone's touching zones at the same hour (no pickups = 0)."""
+    pivot = df.pivot_table(index="timestamp", columns="zone_id", values="trip_count", aggfunc="sum")
+    pivot = pivot.reindex(columns=config.NYC_DEMAND_ZONES).fillna(0.0)
+    neighbor = pd.DataFrame(
+        {z: pivot[config.ZONE_NEIGHBORS[z]].mean(axis=1) for z in config.NYC_ZONES},
+        index=pivot.index,
     )
-    neighbor_pivot = _neighbor_average_pivot(pivot)
-    neighbor_long = (
-        neighbor_pivot.reset_index()
-        .melt(id_vars="timestamp", var_name="zone_id", value_name="neighbor_avg_demand")
-    )
-    neighbor_long["zone_id"] = neighbor_long["zone_id"].astype(int)
-    df = df.merge(neighbor_long, on=["timestamp", "zone_id"], how="left")
-    return df
+    long = neighbor.rename_axis(columns="zone_id").stack().rename("neighbor_avg_demand").reset_index()
+    long["zone_id"] = long["zone_id"].astype(int)
+    return long
 
 
 def _add_target(df: pd.DataFrame, grp) -> pd.DataFrame:
@@ -135,12 +120,15 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     _validate_input(df)
 
     df = _prepare_frame(df)
+    # Neighbour demand uses all aggregated zones; the stream keeps only NYC_ZONES.
+    neighbor_demand = _neighbor_demand(df)
+    df = df[df["zone_id"].isin(config.NYC_ZONES)].reset_index(drop=True)
     df = _add_time_features(df)
 
     # grp is bound to the pre-merge frame; the left merge keeps row order, so indices still align.
     grp = df.groupby("zone_id")["trip_count"]
     df = _add_demand_history_features(df, grp)
-    df = _add_zone_features(df)
+    df = df.merge(neighbor_demand, on=["timestamp", "zone_id"], how="left")
     df = _add_target(df, grp)
     df = _drop_warmup_rows(df)
     df = df.dropna(subset=_FEATURE_COLS)
