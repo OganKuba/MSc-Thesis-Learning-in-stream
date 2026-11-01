@@ -130,6 +130,10 @@ def compute_all_features() -> pd.DataFrame:
         raise RuntimeError("No ticker produced valid features.")
 
     combined = pd.concat(frames, ignore_index=True)
+    # Keep only days with every ticker, so each day is exactly one block of N rows (labels are released per day).
+    n_tickers = combined["Ticker"].nunique()
+    complete = combined.groupby("Date")["Ticker"].transform("nunique") == n_tickers
+    combined = combined[complete]
     combined = combined.sort_values(["Date", "Ticker"]).reset_index(drop=True)
 
     os.makedirs(config.YAHOO_FEATURES.parent, exist_ok=True)

@@ -309,7 +309,7 @@ public final class RegressionExperimentRunner {
 
                 pendingFull.add(x);
                 pendingInst.add(inst);
-                if (pendingFull.size() >= batch) {
+                if ((collected + m) % batch == 0) {  // aligned to the absolute row index, warm-up included
                     for (int i = 0; i < pendingFull.size(); i++) {
                         if (meanBaseline) { meanSum += pendingFull.get(i).classValue(); meanCnt++; }
                         else if (srpReg) srp.train(pendingFull.get(i));

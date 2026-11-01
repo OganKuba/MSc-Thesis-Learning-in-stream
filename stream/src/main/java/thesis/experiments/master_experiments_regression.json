@@ -11,7 +11,7 @@
   "datasets": [
     { "name": "HyperplaneReg-Low",  "type": "synth_hyperplane_reg", "d": 10, "drift_features": 0, "speed": 0.0,    "sigma": 0.05, "n": 100000 },
     { "name": "HyperplaneReg-High", "type": "synth_hyperplane_reg", "d": 10, "drift_features": 5, "speed": 0.001,  "sigma": 0.05, "n": 100000 },
-    { "name": "YahooFinance", "type": "arff", "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/yahoo_finance/data/arff/yahoo_finance_reg.arff", "max_instances": 100000 },
+    { "name": "YahooFinance", "type": "arff", "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/yahoo_finance/data/arff/yahoo_finance_reg.arff", "label_batch": 80, "max_instances": 100000 },
     { "name": "NYCTaxi",      "type": "arff", "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/nyc_taxi/data/arff/nyc_taxi_reg.arff", "label_batch": 20,           "max_instances": 100000 }
   ],
   "variants": [

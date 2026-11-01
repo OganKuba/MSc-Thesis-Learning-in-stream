@@ -125,7 +125,9 @@
         {
           "name": "YahooFinance",
           "type": "arff",
-          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/yahoo_finance/data/arff/yahoo_finance.arff"
+          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/yahoo_finance/data/arff/yahoo_finance.arff",
+          "label_batch": 80,
+          "persistence_lag": 80
         },
         {
           "name": "NYCTaxi",
@@ -405,7 +407,9 @@
         {
           "name": "YahooFinance",
           "type": "arff",
-          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/yahoo_finance/data/arff/yahoo_finance.arff"
+          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/yahoo_finance/data/arff/yahoo_finance.arff",
+          "label_batch": 80,
+          "persistence_lag": 80
         },
         {
           "name": "NYCTaxi",

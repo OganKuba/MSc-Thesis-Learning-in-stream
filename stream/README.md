@@ -62,7 +62,9 @@ Per-dataset protocol keys (default 1 = plain test-then-train, previous-row NoCha
 - `label_batch` — rows per time step; all rows of a step are predicted before any of their labels
   is used for training, detection or selection (delayed labels). NYCTaxi: 20 (one row per zone per hour).
 - `persistence_lag` — rows back to the same entity's previous label, used by NoChange and temporal
-  kappa. NYCTaxi: 20 (same zone, previous hour). Both must equal the number of NYC zones.
+  kappa. NYCTaxi: 20 (same zone, previous hour); YahooFinance: 80 (same ticker, previous day).
+  Both must equal the number of entities per time step; steps are aligned to the absolute row
+  index (warm-up included), so the stream must be a complete entity x time grid.
 
 ## Outputs (`results/`)
 
