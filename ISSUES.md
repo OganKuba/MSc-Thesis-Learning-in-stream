@@ -13,6 +13,7 @@ Dla każdego problemu: opis, dowód, decyzja, co trzeba zmienić i co trzeba prz
 | D4 | NYC Taxi | `ZONE_TYPE`: kategorie umowne | nie | do decyzji przy D1 | 🟡 |
 | D10 | NYC Taxi | Brak wierszy dla godzin bez kursów → lagi/okna/mediana liczone po wierszach, nie po godzinach (5 stref ma 58–83% brakujących godzin) | **tak, krytyczne** (NYC E1, E3, E6) | do poprawy razem z D1 | 🔴 |
 | D11 | NYC Taxi | Drobne: DST, `hour_since_midnight` = godzina, `avg_tip_pct` zaniżony przez gotówkę | małe | opcjonalnie | 🟡 |
+| D12 | NYC Taxi | `trip_count` liczony po filtrach jakości rekordu (dystans, opłata, czas) zamiast z wszystkich odbiorów | małe (2–4% kursów) | poprawić razem z D10 | 🔴 |
 | D5 | NHTS | `trip_purpose` dla edycji 2009 źle zakodowany lub imputowany | tak (NHTS w E1, E3) | otwarta | 🟡 |
 | D6 | NHTS | **Target `mode_target` źle zakodowany**: kody `TRPTRANS` znaczą co innego w każdej edycji | **tak, krytyczne** (NHTS w E1, E3) | do poprawy | 🔴 |
 | D7 | Yahoo (i NYC) | Przeciek etykiet między wierszami z tej samej daty/godziny w strumieniu | **tak** (Yahoo E1, E3, E6; NYC E1, E3) | do decyzji | 🟡 |
@@ -196,12 +197,28 @@ Zmienia to liczbę instancji (dziś 405 306), więc trzeba poprawić §3.4.2 i T
   - usuwają 2–4% kursów, głównie ujemne opłaty (zwroty i anulacje), zerowy dystans i czas poniżej minuty;
   - około 11% usuniętych to prawdziwe kursy z brakującym dystansem;
   - najwięcej traci strefa 168 (66–80% zostaje), bo ma bardzo mało kursów.
-  - Ewentualnie: `trip_count` liczyć **przed** filtrami dystansu i opłaty (to popyt, a nie jakość rekordu), a filtry stosować tylko do średnich `avg_*`.
+  - Liczenie `trip_count` przed filtrami: zob. **D12**.
 - **Przypisanie do godziny jest poprawne:** `dt.floor("h")`, więc kurs z 10:59 trafia do godziny 10:00. Liczy się według czasu odbioru, a znaczniki TLC są w czasie lokalnym NY.
 - **DST:** jesienią godzina 01:00 występuje dwa razy i jest sklejana w jeden wiersz, a wiosną godziny 02:00 brakuje. To dwie godziny rocznie, pomijalne.
 - `_prepare_frame` ustawia `utc=True` na czasie lokalnym. Godzina się nie przesuwa, ale etykieta strefy czasowej jest błędna. Kosmetyka.
 - `hour_since_midnight = hour + minute/60`, ale minuta to zawsze 0, więc to ta sama wartość co godzina i dubluje `sin_hour`/`cos_hour`.
 - `avg_tip_pct`: napiwki gotówkowe nie są rejestrowane (`tip_amount = 0`), a gotówką płaci 16–20% kursów, więc cecha jest zaniżona i zależy od udziału gotówki.
+
+---
+
+## D12. NYC Taxi: `trip_count` liczony po filtrach 🔴
+
+**Opis.** `aggregate.py` najpierw odrzuca rekordy z dystansem spoza 0.1–100 mil, opłatą spoza 1–500 $ i czasem spoza 1–180 min,
+a dopiero potem liczy `trip_count`. Te filtry dotyczą jakości rekordu, a `trip_count` opisuje popyt (liczbę odbiorów).
+
+**Dowód** (2022-03, 2024-07): filtry usuwają 2–4% kursów w 20 strefach. Około 11% usuniętych to prawdziwe kursy
+(opłata > 0, czas ≥ 1 min) z niezapisanym dystansem (`trip_distance = 0`).
+
+**Poprawka:**
+- `trip_count` liczyć z wszystkich odbiorów w strefie i godzinie: bez filtrów dystansu i opłaty; ewentualnie odrzucić tylko oczywiste duplikaty lub anulacje (ujemna opłata);
+- filtry stosować wyłącznie przy liczeniu średnich `avg_trip_distance`, `avg_trip_duration`, `avg_fare_amount` i `avg_tip_pct`.
+
+**Co wymaga:** zmiana tylko w `aggregate.py`; przeliczenie to samo co D1 i D10 (NYCTaxi w E1, E3 i E6). Zrobić razem z D10.
 
 ---
 
@@ -391,7 +408,7 @@ tabele Nemenyiego i Wilcoxona dla `kappa_temporal` i `recovery_time`). **Opcja:*
 ## Kolejność prac (propozycja)
 1. Zdecydować D3, D4, D5, D7, D8 i D9.
 2. C1: utwardzić `common/arff.py` (hashe obecnych ARFF bez zmian).
-3. Preprocessing: D1, D2, D6, D10 (oraz D3, D4, D5, D7, D8 i D9, jeśli tak zdecydujemy), potem regeneracja ARFF. Zbiory poza NYC i NHTS muszą mieć identyczne hashe.
+3. Preprocessing: D1, D2, D6, D10, D12 (oraz D3, D4, D5, D7, D8 i D9, jeśli tak zdecydujemy), potem regeneracja ARFF. Zbiory poza NYC i NHTS muszą mieć identyczne hashe.
 4. Stream: przeliczenie E1, E3 i E6 do katalogu tymczasowego, porównanie i podmiana `results/`.
 5. Analysis: regeneracja tabel i wykresów, diff z wersją w pracy.
 6. Tekst: T1, T2, T3, opis cech NYC (i NHTS) oraz liczby w rozdziale 4.
