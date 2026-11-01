@@ -4,7 +4,7 @@ import pandas as pd
 
 import config
 
-TRIP_COLS = ["trpmiles", "trvlcmin", "numontrp", "trippurp", "whyto",
+TRIP_COLS = ["trpmiles", "trvlcmin", "numontrp", "whytrp1s",
              "strttime", "tdaydate", "trptrans", "travday"]
 PERSON_COLS = ["r_age", "worker", "driver", "educ"]
 HH_COLS = ["hhsize", "hhvehcnt", "urbrur", "wrkcount"]
@@ -19,8 +19,8 @@ FILE_NAMES = {
     2022: {"trip": "tripv2pub.csv", "person": "perv2pub.csv", "hh": "hhv2pub.csv"},
 }
 
-# 2009 uses different names for purpose and duration.
-RENAME = {2009: {"whytrp1s": "trippurp", "trvl_min": "trvlcmin"}}
+# 2009 also has a derived trip time under another name.
+RENAME = {2009: {"trvl_min": "trvlcmin"}}
 
 
 def _find(edition_dir, filename):
@@ -35,7 +35,7 @@ def _read(path, edition):
     df = pd.read_csv(path, low_memory=False)
     df.columns = df.columns.str.lower()
     df = df.rename(columns=RENAME.get(edition, {}))
-    # Renaming can collide with an existing column (2009 has trippurp+whytrp1s, trvlcmin+trvl_min); keep the first.
+    # Renaming can collide with an existing column (2009 has trvlcmin and trvl_min); keep the first.
     return df.loc[:, ~df.columns.duplicated()]
 
 

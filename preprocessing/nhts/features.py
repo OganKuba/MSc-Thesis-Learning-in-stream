@@ -17,24 +17,30 @@ _SKIP_IS_ANSWER = {"worker", "driver", "educ"}
 
 # Raw columns parsed as numbers; NHTS missing codes become NaN.
 _NUMERIC_COLS = [
-    "trpmiles", "trvlcmin", "numontrp", "whyto", "trippurp", "strttime", "travday",
+    "trpmiles", "trvlcmin", "numontrp", "whytrp1s", "strttime", "travday",
     "r_age", "worker", "driver", "educ", "hhsize", "hhvehcnt", "urbrur", "wrkcount",
 ]
 
-# WHYTO code -> purpose bucket (1..9).
-_WHYTO_BUCKET = {
-    1: 1, 2: 2, 3: 2, 4: 2, 5: 6,
-    6: 7, 7: 9, 8: 3, 9: 3, 10: 3,
-    11: 4, 12: 4, 13: 5, 14: 4, 15: 6,
-    16: 6, 17: 6, 18: 8, 19: 6, 97: 9,
+# WHYTRP1S (same codes in 2009, 2017 and 2022) -> purpose category 1..9.
+# 60 "family/personal business" exists only in 2009; later editions count it under 40 "shopping/errands".
+_PURPOSE_CATEGORY = {
+    1: 1,          # home
+    10: 2,         # work
+    20: 3,         # school / daycare / religious
+    30: 4,         # medical / dental
+    40: 5, 60: 5,  # shopping / errands (+ 2009 family business)
+    50: 6,         # social / recreational
+    70: 7,         # transport someone
+    80: 8,         # meals
+    97: 9,         # other
 }
 
 _NUMERIC_FEATURES = [
-    "trip_distance", "trip_duration", "num_persons", "trip_purpose",
+    "trip_distance", "trip_duration", "num_persons",
     "departure_hour", "day_of_week", "hh_size", "hh_vehicles",
     "hh_workers", "avg_speed", "urban_x_vehicles",
 ]
-_CATEGORICAL_FEATURES = ["age_group", "worker", "driver", "education", "urban_rural"]
+_CATEGORICAL_FEATURES = ["trip_purpose", "age_group", "worker", "driver", "education", "urban_rural"]
 
 OUTPUT_COLS = [
     "trip_distance", "trip_duration", "num_persons", "trip_purpose",
@@ -73,11 +79,7 @@ def _add_trip_features(df):
     df["trip_distance"] = df["trpmiles"].clip(0, 200)
     df["trip_duration"] = df["trvlcmin"].clip(0, 300)
     df["num_persons"] = df["numontrp"].clip(1, 20)
-    # WHYTO bucket; falls back to TRIPPURP when it is a valid code 1..10.
-    trippurp = df["trippurp"]
-    df["trip_purpose"] = df["whyto"].map(_WHYTO_BUCKET).fillna(
-        trippurp.where((trippurp >= 1) & (trippurp <= 10))
-    )
+    df["trip_purpose"] = df["whytrp1s"].map(_PURPOSE_CATEGORY)
     df["departure_hour"] = (df["strttime"] // 100).clip(0, 23)
     df["day_of_week"] = df["travday"]
     return df
