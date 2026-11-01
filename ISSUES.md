@@ -1,0 +1,170 @@
+# Znalezione błędy i rozbieżności
+
+Rejestr problemów wykrytych podczas refaktoru i weryfikacji kodu względem pracy (`main.tex`).
+Dla każdego problemu: opis, dowód, decyzja, co trzeba zmienić i co trzeba przeliczyć.
+
+**Statusy:** 🔴 do zrobienia · 🟡 decyzja otwarta · 🟢 zrobione
+
+| ID | Obszar | Problem | Wpływ na wyniki | Decyzja | Status |
+|---|---|---|---|---|---|
+| D1 | NYC Taxi | `ZONE_NEIGHBORS` nie jest sąsiedztwem geograficznym | tak (NYCTaxi w E1, E3, E6) | poprawić dane | 🔴 |
+| D2 | NYC Taxi | Złe nazwy 7 stref w komentarzach `config.py` | nie | poprawić razem z D1 | 🔴 |
+| D3 | NYC Taxi | `neighbor_avg_demand` używa popytu z tej samej godziny `t` | tak (szczególnie E6) | do decyzji przy D1 | 🟡 |
+| D4 | NYC Taxi | `ZONE_TYPE`: kategorie umowne | nie | do decyzji przy D1 | 🟡 |
+| D5 | NHTS | `trip_purpose` dla edycji 2009 źle zakodowany lub imputowany | tak (NHTS w E1, E3) | otwarta | 🟡 |
+| T1 | NHTS, tekst | Praca mówi o dołączeniu `vehpub`, kod tego nie robi | nie | poprawić tekst | 🔴 |
+| T2 | Stream, tekst | Opis `PerFeatureKSWIN`/`KSWINSingleFeature` niezgodny z kodem | nie | poprawić tekst | 🔴 |
+| A1 | Analysis | Rys. 4.6 (`e1_feature_importance_warmup`) poza pipeline | nie | otwarta | 🟡 |
+| A2 | Analysis | `e5_alarm_effectiveness.pdf` niedeterministyczny (jitter) | nie (tylko wygląd) | otwarta | 🟡 |
+| A3 | Analysis | Artefakty generowane, ale nieużywane w pracy | nie | otwarta | 🟡 |
+
+---
+
+## D1. NYC Taxi: sąsiedztwo stref nie jest geograficzne 🔴
+
+**Opis.** `preprocessing/config.py` → `ZONE_NEIGHBORS` (wprowadzone w commicie `932523c`). Cecha `neighbor_avg_demand`
+(`nyc_taxi/features.py`, `_neighbor_average_pivot`) to średni `trip_count` stref z tej listy. Lista wygląda na zbudowaną
+według błędnych nazw stref (D2), więc łączy strefy odległe od siebie.
+
+**Dowód** (nazwy według oficjalnego `taxi_zone_lookup.csv` TLC):
+
+| Strefa | „Sąsiedzi” w kodzie | Problem |
+|---|---|---|
+| 161 Midtown Center | 163, 170, 230, **119 Highbridge (Bronx)** | Bronx nie graniczy z Midtown |
+| 163 Midtown North | 161, 170, 230, **37 Bushwick South (Brooklyn)**, **114 Greenwich Village South** | Brooklyn i dolny Manhattan |
+| 119 Highbridge (Bronx) | 42, **62 Crown Heights S. (Brooklyn)**, **161 Midtown**, **100 Garment**, **148 LES** | prawie nic nie sąsiaduje |
+| 132 JFK ↔ 138 LaGuardia | siebie nawzajem | ok. 15 km, nie graniczą |
+
+**Rozbieżność z pracą:**
+- `main.tex:2622` mówi o *„average demand of geographically neighbouring zones”*;
+- `main.tex:2849–2851` mówi o *„demand of nearby regions”*;
+- Tab. 3.6 (s. 69) ma wiersz *„Spatial context … neighbouring-zone avg demand”*.
+
+**Decyzja:** poprawić dane, bo samochody się nie teleportują.
+
+**Poprawka (plan):**
+1. Pobrać oficjalny shapefile stref TLC (`taxi_zones.zip`) i zapisać go w `preprocessing/nyc_taxi/data/raw/`.
+2. Policzyć sąsiedztwo: strefy, których poligony się stykają (`touches` / wspólna granica). Wynik zapisać jako stały słownik w `config.py`, wygenerowany skryptem, żeby był odtwarzalny.
+   - Potrzebny jest `geopandas` albo `shapely` z `pyshp`. Trzeba je dopisać do `preprocessing/requirements.txt`.
+3. **Problem:** wśród 20 wybranych stref wiele nie ma żadnego sąsiada (np. JFK, LaGuardia, Bushwick, Highbridge). Rekomendowane rozwiązanie:
+   - sąsiedztwo liczyć na **pełnej mapie** (wszystkie około 263 strefy);
+   - `nyc_taxi/aggregate.py` agreguje popyt także w strefach sąsiednich, a nie tylko w `NYC_ZONES`;
+   - wiersze strumienia nadal dotyczą tylko 20 stref, a `neighbor_avg_demand` to średnia ze wszystkich prawdziwych sąsiadów.
+   - Surowe pliki są lokalnie: 36 plików `yellow_tripdata_2022-01 … 2024-12.parquet` w `nyc_taxi/data/raw/nyc_taxi/`, więc nie trzeba niczego pobierać ponownie.
+   - Alternatywa: sąsiedztwo tylko w obrębie 20 stref. Jest prostsza, ale część stref dostanie NaN, imputowany potem medianą.
+4. Lotniska: przy podejściu z pełną mapą dostaną swoich prawdziwych sąsiadów (np. JFK – Jamaica Bay, South Jamaica). Nie trzeba ich obsługiwać osobno.
+
+**Co wymaga:**
+- **Preprocessing:** nowe `nyc_taxi_aggregated.csv`, `nyc_taxi_features.csv`, `nyc_taxi.arff` i `nyc_taxi_reg.arff` (`build_regression_arff.py` używa `neighbor_avg_demand`).
+- **Stream:** przeliczenie wszystkiego, co używa NYCTaxi:
+  - **E1:** 8 wariantów × 5 seedów;
+  - **E3:** 10 wariantów × 5 seedów;
+  - **E6:** 5 wariantów × 5 seedów.
+
+  E2, E4 i E5 nie używają NYCTaxi.
+
+  Testy Friedmana, Nemenyiego i Wilcoxona liczone są dla całego bloku, więc E1 i E3 trzeba przeliczyć **w całości** albo przeliczyć NYCTaxi osobno i ponownie policzyć testy dla bloku. Przebiegi są deterministyczne: liczyć do katalogu tymczasowego, porównać i dopiero potem podmienić.
+- **Analysis:** regeneracja tabel i wykresów E1, E3, E6 i cross. Dotknięte: Tab. 4.1–4.5, 4.11–4.16, 4.33, 4.34, tabele w Dodatku C.1, C.3, C.6, Rys. 4.16 (`e3_kappa_timeseries_NYCTaxi`), Rys. 4.18 (`e3_importance_evolution_NYCTaxi`), 4.31–4.33.
+- **Tekst:** zaktualizować liczby dla NYCTaxi w rozdziale 4 i wnioski, jeśli się zmienią. Tab. 3.6 i Dodatek A.2 (Tab. 1.1): opis cechy.
+- **Weryfikacja:** zbiory poza NYCTaxi muszą wyjść identyczne (diff CSV bez kolumn czasowych i pamięciowych).
+
+---
+
+## D2. NYC Taxi: złe nazwy stref w komentarzach 🔴
+
+`preprocessing/config.py`, komentarze przy `NYC_ZONES`. Same numery stref (dane) są prawidłowe.
+
+| ID | W komentarzu | Faktycznie (TLC) |
+|---|---|---|
+| 37 | Central Harlem | Bushwick South (Brooklyn) |
+| 42 | Central Park | Central Harlem North (Manhattan) |
+| 62 | Crown Heights North | Crown Heights South (Brooklyn) |
+| 114 | Inwood Hill Park | Greenwich Village South (Manhattan) |
+| 119 | Kips Bay | Highbridge (Bronx) |
+| 168 | Meatpacking/West Village West | Mott Haven/Port Morris (Bronx) |
+| 169 | Midwood | Mount Hope (Bronx) |
+
+**Poprawka:** poprawić komentarze razem z D1. Praca nie wymienia nazw stref, więc nic w tekście się nie zmienia.
+
+---
+
+## D3. NYC Taxi: `neighbor_avg_demand` z tej samej godziny `t` 🟡
+
+**Opis.** Wszystkie cechy historyczne używają `shift(1)` (komentarz w kodzie: *„so the current hour never leaks in”*), ale
+`neighbor_avg_demand` bierze `trip_count` sąsiadów z **tej samej** godziny `t` (`_add_zone_features`, pivot bez przesunięcia).
+
+**Praca to opisuje:** `main.tex:2849–2850` mówi *„a per-timestamp cross-zone average at the same t, not a temporal lag”*.
+Kod jest więc zgodny z tekstem, ale metodologicznie jest to informacja niedostępna w chwili predykcji.
+
+**Ryzyko:**
+- **E6 (regresja `trip_count`):** popyt sąsiadów w chwili `t` silnie przewiduje własny popyt w chwili `t`, więc R² dla NYCTaxi może być zawyżone.
+- **Klasyfikacja:** wpływ mniejszy, ale ten sam mechanizm.
+
+**Do decyzji przy D1:**
+- (a) zostawić „same t” jak opisano w pracy;
+- (b) zmienić na `shift(1)` (popyt sąsiadów z poprzedniej godziny), co jest spójne z pozostałymi cechami. Wymaga zmiany `main.tex:2849–2851`.
+
+Rekomendacja: (b). Przy D1 i tak przeliczamy wszystko z NYCTaxi, więc ta zmiana nic nie kosztuje dodatkowo.
+
+---
+
+## D4. NYC Taxi: kategorie `ZONE_TYPE` 🟡
+
+Liczności 7/2/5/6 zgadzają się z `main.tex:2602`, ale podział jest umowny:
+- Greenwich Village South (Manhattan, Yellow Zone) jest w grupie „residential”;
+- Central Harlem North, Washington Heights South oraz strefy z Bronksu i Brooklynu są w grupie „suburban”.
+
+**Do decyzji przy D1:** zostawić podział i opisać w pracy kryterium albo oprzeć go na kategorii TLC
+(`service_zone`: Yellow Zone / Boro Zone / Airports). Zmiana kategorii zmienia cechę `zone_type`, więc trzeba przeliczyć to samo co w D1.
+
+---
+
+## D5. NHTS: `trip_purpose` dla edycji 2009 🟡
+
+**Opis.** Edycja 2009 to 1 041 075 z około 1,99 mln wierszy strumienia NHTS (około 52%).
+- `WHYTO` w 2009 ma grupowane kody (1, 10–14, 20–24, 30, 40–43, 50–55, 60–65, 70–73, 80–83, 97), a `_WHYTO_BUCKET` jest zrobiony pod kody z 2017 (1–19, 97).
+- **55% wierszy z 2009** nie ma dopasowania. Zapasowe źródło `trippurp` zawiera tekst (`NHB`, `HBSHOP`, `HBO`, `HBSOCREC`, `HBW`), więc też nie działa i te wiersze dostają medianę.
+- **Pozostałe około 45%** (kody 1, 10–14, 97) trafia do słownika przypadkiem, ale znaczy co innego. Na przykład 10–14 to w 2009 cele związane z pracą. Trzeba to potwierdzić w codebooku NHTS 2009.
+- Edycje 2017 i 2022 są poprawne (0% braków).
+
+**Skutek:** cecha nic nie znaczy w ponad połowie strumienia, a na granicy 2009→2017 pojawia się sztuczna zmiana rozkładu. To dryf wynikający z przetwarzania, a nie z danych.
+
+**Opcje:**
+- (a) mapowanie kodów 2009 (`WHYTO` z codebooka) na te same grupy 1–9;
+- (b) tylko tekst: opisać w §3.4.3 i §3.16.1.
+
+**Co wymaga (a):** nowe `nhts_features.csv` i `nhts.arff`, przeliczenie NHTS w **E1 i E3**, regeneracja tabel E1, E3 i cross oraz Rys. 4.2 (`e1_kappa_timeseries_NHTS`) i Rys. 4.18 (`e3_importance_evolution_NHTS`).
+Warto zrobić razem z D1, w jednym przeliczeniu E1 i E3.
+
+---
+
+## T1. NHTS: `vehpub` 🔴
+`main.tex:2659` mówi, że tabela pojazdów jest dołączana. `nhts/load.py` wczytuje tylko trip, person i household.
+**Poprawka:** usunąć tę wzmiankę z tekstu. Wyniki się nie zmieniają.
+
+## T2. Stream: opis detekcji Level 2 🔴
+`main.tex:3339` mówi, że `PerFeatureKSWIN` używa `KSWINSingleFeature` dla każdej cechy. W kodzie `TwoLevelDriftDetector`
+wywołuje `PerFeatureKSWIN.testWindows` (test KS między oknem referencyjnym a oknem po alarmie) i z `KSWINSingleFeature` nie korzysta.
+**Poprawka:** dopasować zdanie do kodu. Wyniki się nie zmieniają.
+
+---
+
+## A1. Rys. 4.6 poza pipeline 🟡
+`e1_feature_importance_warmup.pdf` tworzy skrypt `generate_e1_warmup_figure.py` w folderze pracy, z ręcznie wyeksportowanego CSV.
+**Opcja:** przenieść go do `analysis/experiments/e1.py`.
+
+## A2. `e5_alarm_effectiveness.pdf` niedeterministyczny 🟡
+Losowy jitter punktów zmienia plik przy każdym uruchomieniu. **Opcja:** ustawić stały seed (`np.random.default_rng(0)`).
+
+## A3. Nieużywane artefakty 🟡
+Lista jest w raporcie z refaktoru analysis (m.in. `e3_timelines/*`, `cross_rq_summary`, `tab_e1/e2_avg_ranks_kappa`,
+tabele Nemenyiego i Wilcoxona dla `kappa_temporal` i `recovery_time`). **Opcja:** usunąć albo wyłączyć w `config.PER_DATASET_FIGURES`.
+
+---
+
+## Kolejność prac (propozycja)
+1. Zdecydować D3, D4 i D5.
+2. Preprocessing: D1, D2 (oraz D3, D4 i D5, jeśli tak zdecydujemy), potem regeneracja ARFF. Zbiory poza NYC i NHTS muszą mieć identyczne hashe.
+3. Stream: przeliczenie E1, E3 i E6 do katalogu tymczasowego, porównanie i podmiana `results/`.
+4. Analysis: regeneracja tabel i wykresów, diff z wersją w pracy.
+5. Tekst: T1, T2, opis cech NYC (i NHTS) oraz liczby w rozdziale 4.
