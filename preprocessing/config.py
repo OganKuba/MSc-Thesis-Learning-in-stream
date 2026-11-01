@@ -69,6 +69,7 @@ NYC_DEMAND_ZONES = sorted(set(NYC_ZONES).union(*ZONE_NEIGHBORS.values()))
 NYC_YEARS = [2022, 2023, 2024]
 NYC_MONTHS = list(range(1, 13))
 NYC_TLC_BASE_URL = "https://d37ci6vzurychx.cloudfront.net/trip-data"
+NYC_ZONE_MAP_URL = "https://d37ci6vzurychx.cloudfront.net/misc/taxi_zones.zip"
 
 NHTS_EDITIONS = [2009, 2017, 2022]
 

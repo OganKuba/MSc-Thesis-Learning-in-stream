@@ -4,8 +4,9 @@ import pandas as pd
 import config
 from common.arff import write_numeric_arff
 
-# Causal (shift(1)) features only; the leaky delta_trip_count is excluded.
+# Same causal features as the classification stream (all from hours before t).
 NYC_REG_FEATURES = [
+    "avg_trip_distance_lag1", "avg_trip_duration_lag1", "avg_fare_amount_lag1", "avg_tip_pct_lag1",
     "sin_hour", "cos_hour", "sin_dow", "cos_dow",
     "is_weekend", "is_holiday", "hour_since_midnight",
     "trip_count_lag1", "trip_count_lag2",

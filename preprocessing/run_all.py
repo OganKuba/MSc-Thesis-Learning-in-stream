@@ -1,4 +1,5 @@
 """Offline pipeline (raw files -> CSV -> ARFF). Downloads are separate: python -m <dataset>.download."""
+# NYC zones and neighbours are fixed in nyc_taxi/zones.json; rerun `python -m nyc_taxi.zones` only to rebuild it.
 import build_regression_arff
 from nhts import build_stream as nhts_stream, features as nhts_features, load as nhts_load
 from nyc_taxi import aggregate as nyc_aggregate, build_stream as nyc_stream, features as nyc_features

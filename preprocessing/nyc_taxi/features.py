@@ -27,7 +27,7 @@ _FEATURE_COLS = _LAGGED_AVG_COLS + [
     "is_weekend", "is_holiday", "hour_since_midnight",
     "trip_count_lag1", "trip_count_lag2",
     "rolling_mean_4h", "rolling_mean_12h", "rolling_mean_24h",
-    "rolling_std_24h", "delta_trip_count",
+    "rolling_std_24h",
     "neighbor_avg_demand_lag1",
 ]
 
@@ -105,7 +105,6 @@ def _add_demand_history_features(df: pd.DataFrame, grp) -> pd.DataFrame:
     df["rolling_std_24h"] = grp.transform(
         lambda s: s.shift(1).rolling(24, min_periods=24).std()
     )
-    df["delta_trip_count"] = df["trip_count"] - df["trip_count_lag1"]
     return df
 
 

@@ -4,8 +4,8 @@ import config
 from common.arff import dataframe_to_arff
 from common.io import require_file
 
-# Identifiers, the raw count and its leaky delta (trip_count - lag1) are not features.
-DROP_COLS = ["timestamp", "zone_id", "trip_count", "delta_trip_count"]
+# Identifiers and the raw count (the label is derived from it) are not features.
+DROP_COLS = ["timestamp", "zone_id", "trip_count"]
 
 
 def build_stream() -> None:
