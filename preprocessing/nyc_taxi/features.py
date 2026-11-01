@@ -48,7 +48,7 @@ class _MajorUSHolidays(AbstractHolidayCalendar):
 
 
 def _is_holiday(dt_series: pd.Series) -> pd.Series:
-    days = dt_series.dt.tz_localize(None).dt.normalize()
+    days = dt_series.dt.normalize()
     holidays = _MajorUSHolidays().holidays(start=days.min(), end=days.max())
     return days.isin(holidays).astype("int8").to_numpy()
 
@@ -62,7 +62,7 @@ def _validate_input(df: pd.DataFrame) -> None:
 
 def _prepare_frame(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
-    df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
+    df["timestamp"] = pd.to_datetime(df["timestamp"])  # local NYC time, as in the TLC files
     return df.sort_values(["zone_id", "timestamp"]).reset_index(drop=True)
 
 
@@ -84,7 +84,7 @@ def _add_time_features(df: pd.DataFrame) -> pd.DataFrame:
     df["cos_dow"] = np.cos(2 * np.pi * dow / 7)
     df["is_weekend"] = (dow >= 5).astype("int8")
     df["is_holiday"] = _is_holiday(dt)
-    df["hour_since_midnight"] = (hour + dt.dt.minute / 60).astype("float32")
+    df["hour_since_midnight"] = hour.astype("float32")  # rows are whole hours
     return df
 
 

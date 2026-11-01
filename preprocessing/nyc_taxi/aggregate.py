@@ -16,7 +16,7 @@ def aggregate_file(path: Path) -> pd.DataFrame:
     """Aggregate one monthly TLC file per (zone, hour): demand from all pickups, averages from clean records."""
     df = pd.read_parquet(path, columns=[
         "tpep_pickup_datetime", "tpep_dropoff_datetime",
-        "PULocationID", "trip_distance", "fare_amount", "tip_amount",
+        "PULocationID", "trip_distance", "fare_amount", "tip_amount", "payment_type",
     ])
 
     df = df.dropna(subset=["PULocationID"])
@@ -43,7 +43,8 @@ def aggregate_file(path: Path) -> pd.DataFrame:
     df["trip_duration"] = (
         df["tpep_dropoff_datetime"] - df["tpep_pickup_datetime"]
     ).dt.total_seconds() / 60.0
-    df["tip_pct"] = df["tip_amount"] / df["fare_amount"] * 100
+    # Tips are recorded only for card payments (payment_type 1); cash trips would read as 0%.
+    df["tip_pct"] = (df["tip_amount"] / df["fare_amount"] * 100).where(df["payment_type"] == 1)
 
     # Demand counts every pickup; record-quality filters apply only to the trip averages.
     counts = df.groupby(["zone_id", "timestamp"]).size().rename("trip_count")
