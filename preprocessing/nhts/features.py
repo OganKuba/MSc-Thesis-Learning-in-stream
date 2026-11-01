@@ -88,8 +88,12 @@ def _add_person_features(df):
     df["age_group"] = pd.cut(age, bins=_AGE_BINS, labels=_AGE_LABELS, right=True).astype("Int16")
     df["worker"] = _binary(df["worker"])  # skip code -1 -> 0
     df["driver"] = _binary(df["driver"])  # skip code -1 -> 0
-    # 0 = not applicable (child), 1..5 = education level.
-    df["education"] = df["educ"].clip(1, 5).where(df["educ"] != _SKIP_CODE, 0)
+    # 0 = not applicable (child), 1..5 = education level on the 2009/2017 scale (2022 recoded from 1..8).
+    educ = df["educ"]
+    is_2022 = pd.to_numeric(df["edition_year"], errors="coerce").eq(2022)
+    educ = educ.where(~is_2022 | ~educ.isin(config.NHTS_EDUC_2022_TO_COMMON.keys()),
+                      educ.map(config.NHTS_EDUC_2022_TO_COMMON))
+    df["education"] = educ.clip(1, 5).where(educ != _SKIP_CODE, 0)
     return df
 
 

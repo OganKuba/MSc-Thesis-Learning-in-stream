@@ -75,7 +75,7 @@ NHTS_EDITIONS = [2009, 2017, 2022]
 
 # TRPTRANS code -> target class, per edition (codes differ between survey editions).
 # Unlisted codes are dropped: airplane, boat/ferry, golf cart / light electric vehicle, "other".
-# 2009 and 2017 follow the NHTS codebooks; 2022 still to be confirmed against the 2022 codebook.
+# Codes checked against the 2009, 2017 (v1.2) and 2022 (v2.1) public-use codebooks.
 NHTS_MODE_CLASSES = {
     2009: {
         "PRIVATE_VEHICLE": [1, 2, 3, 4, 5, 6, 7, 19],   # car, van, SUV, pickup, other truck, RV, motorcycle, taxi
@@ -92,6 +92,16 @@ NHTS_MODE_CLASSES = {
         "PUBLIC_TRANSIT": [8, 9, 10, 11, 12, 13, 17],    # public/school bus, streetcar, subway, commuter rail, Amtrak, paratransit
         "ACTIVE": [18, 19, 20],                          # bicycle, e-scooter, walk
     },
+}
+
+
+# EDUC: 2009/2017 use 1..5 (<HS, HS/GED, some college/associate, bachelor, graduate); 2022 uses 1..8.
+NHTS_EDUC_2022_TO_COMMON = {
+    1: 1, 2: 1,   # less than high school, some high school without diploma
+    3: 2,         # high school graduate / GED
+    4: 3, 5: 3,   # some college / trade school, associate degree / trade certificate
+    6: 4,         # bachelor's degree
+    7: 5, 8: 5,   # master's, professional / doctorate
 }
 
 
