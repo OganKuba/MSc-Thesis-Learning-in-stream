@@ -10,6 +10,10 @@ _AGE_BINS = [-1, 17, 34, 54, 64, 120]
 _AGE_LABELS = [0, 1, 2, 3, 4]
 
 _MISSING_CODES = [-1, -7, -8, -9]
+# For these person questions -1 is "appropriate skip" (asked only of older respondents, i.e. children),
+# a real answer rather than a missing value: not a worker, not a driver, no education level yet.
+_SKIP_CODE = -1
+_SKIP_IS_ANSWER = {"worker", "driver", "educ"}
 
 # Raw columns parsed as numbers; NHTS missing codes become NaN.
 _NUMERIC_COLS = [
@@ -49,7 +53,8 @@ def _binary(series: pd.Series) -> pd.Series:
 def _clean_numeric_columns(df):
     for col in _NUMERIC_COLS:
         s = pd.to_numeric(df[col], errors="coerce")
-        df[col] = s.mask(s.isin(_MISSING_CODES))
+        missing = [c for c in _MISSING_CODES if not (col in _SKIP_IS_ANSWER and c == _SKIP_CODE)]
+        df[col] = s.mask(s.isin(missing))
     return df
 
 
@@ -81,9 +86,10 @@ def _add_trip_features(df):
 def _add_person_features(df):
     age = df["r_age"].clip(0, 120)
     df["age_group"] = pd.cut(age, bins=_AGE_BINS, labels=_AGE_LABELS, right=True).astype("Int16")
-    df["worker"] = _binary(df["worker"])
-    df["driver"] = _binary(df["driver"])
-    df["education"] = df["educ"].clip(1, 5)
+    df["worker"] = _binary(df["worker"])  # skip code -1 -> 0
+    df["driver"] = _binary(df["driver"])  # skip code -1 -> 0
+    # 0 = not applicable (child), 1..5 = education level.
+    df["education"] = df["educ"].clip(1, 5).where(df["educ"] != _SKIP_CODE, 0)
     return df
 
 
