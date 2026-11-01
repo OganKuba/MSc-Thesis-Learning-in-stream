@@ -8,16 +8,18 @@ from common.io import require_file
 
 _WARMUP_ROWS = 24  # longest rolling window (24h)
 
-# Rows with NaN in any of these are dropped after warm-up.
+# Forecasting setup: every demand feature uses hours before t only.
 _AVG_COLS = ["avg_trip_distance", "avg_trip_duration", "avg_fare_amount", "avg_tip_pct"]
+_LAGGED_AVG_COLS = [f"{c}_lag1" for c in _AVG_COLS]
 
-_FEATURE_COLS = _AVG_COLS + [
+# Rows with NaN in any of these are dropped after warm-up.
+_FEATURE_COLS = _LAGGED_AVG_COLS + [
     "sin_hour", "cos_hour", "sin_dow", "cos_dow",
     "is_weekend", "is_holiday", "hour_since_midnight",
     "trip_count_lag1", "trip_count_lag2",
     "rolling_mean_4h", "rolling_mean_12h", "rolling_mean_24h",
     "rolling_std_24h", "delta_trip_count",
-    "neighbor_avg_demand",
+    "neighbor_avg_demand_lag1",
 ]
 
 _US_HOLIDAYS = frozenset([
@@ -55,10 +57,11 @@ def _prepare_frame(df: pd.DataFrame) -> pd.DataFrame:
     return df.sort_values(["zone_id", "timestamp"]).reset_index(drop=True)
 
 
-def _fill_empty_hour_averages(df: pd.DataFrame) -> pd.DataFrame:
-    # Hours without pickups have no trip averages; carry the zone's last observed values forward.
-    df[_AVG_COLS] = df.groupby("zone_id")[_AVG_COLS].ffill()
-    return df
+def _add_lagged_trip_averages(df: pd.DataFrame) -> pd.DataFrame:
+    """Trip averages of the previous hour; empty hours carry the zone's last observed values."""
+    filled = df.groupby("zone_id")[_AVG_COLS].ffill()
+    df[_LAGGED_AVG_COLS] = filled.groupby(df["zone_id"]).shift(1).to_numpy()
+    return df.drop(columns=_AVG_COLS)
 
 
 def _add_time_features(df: pd.DataFrame) -> pd.DataFrame:
@@ -98,14 +101,14 @@ def _add_demand_history_features(df: pd.DataFrame, grp) -> pd.DataFrame:
 
 
 def _neighbor_demand(df: pd.DataFrame) -> pd.DataFrame:
-    """Mean trip_count of each stream zone's touching zones at the same hour (no pickups = 0)."""
+    """Mean trip_count of each stream zone's touching zones in the previous hour (no pickups = 0)."""
     pivot = df.pivot_table(index="timestamp", columns="zone_id", values="trip_count", aggfunc="sum")
     pivot = pivot.reindex(columns=config.NYC_DEMAND_ZONES).fillna(0.0)
     neighbor = pd.DataFrame(
         {z: pivot[config.ZONE_NEIGHBORS[z]].mean(axis=1) for z in config.NYC_ZONES},
         index=pivot.index,
-    )
-    long = neighbor.rename_axis(columns="zone_id").stack().rename("neighbor_avg_demand").reset_index()
+    ).shift(1)  # hours are a complete grid, so one row = one hour
+    long = neighbor.rename_axis(columns="zone_id").stack().rename("neighbor_avg_demand_lag1").reset_index()
     long["zone_id"] = long["zone_id"].astype(int)
     return long
 
@@ -131,7 +134,7 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     # Neighbour demand uses all aggregated zones; the stream keeps only NYC_ZONES.
     neighbor_demand = _neighbor_demand(df)
     df = df[df["zone_id"].isin(config.NYC_ZONES)].reset_index(drop=True)
-    df = _fill_empty_hour_averages(df)
+    df = _add_lagged_trip_averages(df)
     df = _add_time_features(df)
 
     # grp is bound to the pre-merge frame; the left merge keeps row order, so indices still align.
