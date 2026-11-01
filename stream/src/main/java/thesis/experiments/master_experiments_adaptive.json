@@ -130,7 +130,9 @@
         {
           "name": "NYCTaxi",
           "type": "arff",
-          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/nyc_taxi/data/arff/nyc_taxi.arff"
+          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/nyc_taxi/data/arff/nyc_taxi.arff",
+          "label_batch": 20,
+          "persistence_lag": 20
         },
         {
           "name": "NHTS",
@@ -408,7 +410,9 @@
         {
           "name": "NYCTaxi",
           "type": "arff",
-          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/nyc_taxi/data/arff/nyc_taxi.arff"
+          "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/nyc_taxi/data/arff/nyc_taxi.arff",
+          "label_batch": 20,
+          "persistence_lag": 20
         },
         {
           "name": "NHTS",

@@ -48,6 +48,8 @@ public final class RegressionExperimentRunner {
         public double speed = 0.0;
         public double sigma = 0.05;
         public long maxInstances = -1;
+        // Rows per time step whose targets are revealed together after all of them are predicted (1 = per row).
+        public int labelBatch = 1;
     }
 
     public static final class VariantSpec {
@@ -279,6 +281,10 @@ public final class RegressionExperimentRunner {
             double meanSum = 0; long meanCnt = 0;
             // resource sampling
             double byteSum = 0; long byteCnt = 0, peakBytes = 0;
+            // delayed targets: train only once the whole time step has been predicted
+            int batch = Math.max(1, ds.labelBatch);
+            List<Instance> pendingFull = new ArrayList<>(batch);
+            List<Instance> pendingInst = new ArrayList<>(batch);
 
             while (stream.hasNext() && m < maxN) {
                 Instance x = stream.next();
@@ -301,9 +307,17 @@ public final class RegressionExperimentRunner {
                 seCum += e * e; aeCum += Math.abs(e); sy += yTrue; syy += yTrue * yTrue; m++;
                 seW += e * e; aeW += Math.abs(e); syW += yTrue; syyW += yTrue * yTrue; mw++;
 
-                if (meanBaseline) { meanSum += yTrue; meanCnt++; }
-                else if (srpReg) srp.train(x);
-                else clf.trainOnInstance(inst);
+                pendingFull.add(x);
+                pendingInst.add(inst);
+                if (pendingFull.size() >= batch) {
+                    for (int i = 0; i < pendingFull.size(); i++) {
+                        if (meanBaseline) { meanSum += pendingFull.get(i).classValue(); meanCnt++; }
+                        else if (srpReg) srp.train(pendingFull.get(i));
+                        else clf.trainOnInstance(pendingInst.get(i));
+                    }
+                    pendingFull.clear();
+                    pendingInst.clear();
+                }
 
                 if (mw >= cfg.windowSize) {
                     double denom = syyW - syW * syW / mw;

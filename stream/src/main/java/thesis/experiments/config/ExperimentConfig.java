@@ -45,6 +45,10 @@ public final class ExperimentConfig {
         public double speed = 0.001;
         public int driftFeatures = 5;
         public long maxInstances = -1;
+        // Rows per time step whose labels are revealed together after all of them are predicted (1 = test-then-train per row).
+        public int labelBatch = 1;
+        // Rows back to the same entity's previous label, used by NoChange and temporal kappa (1 = previous row).
+        public int persistenceLag = 1;
 
         public boolean isArff() { return "arff".equalsIgnoreCase(type); }
     }

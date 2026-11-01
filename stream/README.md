@@ -58,6 +58,12 @@ Real datasets are referenced by absolute ARFF paths; on a new machine replace th
 `/home/kubog/MSc-Thesis-Learning-in-stream` prefix with the local clone path.
 Missing ARFF files are skipped (`skip_missing_arff`).
 
+Per-dataset protocol keys (default 1 = plain test-then-train, previous-row NoChange):
+- `label_batch` — rows per time step; all rows of a step are predicted before any of their labels
+  is used for training, detection or selection (delayed labels). NYCTaxi: 20 (one row per zone per hour).
+- `persistence_lag` — rows back to the same entity's previous label, used by NoChange and temporal
+  kappa. NYCTaxi: 20 (same zone, previous hour). Both must equal the number of NYC zones.
+
 ## Outputs (`results/`)
 
 - `runs_raw.csv` — one row per block/dataset/variant/seed

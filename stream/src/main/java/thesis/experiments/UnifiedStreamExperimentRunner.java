@@ -250,9 +250,10 @@ public final class UnifiedStreamExperimentRunner {
             selector.initialize(warmupWindow, warmupLabels);
             importance = new FeatureImportance(numFeatures, wi.v().w1, 0.3, 1e-6);
             buildFullFeatureRankerFromWarmup();
-            model = ComponentFactory.buildModel(wi.v(), selector, header, numClasses, wi.seed(), importance);
+            model = ComponentFactory.buildModel(wi.v(), selector, header, numClasses, wi.seed(), importance,
+                    wi.ds().persistenceLag);
             detector = ComponentFactory.buildDetector(wi.v(), numFeatures);
-            metrics = new MetricsCollector(numClasses, cfg.windowSize, cfg.ramSampleEvery);
+            metrics = new MetricsCollector(numClasses, cfg.windowSize, cfg.ramSampleEvery, wi.ds().persistenceLag);
             metrics.setModelSizeSupplier(model::modelByteSize);
             selectorDrivesModel = !(model instanceof DriftAwareEnsemble);
         }
@@ -288,51 +289,76 @@ public final class UnifiedStreamExperimentRunner {
             }
         }
 
+        /** A predicted row waiting for its label. */
+        private record Pending(Instance x, double[] feats, int yTrue, int yHat, long predictNanos) {}
+
+        private long labeled;
+        private DAARFWrapper daArf;
+        private DAARFWrapper.Counters daArfPrev;
+
+        /**
+         * Prequential loop with delayed labels: every row is predicted on arrival; labels of a time step
+         * (labelBatch rows) are revealed together once all its rows are predicted. labelBatch = 1 is plain
+         * test-then-train.
+         */
         private long runPrequentialLoop() {
             long effMax = effectiveMaxInstances(cfg, wi.ds());
-            DAARFWrapper daArf = (model instanceof DAARFWrapper d) ? d : null;
-            DAARFWrapper.Counters prev = daArf == null ? null : daArf.counters();
+            int batch = Math.max(1, wi.ds().labelBatch);
+            daArf = (model instanceof DAARFWrapper d) ? d : null;
+            daArfPrev = daArf == null ? null : daArf.counters();
+            labeled = warmupCollected;
 
+            List<Pending> pending = new ArrayList<>(batch);
             long n = warmupCollected;
             while (stream.hasMoreInstances() && n < effMax) {
                 Instance x = stream.nextInstance().getData();
-                int yTrue = (int) x.classValue();
                 double[] feats = space.extractFeatures(x);
-                updateFullFeatureRanker(feats, yTrue);
-
-                long stepStart = System.nanoTime();
+                long predictStart = System.nanoTime();
                 int yHat = model.predict(x);
-                long predictNanos = System.nanoTime() - stepStart;
-                double err = (yHat == yTrue) ? 0.0 : 1.0;
-
-                detector.update(err, feats);
-                boolean alarm = detector.isGlobalDriftDetected();
-                Set<Integer> drifting = alarm ? detector.getDriftingFeatureIndices() : Set.of();
-                if (alarm) updateFeatureImportanceFromDetector();
-                selector.update(feats, yTrue, alarm, drifting);
-                model.train(x, yTrue, alarm, drifting);
-                long stepNanos = System.nanoTime() - stepStart;
-
-                metrics.update(yTrue, yHat, predictNanos, stepNanos);
-                if (alarm) metrics.onDriftAlarm();
+                long predictNanos = System.nanoTime() - predictStart;
+                pending.add(new Pending(x, feats, (int) x.classValue(), yHat, predictNanos));
                 n++;
-
-                recorder.onInstance(n, yTrue, yHat,
-                        model.getCurrentSelection(), alarm, drifting, metrics,
-                        selector.lastSelectionTrigger(), selectorDrivesModel);
-                if (alarm) {
-                    recorder.onImportanceSnapshot(n, importance.getImportance(),
-                            selector.getCurrentSelection(), drifting);
-                }
-                if (daArf != null) {
-                    DAARFWrapper.Counters cur = daArf.counters();
-                    if (!cur.equals(prev)) {
-                        recorder.onDAARFEvent(n, cur.minus(prev));
-                        prev = cur;
-                    }
+                if (pending.size() >= batch) {
+                    for (Pending p : pending) learnFromLabel(p);
+                    pending.clear();
                 }
             }
+            for (Pending p : pending) learnFromLabel(p);
             return n;
+        }
+
+        /** Everything that needs the true label: rankers, detector, selector, model, metrics, recorder. */
+        private void learnFromLabel(Pending p) {
+            updateFullFeatureRanker(p.feats(), p.yTrue());
+
+            long stepStart = System.nanoTime();
+            double err = (p.yHat() == p.yTrue()) ? 0.0 : 1.0;
+            detector.update(err, p.feats());
+            boolean alarm = detector.isGlobalDriftDetected();
+            Set<Integer> drifting = alarm ? detector.getDriftingFeatureIndices() : Set.of();
+            if (alarm) updateFeatureImportanceFromDetector();
+            selector.update(p.feats(), p.yTrue(), alarm, drifting);
+            model.train(p.x(), p.yTrue(), alarm, drifting);
+            long stepNanos = p.predictNanos() + (System.nanoTime() - stepStart);
+
+            metrics.update(p.yTrue(), p.yHat(), p.predictNanos(), stepNanos);
+            if (alarm) metrics.onDriftAlarm();
+            labeled++;
+
+            recorder.onInstance(labeled, p.yTrue(), p.yHat(),
+                    model.getCurrentSelection(), alarm, drifting, metrics,
+                    selector.lastSelectionTrigger(), selectorDrivesModel);
+            if (alarm) {
+                recorder.onImportanceSnapshot(labeled, importance.getImportance(),
+                        selector.getCurrentSelection(), drifting);
+            }
+            if (daArf != null) {
+                DAARFWrapper.Counters cur = daArf.counters();
+                if (!cur.equals(daArfPrev)) {
+                    recorder.onDAARFEvent(labeled, cur.minus(daArfPrev));
+                    daArfPrev = cur;
+                }
+            }
         }
 
         private void updateFullFeatureRanker(double[] feats, int classLabel) {

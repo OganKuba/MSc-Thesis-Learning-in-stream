@@ -114,14 +114,14 @@ public final class ComponentFactory {
 
     public static ModelWrapper buildModel(VariantSpec v, FeatureSelector selector,
                                           InstancesHeader header, int numClasses,
-                                          int seed, FeatureImportance importance) {
+                                          int seed, FeatureImportance importance, int persistenceLag) {
         boolean hardFilter = !isNoFeatureSelection(v.selector);
         return switch (v.model.toUpperCase(Locale.ROOT).replace('_', '-')) {
             case "HT" -> new HoeffdingTreeWrapper(selector, header, 200, 0.01, false, seed);
             case "ARF" -> new ARFWrapper(selector, header, v.ensembleSize, v.lambda, false, hardFilter, seed);
             case "SRP" -> new SRPWrapper(selector, header, v.ensembleSize, v.lambda, false, hardFilter, seed);
             case "MAJORITY", "MAJORITYCLASS" -> new MajorityClassWrapper(selector, numClasses);
-            case "NOCHANGE" -> new NoChangeWrapper(selector, numClasses);
+            case "NOCHANGE" -> new NoChangeWrapper(selector, numClasses, persistenceLag);
             case "DA-SRP-A" -> newDASRP(v, selector, header, seed, null, false);
             case "DA-SRP-AB" -> newDASRP(v, selector, header, seed, importance, false);
             case "DA-SRP-ABC" -> newDASRP(v, selector, header, seed, importance, true);

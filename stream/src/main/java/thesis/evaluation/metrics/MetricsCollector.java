@@ -23,13 +23,17 @@ public class MetricsCollector {
     private LongSupplier modelSizeSupplier;
 
     public MetricsCollector(int numClasses, int windowSize, int ramSampleEvery) {
+        this(numClasses, windowSize, ramSampleEvery, 1);
+    }
+
+    public MetricsCollector(int numClasses, int windowSize, int ramSampleEvery, int persistenceLag) {
         if (numClasses < 2) throw new IllegalArgumentException("numClasses must be >= 2");
         if (windowSize < 1) throw new IllegalArgumentException("windowSize must be >= 1");
         if (ramSampleEvery < 1) throw new IllegalArgumentException("ramSampleEvery must be >= 1");
         this.ramSampleEvery = ramSampleEvery;
         this.kappa = new CohenKappa(numClasses, windowSize);
         this.kappaCumulative = new CumulativeKappa(numClasses);
-        this.kappaTemporal = new TemporalKappa(windowSize);
+        this.kappaTemporal = new TemporalKappa(windowSize, persistenceLag);
         this.accuracy = new PrequentialAccuracy(windowSize);
         this.ram = new RAMHours();
         this.ram.start();

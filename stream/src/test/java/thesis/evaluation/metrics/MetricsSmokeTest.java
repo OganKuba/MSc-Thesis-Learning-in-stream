@@ -17,6 +17,8 @@ public class MetricsSmokeTest {
         testTemporalKappaSkipsFirst();
         testTemporalKappaNoChangeBaseline();
         testTemporalKappaSlidingWindow();
+        testTemporalKappaLagUsesSameEntity();
+        testNoChangeLagWithBatchedLabels();
 
         testPrequentialAccuracyWindow();
 
@@ -94,6 +96,39 @@ public class MetricsSmokeTest {
         for (int i = 0; i < 50; i++) t.update(i % 2, i % 2);
         report("Temporal kappa window bounded (count=" + t.getWindowCount() + ")",
                 t.getWindowCount() == 20);
+    }
+
+    /** Three interleaved entities with constant labels: lag 3 references the same entity, lag 1 a different one. */
+    private static void testTemporalKappaLagUsesSameEntity() {
+        TemporalKappa lag1 = new TemporalKappa(100, 1);
+        TemporalKappa lag3 = new TemporalKappa(100, 3);
+        int[] entityLabel = {0, 1, 2};
+        for (int i = 0; i < 60; i++) {
+            int y = entityLabel[i % 3];
+            lag1.update(y, y);
+            lag3.update(y, y);
+        }
+        report("Temporal kappa lag 3 no-change acc = 1 (got=" + lag3.getNoChangeAccuracy() + "), lag 1 = 0 (got="
+                + lag1.getNoChangeAccuracy() + ")",
+                lag3.getNoChangeAccuracy() == 1.0 && lag1.getNoChangeAccuracy() == 0.0);
+    }
+
+    /** NoChange with lag 3 and labels revealed per step of 3 rows predicts each entity's previous label. */
+    private static void testNoChangeLagWithBatchedLabels() {
+        thesis.models.baseline.NoChangeWrapper nc = new thesis.models.baseline.NoChangeWrapper(
+                new thesis.selection.NoFeatureSelection(1), 3, 3);
+        int[] entityLabel = {0, 1, 2};
+        int correct = 0, total = 0;
+        for (int step = 0; step < 10; step++) {
+            int[] pred = new int[3];
+            for (int e = 0; e < 3; e++) pred[e] = nc.predict(null);
+            for (int e = 0; e < 3; e++) {
+                if (step > 0) { total++; if (pred[e] == entityLabel[e]) correct++; }
+                nc.train(null, entityLabel[e]);
+            }
+        }
+        report("NoChange lag 3 with batched labels predicts same entity (" + correct + "/" + total + ")",
+                total > 0 && correct == total);
     }
 
     private static void testPrequentialAccuracyWindow() {
