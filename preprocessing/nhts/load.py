@@ -19,8 +19,9 @@ FILE_NAMES = {
     2022: {"trip": "tripv2pub.csv", "person": "perv2pub.csv", "hh": "hhv2pub.csv"},
 }
 
-# 2009 also has a derived trip time under another name.
-RENAME = {2009: {"trvl_min": "trvlcmin"}}
+# Trip distance column per edition: 2017 TRPMILES is a routed network distance; TRPMILAD is the
+# version adjusted for comparability with earlier surveys. 2009 and 2022 use TRPMILES.
+DISTANCE_COLUMN = {2009: "trpmiles", 2017: "trpmilad", 2022: "trpmiles"}
 
 
 def _find(edition_dir, filename):
@@ -31,12 +32,10 @@ def _find(edition_dir, filename):
     raise FileNotFoundError(f"{filename} not found in {edition_dir}")
 
 
-def _read(path, edition):
+def _read(path):
     df = pd.read_csv(path, low_memory=False)
     df.columns = df.columns.str.lower()
-    df = df.rename(columns=RENAME.get(edition, {}))
-    # Renaming can collide with an existing column (2009 has trvlcmin and trvl_min); keep the first.
-    return df.loc[:, ~df.columns.duplicated()]
+    return df
 
 
 def _select(df, wanted, keys):
@@ -47,9 +46,10 @@ def load_edition(edition):
     edition_dir = config.NHTS_RAW / str(edition)
     files = FILE_NAMES[edition]
 
-    trips = _read(_find(edition_dir, files["trip"]), edition)
-    persons = _read(_find(edition_dir, files["person"]), edition)
-    hh = _read(_find(edition_dir, files["hh"]), edition)
+    trips = _read(_find(edition_dir, files["trip"]))
+    persons = _read(_find(edition_dir, files["person"]))
+    hh = _read(_find(edition_dir, files["hh"]))
+    trips["trpmiles"] = trips[DISTANCE_COLUMN[edition]]
 
     trips["trptrans"] = pd.to_numeric(trips["trptrans"], errors="coerce")
     trips = trips[trips["trptrans"].isin(config.nhts_mode_map(edition).keys())]
