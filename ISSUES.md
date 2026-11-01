@@ -12,6 +12,7 @@ Dla każdego problemu: opis, dowód, decyzja, co trzeba zmienić i co trzeba prz
 | D3 | NYC Taxi | `neighbor_avg_demand` używa popytu z tej samej godziny `t` | tak (szczególnie E6) | do decyzji przy D1 | 🟡 |
 | D4 | NYC Taxi | `ZONE_TYPE`: kategorie umowne | nie | do decyzji przy D1 | 🟡 |
 | D5 | NHTS | `trip_purpose` dla edycji 2009 źle zakodowany lub imputowany | tak (NHTS w E1, E3) | otwarta | 🟡 |
+| D6 | NHTS | **Target `mode_target` źle zakodowany**: kody `TRPTRANS` znaczą co innego w każdej edycji | **tak, krytyczne** (NHTS w E1, E3) | do poprawy | 🔴 |
 | T1 | NHTS, tekst | Praca mówi o dołączeniu `vehpub`, kod tego nie robi | nie | poprawić tekst | 🔴 |
 | T2 | Stream, tekst | Opis `PerFeatureKSWIN`/`KSWINSingleFeature` niezgodny z kodem | nie | poprawić tekst | 🔴 |
 | A1 | Analysis | Rys. 4.6 (`e1_feature_importance_warmup`) poza pipeline | nie | otwarta | 🟡 |
@@ -135,6 +136,48 @@ Liczności 7/2/5/6 zgadzają się z `main.tex:2602`, ale podział jest umowny:
 
 **Co wymaga (a):** nowe `nhts_features.csv` i `nhts.arff`, przeliczenie NHTS w **E1 i E3**, regeneracja tabel E1, E3 i cross oraz Rys. 4.2 (`e1_kappa_timeseries_NHTS`) i Rys. 4.18 (`e3_importance_evolution_NHTS`).
 Warto zrobić razem z D1, w jednym przeliczeniu E1 i E3.
+
+---
+
+## D6. NHTS: target `mode_target` źle zakodowany 🔴 (krytyczne)
+
+**Opis.** `config.py` mapuje `TRPTRANS` na klasy jednym zestawem kodów dla wszystkich edycji:
+1–7 → `PRIVATE_VEHICLE`, 10–16 → `PUBLIC_TRANSIT`, 17–19 → `ACTIVE`. Pozostałe kody (8, 9, 20+, 97) są odrzucane.
+Każda edycja NHTS numeruje jednak środki transportu inaczej.
+
+**Dowód z danych** (`nhts_joined.csv`; mediana prędkości i dystansu dla kodu, policzona tylko na wierszach z dodatnim dystansem i czasem):
+
+| Edycja | Kod | Mediana mph / mil | Najpewniej | Klasa w kodzie |
+|---|---|---|---|---|
+| 2017 | 1 | 2.2 / 0.4 | pieszo | PRIVATE_VEHICLE ❌ |
+| 2017 | 2 | 5.7 / 1.2 | rower | PRIVATE_VEHICLE ❌ |
+| 2017 | 17–18 | 12–22 / 4–7 | taxi, wynajęte auto | ACTIVE ❌ |
+| 2017 | 19 | 301 / 775 | samolot | ACTIVE ❌ |
+| 2022 | 14 | 321 / 1012 | samolot | PUBLIC_TRANSIT ❌ |
+| 2022 | 17 | 22.9 / 7.0 | (do sprawdzenia w codebooku) | ACTIVE ❓ |
+| 2022 | 20 (pieszo?) | — | — | odrzucony ❌ |
+| 2009 | 17–19 | 8–12 / 3–5 | metro, tramwaj, prom | ACTIVE ❌ |
+| 2009 | 23–24 (rower, pieszo?) | — | — | odrzucone ❌ |
+
+W 2009 klasy 1–7 → `PRIVATE_VEHICLE` wyglądają poprawnie (około 22–30 mph).
+
+**Skutek:**
+- Klasa `ACTIVE` w 2009 i 2017 zawiera głównie transport zmotoryzowany, a prawdziwy ruch pieszy i rowerowy z 2009 i 2022 jest odrzucany.
+- W 2017 pieszo i rowerem trafia do `PRIVATE_VEHICLE`.
+- Granice edycji wprowadzają więc sztuczny, ogromny dryf etykiet, który nie ma nic wspólnego z rzeczywistością.
+- Wyniki NHTS w E1 i E3 oraz opis klas w §3.4.3 i Tab. 3.7 są przez to niewiarygodne.
+
+**Poprawka:** osobne mapowanie `TRPTRANS` → klasa dla każdej edycji, według codebooków NHTS 2009, 2017 i 2022
+(`config.py`: słownik `{edycja: {kod: klasa}}`; `nhts/features.py`: `_add_target` mapuje po `edition_year`).
+Kody trzeba potwierdzić w codebookach. Powyższa tabela to wnioski z prędkości, a nie z dokumentacji.
+
+**Co wymaga:**
+- nowe `nhts_features.csv` i `nhts.arff`;
+- przeliczenie NHTS w E1 i E3 (razem z D1 i D5, jednym przebiegiem);
+- regeneracja tabel E1, E3 i cross oraz Rys. 4.2 (`e1_kappa_timeseries_NHTS`) i 4.18 (`e3_importance_evolution_NHTS`);
+- poprawa opisu klas i liczności w §3.4.3, Tab. 3.4 i Tab. 3.7.
+
+Zmieni się też liczba wierszy NHTS, bo ruch pieszy i rowerowy z 2009 i 2022 przestanie być odrzucany.
 
 ---
 
