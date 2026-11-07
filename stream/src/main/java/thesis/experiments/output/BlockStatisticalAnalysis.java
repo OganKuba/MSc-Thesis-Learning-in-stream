@@ -307,18 +307,38 @@ public final class BlockStatisticalAnalysis {
         return out;
     }
 
-    private static double computeRankBiserial(double[] a, double[] b) {
-        int wins = 0, losses = 0, ties = 0;
-        for (int i = 0; i < a.length; i++) {
-            double d = a[i] - b[i];
-            if (d > 0) wins++;
-            else if (d < 0) losses++;
-            else ties++;
+    /**
+     * Matched-pairs rank-biserial correlation r = (T+ - T-) / (T+ + T-), where T+ and T- are the
+     * sums of the ranks of |a - b| over positive and negative differences (zeros dropped, ties get
+     * average ranks). In [-1, 1]; positive means a tends to be larger than b.
+     */
+    static double computeRankBiserial(double[] a, double[] b) {
+        int n = Math.min(a.length, b.length);
+        double[] d = new double[n];
+        int m = 0;
+        for (int i = 0; i < n; i++) {
+            double x = a[i] - b[i];
+            if (Double.isFinite(x) && x != 0.0) d[m++] = x;
         }
-        int total = wins + losses + ties;
-        if (total == 0) return Double.NaN;
-        return (double) (wins - losses) / total;
+        if (m == 0) return Double.NaN;
+        Integer[] order = new Integer[m];
+        for (int i = 0; i < m; i++) order[i] = i;
+        final double[] dd = d;
+        Arrays.sort(order, (p, q) -> Double.compare(Math.abs(dd[p]), Math.abs(dd[q])));
+        double tPlus = 0.0, tMinus = 0.0;
+        int i = 0;
+        while (i < m) {
+            int j = i;
+            while (j + 1 < m && Math.abs(d[order[j + 1]]) == Math.abs(d[order[i]])) j++;
+            double rank = (i + j) / 2.0 + 1.0;
+            for (int k = i; k <= j; k++) {
+                if (d[order[k]] > 0) tPlus += rank; else tMinus += rank;
+            }
+            i = j + 1;
+        }
+        return (tPlus - tMinus) / (tPlus + tMinus);
     }
+
 
 
     private void writeCDDiagram(Path outDir, String blockId, Metric m, List<String> variants,
