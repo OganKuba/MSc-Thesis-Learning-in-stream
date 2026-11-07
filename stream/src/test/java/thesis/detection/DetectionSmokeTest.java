@@ -18,6 +18,9 @@ public class DetectionSmokeTest {
         testAdwinResetClearsState();
         testAdwinRejectsBadDelta();
 
+        testDdmDetectsErrorRateIncrease();
+        testDdmLevel1InTwoLevelDetector();
+
         testKswinSingleDetectsDistributionShift();
         testKswinSingleNoDriftOnStationary();
         testKswinSingleNotReadyBeforeFill();
@@ -202,6 +205,37 @@ public class DetectionSmokeTest {
         boolean threw3 = false;
         try { new PerFeatureKSWIN(5, 0.05, 50, 0.0); } catch (IllegalArgumentException e) { threw3 = true; }
         report("PerFeatureKSWIN rejects bad inputs", threw && threw2 && threw3);
+    }
+
+    private static void testDdmDetectsErrorRateIncrease() {
+        DDMChangeDetector d = new DDMChangeDetector();
+        Random r = new Random(3);
+        int falseAlarms = 0;
+        for (int i = 0; i < 3000; i++) {
+            d.update(r.nextDouble() < 0.1 ? 1.0 : 0.0);
+            if (d.isChangeDetected()) falseAlarms++;
+        }
+        int delay = -1;
+        for (int i = 0; i < 2000; i++) {
+            d.update(r.nextDouble() < 0.5 ? 1.0 : 0.0);
+            if (d.isChangeDetected()) { delay = i; break; }
+        }
+        report("DDM detects error rate 0.1 -> 0.5 (delay " + delay + ", false alarms " + falseAlarms + ")",
+                delay >= 0 && delay < 500 && falseAlarms <= 1);
+    }
+
+    private static void testDdmLevel1InTwoLevelDetector() {
+        TwoLevelDriftDetector.Config c = new TwoLevelDriftDetector.Config(2);
+        c.level1Type = TwoLevelDriftDetector.Level1Type.DDM;
+        TwoLevelDriftDetector t = new TwoLevelDriftDetector(c);
+        Random r = new Random(4);
+        for (int i = 0; i < 3000; i++)
+            t.update(r.nextDouble() < 0.1 ? 1.0 : 0.0, new double[]{r.nextGaussian(), r.nextGaussian()});
+        long before = t.getGlobalAlarms();
+        for (int i = 0; i < 3000; i++)
+            t.update(r.nextDouble() < 0.5 ? 1.0 : 0.0, new double[]{r.nextGaussian(), r.nextGaussian()});
+        report("TwoLevelDriftDetector with DDM raises a global alarm after the change (before "
+                + before + ", after " + t.getGlobalAlarms() + ")", t.getGlobalAlarms() > before);
     }
 
     private static void report(String name, boolean ok) {

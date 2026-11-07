@@ -8,7 +8,7 @@ import java.util.Set;
 
 public class TwoLevelDriftDetector {
 
-    public enum Level1Type { ADWIN, HDDM_A, HDDM_W }
+    public enum Level1Type { ADWIN, HDDM_A, HDDM_W, DDM }
 
     public static final class Config {
         public Level1Type level1Type = Level1Type.ADWIN;
@@ -74,6 +74,7 @@ public class TwoLevelDriftDetector {
             case ADWIN:  return new ADWINChangeDetector(cfg.level1Delta);
             case HDDM_A: return HDDMChangeDetector.ofA(cfg.level1Delta, cfg.level1AlphaW);
             case HDDM_W: return HDDMChangeDetector.ofW(cfg.level1Delta, cfg.level1AlphaW, cfg.level1Lambda);
+            case DDM:    return new DDMChangeDetector();
             default: throw new IllegalStateException("unknown Level1Type: " + cfg.level1Type);
         }
     }
