@@ -10,10 +10,12 @@ from ..common import latex
 
 
 def write_stat_tables(block: str, stat_tests: dict, posthoc_metrics=("kappa",)):
-    """Friedman, average ranks, Nemenyi/Wilcoxon per metric and CD diagrams."""
-    friedman_table(block, stat_tests)
-    for metric in config.RANK_TABLE_METRICS:
-        rank_table(block, stat_tests, metric)
+    """All-pairs Nemenyi/Wilcoxon tables (appendix material) and CD diagrams from the runner.
+
+    Friedman and average ranks come from tables.hypothesis (computed inside model families), and
+    the planned tests from tables.hypothesis.run_family; the runner's whole-block Friedman and rank
+    files are not used for the thesis.
+    """
     for metric in posthoc_metrics:
         nemenyi_table(block, stat_tests, metric)
         wilcoxon_table(block, stat_tests, metric)

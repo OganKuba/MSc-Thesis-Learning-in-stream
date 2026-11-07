@@ -8,8 +8,9 @@ from .. import config, loaders
 from ..common import aggregate, figures, ordering
 
 
-def plot_kappa_timeseries(block: str, windows: pd.DataFrame, top_n: int | None = None):
-    """Per dataset: windowed kappa per variant, averaged across seeds."""
+def plot_kappa_timeseries(block: str, windows: pd.DataFrame, top_n: int | None = None,
+                          variants_only: list[str] | None = None):
+    """Per dataset: windowed kappa per variant, averaged across seeds (optionally only some variants)."""
     if windows is None or "kappa" not in windows.columns:
         return
     drift_points = config.DRIFT_POINTS_BY_BLOCK[block]
@@ -20,6 +21,8 @@ def plot_kappa_timeseries(block: str, windows: pd.DataFrame, top_n: int | None =
         if len(sub) == 0:
             continue
         variants = ordering.ordered_variants(block, sub)
+        if variants_only is not None:
+            variants = [v for v in variants if v in variants_only]
         if top_n is not None and len(variants) > top_n:
             best = sub.groupby("variant")["kappa"].mean().sort_values(ascending=False).head(top_n).index
             variants = [v for v in variants if v in best]

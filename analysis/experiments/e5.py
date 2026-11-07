@@ -5,12 +5,89 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-from .. import loaders
+import numpy as np
+
+from .. import config, loaders
 from ..common import figures, latex, ordering
 from ..plots import adaptation, alarms, bars, timeseries
-from ..tables import metrics, stats
+from ..tables import detection, hypothesis, metrics, stats
+from ..tables.hypothesis import Test
 
 BLOCK = "E5"
+SUDDEN = tuple(d for d, t in config.DRIFT_TYPE.items() if t == "sudden")
+GRADUAL_INCREMENTAL = tuple(d for d, t in config.DRIFT_TYPE.items() if t in ("gradual", "incremental"))
+
+# EXPERIMENTS_PLAN.md, E5: 12 planned tests (kappa; detection delay as a second column).
+TESTS = (
+    [Test("H2 (sudden)", f"{m}+HDDM_A", f"{m}+{d}", SUDDEN, "sudden")
+     for m in config.E5_MODELS for d in ["ADWIN", "HDDM_W", "DDM"]]
+    + [Test("H2 (grad./incr.)", f"{m}+ADWIN", f"{m}+{d}", GRADUAL_INCREMENTAL, "grad./incr.")
+       for m in config.E5_MODELS for d in ["HDDM_A", "HDDM_W", "DDM"]]
+)
+
+
+def _model_of(variant: str) -> str:
+    return variant.rsplit("+", 1)[0]
+
+
+def _detector_of(variant: str) -> str:
+    return variant.rsplit("+", 1)[1] if "+" in variant else ""
+
+
+def detection_per_run(data: dict) -> pd.DataFrame:
+    raw = hypothesis._runs_raw()
+    if raw is None:
+        return pd.DataFrame()
+    runs = raw[(raw.block == BLOCK) & (raw.status == "OK")][["dataset", "variant", "seed", "instances"]]
+    return detection.per_run_detection(data["drift_alarms"], runs)
+
+
+def detection_table(det: pd.DataFrame):
+    """Delay, false alarms and misses per model x drift type x detector (known drift positions only)."""
+    if det is None or det.empty:
+        return
+    df = det.copy()
+    df["model"] = df.variant.map(_model_of)
+    df["detector"] = df.variant.map(_detector_of)
+    df["drift type"] = df.dataset.map(config.DRIFT_TYPE)
+    agg = (df.groupby(["model", "drift type", "detector"])
+           .agg(delay_detected=("delay_detected", "mean"),
+                delay_with_misses=("detection_delay", "mean"),
+                false_alarms_10k=("false_alarms_per_10k", "mean"),
+                miss_rate=("miss_rate", "mean"))
+           .reset_index())
+    order = {d: i for i, d in enumerate(config.DETECTORS)}
+    types = {t: i for i, t in enumerate(config.DRIFT_TYPE_ORDER)}
+    agg = agg.sort_values(["model", "drift type", "detector"],
+                          key=lambda c: c.map(types) if c.name == "drift type"
+                          else c.map(order) if c.name == "detector" else c)
+    agg = agg.set_index("model")
+    body = latex.df_to_booktabs(agg, ndigits=2, index_name="Model")
+    latex.write_table(
+        "tab_e5_detection", body,
+        caption=(r"E5 detection quality on the streams with known drift positions (sudden: "
+                 r"SEA-HiDyn, STAGGER-HiDyn; gradual: SEA-Grad). A drift is detected by the first "
+                 r"global alarm within half a segment after its start (gradual: centre minus half "
+                 r"the width). \emph{delay\_detected}: mean delay of detected drifts; "
+                 r"\emph{delay\_with\_misses}: a missed drift counts with the window length; "
+                 r"\emph{false\_alarms\_10k}: other alarms per 10\,000 instances; "
+                 r"\emph{miss\_rate}: share of drifts without an alarm. Delays include the "
+                 r"200-instance Level-2 window collected before the global alarm is raised."),
+        label="tab:e5_detection")
+
+
+def hypothesis_tests(data: dict, det: pd.DataFrame):
+    per_run = hypothesis.per_run_metrics(BLOCK, data)
+    if det is not None and not det.empty:
+        per_run = per_run.merge(det[["dataset", "variant", "seed", "detection_delay"]],
+                                on=["dataset", "variant", "seed"], how="left")
+    res = hypothesis.run_family(per_run, TESTS, ["kappa", "detection_delay"])
+    hypothesis.write_hypothesis_table(
+        BLOCK, res, extra_metrics=("detection_delay",),
+        caption_extra=(r"Delay (misses counted with the window length) exists only on the streams "
+                       r"with known drift positions: SEA-HiDyn and STAGGER-HiDyn for tests 1--6, "
+                       r"SEA-Grad for tests 7--12."))
+    hypothesis.write_friedman_tables(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
 
 
 def metric_tables(summary: pd.DataFrame):
@@ -29,23 +106,27 @@ def metric_tables(summary: pd.DataFrame):
 
 
 def detector_ranking_table(summary: pd.DataFrame):
-    """DA-ARF detectors ranked by mean kappa across datasets and seeds."""
-    sub = summary[summary.model == "DA-ARF"] if "model" in summary.columns else summary
-    if len(sub) == 0:
-        sub = summary
-    agg = sub.groupby("detector").agg(
-        n_datasets=("dataset", "nunique"),
-        mean_kappa=("kappa_mean", "mean"),
-        mean_accuracy=("accuracy_mean", "mean"),
-        mean_temporal_kappa=("kappa_temporal_windowed_mean", "mean"),
-        mean_recovery=("recovery_time_mean", "mean"),
-        mean_alarms=("drift_alarms_mean", "mean"),
-    ).reset_index().sort_values("mean_kappa", ascending=False)
-    agg.insert(0, "rank", range(1, len(agg) + 1))
-    body = latex.df_to_booktabs(agg.set_index("rank"), ndigits=4, index_name="Rank")
+    """Average rank (1 = best kappa) of each detector per DA model and drift type."""
+    if summary is None or summary.empty:
+        return
+    df = summary.copy()
+    df["model"] = df.variant.map(_model_of)
+    df["detector"] = df.variant.map(_detector_of)
+    df["drift type"] = df.dataset.map(config.DRIFT_TYPE)
+    df = df.dropna(subset=["drift type"])
+    df["rank"] = df.groupby(["model", "dataset"]).kappa_mean.rank(ascending=False, method="average")
+    agg = (df.groupby(["model", "drift type", "detector"])
+           .agg(avg_rank=("rank", "mean"), mean_kappa=("kappa_mean", "mean"),
+                mean_alarms=("drift_alarms_mean", "mean"))
+           .reset_index())
+    types = {t: i for i, t in enumerate(config.DRIFT_TYPE_ORDER)}
+    agg = agg.sort_values(["model", "drift type", "avg_rank"],
+                          key=lambda c: c.map(types) if c.name == "drift type" else c)
+    body = latex.df_to_booktabs(agg.set_index("model"), ndigits=3, index_name="Model")
     latex.write_table(
         "tab_e5_detector_ranking", body,
-        caption=r"E5 detector ranking (DA-ARF variants): mean $\kappa$, accuracy, temporal $\kappa$, recovery, alarms.",
+        caption=(r"E5 detector ranking per DA model and drift type: average rank of mean $\kappa$ "
+                 r"over the datasets of that type (1 = best), mean $\kappa$ and mean alarms per run."),
         label="tab:e5_detector_ranking",
     )
 
@@ -75,6 +156,9 @@ def run():
     drift_alarms = data["drift_alarms"]
     metric_tables(summary)
     detector_ranking_table(summary)
+    det = detection_per_run(data)
+    detection_table(det)
+    hypothesis_tests(data, det)
     metrics.resource_table(BLOCK, summary, "E5 detector comparison")
     plot_kappa_heatmap(summary)
     bars.plot_variant_scatter(
@@ -101,5 +185,4 @@ def run():
     bars.plot_recovery(BLOCK, data["recovery_time"])
     adaptation.plot_adaptation_stacked(BLOCK, data["adaptation_events"])
     adaptation.plot_adaptation_timeline(BLOCK, data["adaptation_events"])
-    stats.write_stat_tables(BLOCK, data["stat_tests"],
-                            posthoc_metrics=("kappa", "recovery_time", "kappa_temporal"))
+    stats.write_stat_tables(BLOCK, data["stat_tests"])

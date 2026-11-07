@@ -7,10 +7,31 @@ import pandas as pd
 from .. import config, loaders
 from ..common import aggregate, latex, ordering
 from ..plots import alarms, bars, importance, timeseries
-from ..tables import metrics, stats
+from ..tables import hypothesis, metrics, stats
+from ..tables.hypothesis import Test
 
 BLOCK = "E1"
 RESOURCE_VARIANTS = ["HT", "ARF", "SRP", "HT+S1", "ARF+S1", "SRP+S1"]
+LEARNERS = ["HT", "ARF", "SRP", "HT+S1", "ARF+S1", "SRP+S1"]
+
+# EXPERIMENTS_PLAN.md, E1: 18 planned tests.
+TESTS = (
+    [Test("Level 1", v, "NoChange") for v in LEARNERS]
+    + [Test("Level 1", v, "Majority") for v in LEARNERS]
+    + [Test("cost of S1 (RQ1)", f"{m}+S1", m) for m in ["HT", "ARF", "SRP"]]
+    + [Test("base learners", a, b) for a, b in [("ARF", "SRP"), ("ARF", "HT"), ("SRP", "HT")]]
+)
+GROUPS = {"syn": config.SYNTHETIC_DATASETS, "real": config.REAL_DATASETS}
+
+
+def hypothesis_tests(data: dict):
+    per_run = hypothesis.per_run_metrics(BLOCK, data)
+    res = hypothesis.run_family(per_run, TESTS, ["kappa", "kappa_temporal"], groups=GROUPS)
+    hypothesis.write_hypothesis_table(
+        BLOCK, res, extra_metrics=("kappa_temporal",), groups=tuple(GROUPS),
+        caption_extra=(r"Tests 13--15 compare each learner with S1 against the same learner "
+                       r"without selection (A = with S1). $\kappa_T$ is descriptive context."))
+    hypothesis.write_friedman_tables(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
 
 
 def metric_tables(summary: pd.DataFrame):
@@ -105,4 +126,5 @@ def run():
     bars.plot_recovery(BLOCK, data["recovery_time"])
     recovery_table(data["recovery_time"])
     importance.plot_importance_heatmap(BLOCK, data["feature_importance"])
+    hypothesis_tests(data)
     stats.write_stat_tables(BLOCK, data["stat_tests"])

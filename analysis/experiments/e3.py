@@ -6,25 +6,67 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-from .. import loaders
+from .. import config, loaders
 from ..common import figures, latex, ordering
 from ..plots import adaptation, alarms, bars, importance, timeseries
-from ..tables import metrics, stats
+from ..tables import hypothesis, metrics, stats
+from ..tables.hypothesis import Test
 
 BLOCK = "E3"
 
-# (row label, variant, reference variant) for the ablation delta table.
-DELTA_COMPARISONS = [
-    (f"{v} vs {ref}", v, ref)
-    for v, ref in [
-        ("SRP+S1", "SRP"),
-        ("DA-SRP-A", "SRP"), ("DA-SRP-AB", "SRP"), ("DA-SRP-ABC", "SRP"),
-        ("DA-SRP-A", "SRP+S1"), ("DA-SRP-AB", "SRP+S1"), ("DA-SRP-ABC", "SRP+S1"),
-        ("ARF+S2", "ARF"),
-        ("DA-ARF-A", "ARF"), ("DA-ARF-AB", "ARF"), ("DA-ARF-ABC", "ARF"),
-        ("DA-ARF-A", "ARF+S2"), ("DA-ARF-AB", "ARF+S2"), ("DA-ARF-ABC", "ARF+S2"),
-    ]
-]
+MODELS = {"SRP": "DA-SRP", "ARF": "DA-ARF"}
+REFERENCES = {m: [m, f"{m}+S1", f"{m}+S2", f"{m}+S4"] for m in MODELS}
+
+# EXPERIMENTS_PLAN.md, E3: 12 planned tests (kappa; kappa_T and max drop as extra columns).
+TESTS = (
+    [t for m, da in MODELS.items() for t in (
+        Test("H4: B helps", f"{da}-AB", f"{da}-A"),
+        Test("H4: C helps", f"{da}-ABC", f"{da}-AB"))]
+    + [Test("H4: DA vs ref.", f"{da}-AB", ref) for m, da in MODELS.items() for ref in REFERENCES[m]]
+)
+GROUPS = {"syn": config.SYNTHETIC_DATASETS, "real": config.REAL_DATASETS}
+METRICS = ["kappa", "kappa_temporal", "recovery_max_drop"]
+
+# (row label, variant, reference variant) for the ablation delta table: the same comparisons.
+DELTA_COMPARISONS = [(f"{t.a} vs {t.b}", t.a, t.b) for t in TESTS]
+
+# Per-dataset kappa timeseries show only the references and DA-AB, not all 14 lines.
+TIMESERIES_VARIANTS = [v for m, da in MODELS.items() for v in REFERENCES[m] + [f"{da}-AB"]]
+
+
+def hypothesis_tests(data: dict):
+    per_run = hypothesis.per_run_metrics(BLOCK, data)
+    res = hypothesis.run_family(per_run, TESTS, METRICS, groups=GROUPS)
+    hypothesis.write_hypothesis_table(
+        BLOCK, res, extra_metrics=("kappa_temporal", "recovery_max_drop"), groups=tuple(GROUPS),
+        caption_extra=(r"W/T/L syn and real split the datasets for RQ5 (descriptive, no extra "
+                       r"$p$-values)."))
+    hypothesis.write_friedman_tables(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
+
+
+def plot_ablation_bar(summary: pd.DataFrame):
+    """Kappa per dataset, one panel per model family (references, A, AB, ABC)."""
+    if summary is None or "kappa_mean" not in summary.columns:
+        return
+    figures.setup_style()
+    fams = config.FAMILIES_BY_BLOCK[BLOCK]
+    fig, axes = plt.subplots(len(fams), 1, figsize=(12, 4.2 * len(fams)), sharey=True, squeeze=False)
+    for ax, (fam, variants) in zip(axes[:, 0], fams.items()):
+        sub = summary[summary.variant.isin(variants)].copy()
+        if sub.empty:
+            continue
+        sub["dataset"] = pd.Categorical(sub.dataset, categories=ordering.ordered_datasets(sub), ordered=True)
+        sub["variant"] = pd.Categorical(sub.variant, categories=[v for v in variants
+                                                                  if v in sub.variant.unique()], ordered=True)
+        sns.barplot(data=sub, x="dataset", y="kappa_mean", hue="variant", ax=ax, errorbar=None)
+        ax.set_title(f"{fam} family")
+        ax.set_xlabel("")
+        ax.set_ylabel(r"$\kappa$ (mean)")
+        figures.short_legend(ax, ncol=1, title="Variant", loc="upper left", bbox_to_anchor=(1.01, 1.0))
+        plt.setp(ax.get_xticklabels(), rotation=20, ha="right")
+    fig.suptitle("E3: ablation kappa per dataset")
+    fig.tight_layout()
+    figures.save_fig(fig, "e3_ablation_bar")
 
 
 def _bold_max_cells(values) -> list[str]:
@@ -80,14 +122,14 @@ def ablation_tables(summary: pd.DataFrame):
         body = latex.df_to_booktabs(deltas, ndigits=3, index_name="Comparison")
         latex.write_table(
             "tab_e3_ablation_deltas", body,
-            caption=(r"E3 ablation summary: $\Delta\kappa$ against the raw and the "
-                     r"feature-selection baseline, summarised over the "
+            caption=(r"E3 ablation summary: $\Delta\kappa$ of A$\to$AB, AB$\to$ABC and of DA-AB against "
+                     r"its four references, summarised over the "
                      + str(len(pv.index)) + r" datasets. \emph{wins} counts datasets with "
                      r"$\Delta\kappa>0$ and \emph{worst} is the largest loss on any single "
                      r"dataset. Read \emph{median} and \emph{wins} as the headline: "
                      r"$\Delta\kappa$ is not commensurable across streams of different "
-                     r"difficulty, and with 8 datasets a single one can dominate the mean "
-                     r"(SEA alone accounts for the whole positive mean of DA-SRP-AB vs SRP)."),
+                     r"difficulty, and with 8 datasets a single one can dominate the mean. "
+                     r"Rows follow the planned tests of Table~\ref{tab:e3_hypothesis_tests}."),
             label="tab:e3_ablation_deltas",
         )
 
@@ -132,9 +174,7 @@ def run():
         events, "tab_e3_adaptation_actions",
         "E3 adaptation events per (dataset, variant): KEEP / SURGICAL / FULL / NO\\_REPL plus ext counters.")
     metrics.resource_table(BLOCK, summary, "E3 DA-SRP / DA-ARF ablation")
-    bars.plot_metric_bar(
-        BLOCK, summary, "kappa_mean", fname="e3_ablation_bar",
-        ylabel=r"$\kappa$ (mean)", title="E3: ablation kappa per (dataset, variant)")
+    plot_ablation_bar(summary)
     bars.plot_metric_bar(
         BLOCK, summary, "kappa_temporal_windowed_mean", fname="e3_temporal_kappa_bar",
         ylabel=r"Temporal $\kappa$ (mean)", title="E3: ablation temporal kappa per (dataset, variant)")
@@ -153,8 +193,8 @@ def run():
     for ds in ["FeatureDrift", "NYCTaxi"]:
         timeseries.plot_causality_overlay(BLOCK, data["windows"], data["drift_alarms"], events,
                                           dataset=ds, variant="DA-SRP-ABC")
-    timeseries.plot_kappa_timeseries(BLOCK, data["windows"])
+    timeseries.plot_kappa_timeseries(BLOCK, data["windows"], variants_only=TIMESERIES_VARIANTS)
     bars.plot_recovery(BLOCK, data["recovery_time"])
     alarms.plot_alarm_counts(BLOCK, data["drift_alarms"])
-    stats.write_stat_tables(BLOCK, data["stat_tests"],
-                            posthoc_metrics=("kappa", "kappa_temporal", "recovery_time"))
+    hypothesis_tests(data)
+    stats.write_stat_tables(BLOCK, data["stat_tests"])

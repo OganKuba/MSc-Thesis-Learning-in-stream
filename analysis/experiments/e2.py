@@ -8,13 +8,33 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-from .. import loaders
+from .. import config, loaders
 from ..common import figures, latex, ordering
 from ..plots import alarms, bars, importance, timeseries
-from ..tables import metrics, stats
+from ..tables import hypothesis, metrics, stats
+from ..tables.hypothesis import Test
 
 BLOCK = "E2"
 ADAPTIVE = re.compile(r"\+S[234]$")
+
+LOCAL_DRIFT = ("FeatureDrift", "LED")
+GLOBAL_DRIFT = ("SEA", "Hyperplane", "RandomRBF")
+# EXPERIMENTS_PLAN.md, E2: 10 planned tests.
+TESTS = (
+    [Test("H1", f"{m}+{s}", f"{m}+S1") for m in ["ARF", "SRP"] for s in ["S2", "S3", "S4"]]
+    + [Test("H3 (local)", f"{m}+S4", f"{m}+S2", LOCAL_DRIFT, "local") for m in ["ARF", "SRP"]]
+    + [Test("H3 (global)", f"{m}+S4", f"{m}+S2", GLOBAL_DRIFT, "global") for m in ["ARF", "SRP"]]
+)
+
+
+def hypothesis_tests(data: dict):
+    per_run = hypothesis.per_run_metrics(BLOCK, data)
+    res = hypothesis.run_family(per_run, TESTS, ["kappa"])
+    hypothesis.write_hypothesis_table(
+        BLOCK, res,
+        caption_extra=(r"H3 predicts S4 $>$ S2 on local drift (FeatureDrift, LED) and no "
+                       r"difference on global drift (SEA, Hyperplane, RandomRBF)."))
+    hypothesis.write_friedman_tables(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
 
 
 def metric_tables(summary: pd.DataFrame):
@@ -206,4 +226,5 @@ def run():
     alarms.plot_alarm_counts(BLOCK, data["drift_alarms"])
     timeseries.plot_kappa_timeseries(BLOCK, data["windows"], top_n=6)
     bars.plot_recovery(BLOCK, data["recovery_time"])
+    hypothesis_tests(data)
     stats.write_stat_tables(BLOCK, data["stat_tests"])

@@ -39,7 +39,7 @@ SYNTHETIC_DATASETS = {
     "SEA-Low", "SEA-HiDyn",
     "FeatureDrift-Low", "FeatureDrift-HiDyn",
     "RandomRBF-Low", "RandomRBF-HiDyn",
-    "STAGGER-HiDyn",
+    "STAGGER-HiDyn", "SEA-Grad",
 }
 REAL_DATASETS = {"YahooFinance", "NYCTaxi", "NHTS"}
 
@@ -48,7 +48,7 @@ DATASET_ORDER = [
     "SEA-Low", "SEA-HiDyn",
     "FeatureDrift-Low", "FeatureDrift-HiDyn",
     "RandomRBF-Low", "RandomRBF-HiDyn",
-    "STAGGER-HiDyn",
+    "STAGGER-HiDyn", "SEA-Grad",
     "YahooFinance", "NYCTaxi", "NHTS",
 ]
 DYNAMICS_ORDER = ["Low", "HiDyn"]
@@ -66,19 +66,21 @@ NOISE_FEATURES = {
     "FeatureDrift-HiDyn": 5,
     "RandomRBF-Low": 5,
     "RandomRBF-HiDyn": 5,
+    "SEA-Grad": 5,
     "STAGGER": 0,
     "STAGGER-HiDyn": 0,
     "LED": 17,
 }
 
-# Ground-truth drift positions ("continuous" = gradual drift).
+# Ground-truth drift centres ("continuous" = incremental drift with no change points).
+# SEA/STAGGER positions hold since the EXP-2 generator fix (nested positions are relative).
 DRIFT_POINTS_E1E3 = {
     "NHTS": [1041075, 1957756],
     "SEA": [25000, 50000, 75000],
     "STAGGER": [20000, 40000, 60000],
     "Hyperplane": "continuous",
     "RandomRBF": "continuous",
-    "FeatureDrift": [25000, 50000, 75000],
+    "FeatureDrift": "continuous",
     "LED": "continuous",
 }
 DRIFT_POINTS_E4E5 = {
@@ -87,6 +89,7 @@ DRIFT_POINTS_E4E5 = {
                   54540, 63630, 72720, 81810, 90900],
     "STAGGER-HiDyn": [9090, 18180, 27270, 36360, 45450,
                       54540, 63630, 72720, 81810, 90900],
+    "SEA-Grad": [20000, 40000, 60000, 80000],
     "FeatureDrift-Low": "continuous",
     "FeatureDrift-HiDyn": "continuous",
     "RandomRBF-Low": "continuous",
@@ -94,6 +97,17 @@ DRIFT_POINTS_E4E5 = {
     "Hyperplane": "continuous",
     "RandomRBF": "continuous",
 }
+# Width of each drift in instances (abrupt drifts: absent = 1).
+DRIFT_WIDTH = {"SEA-Grad": 5000}
+
+# E5 datasets grouped by the drift types of H2.
+DRIFT_TYPE = {
+    "SEA-HiDyn": "sudden", "STAGGER-HiDyn": "sudden",
+    "SEA-Grad": "gradual",
+    "Hyperplane": "incremental", "RandomRBF": "incremental",
+}
+DRIFT_TYPE_ORDER = ["sudden", "gradual", "incremental"]
+
 DRIFT_POINTS_BY_BLOCK = {
     "E1": DRIFT_POINTS_E1E3,
     "E2": DRIFT_POINTS_E1E3,
@@ -129,16 +143,16 @@ E2_VARIANT_ORDER = [
     "SRP+S1", "SRP+S2", "SRP+S3", "SRP+S4",
 ]
 E3_VARIANT_ORDER = [
-    "SRP", "SRP+S1",
-    "ARF", "ARF+S2",
-    "DA-ARF-A", "DA-ARF-AB", "DA-ARF-ABC",
-    "DA-SRP-A", "DA-SRP-AB", "DA-SRP-ABC",
+    "SRP", "SRP+S1", "SRP+S2", "SRP+S4", "DA-SRP-A", "DA-SRP-AB", "DA-SRP-ABC",
+    "ARF", "ARF+S1", "ARF+S2", "ARF+S4", "DA-ARF-A", "DA-ARF-AB", "DA-ARF-ABC",
 ]
-E4_VARIANT_ORDER = ["ARF", "SRP", "DA-ARF-ABC", "DA-SRP-ABC"]
-E5_VARIANT_ORDER = [
-    "ARF+ADWIN", "SRP+ADWIN", "ARF+S1+ADWIN", "SRP+S1+ADWIN",
-    "DA-ARF+ADWIN", "DA-ARF+HDDM_A", "DA-ARF+HDDM_W", "DA-ARF+KSWIN",
+E4_VARIANT_ORDER = [
+    "ARF", "ARF+S1", "ARF+S2", "ARF+S4", "DA-ARF-AB",
+    "SRP", "SRP+S1", "SRP+S2", "SRP+S4", "DA-SRP-AB",
 ]
+DETECTORS = ["ADWIN", "HDDM_A", "HDDM_W", "DDM"]
+E5_MODELS = ["DA-ARF-AB", "DA-SRP-AB"]
+E5_VARIANT_ORDER = [f"{m}+{d}" for m in E5_MODELS for d in DETECTORS]
 VARIANT_ORDER_BY_BLOCK = {
     "E1": E1_VARIANT_ORDER,
     "E2": E2_VARIANT_ORDER,
@@ -148,6 +162,15 @@ VARIANT_ORDER_BY_BLOCK = {
 }
 
 # Statistics
+
+# Model families: Friedman and average ranks are computed inside one family.
+FAMILIES_BY_BLOCK = {
+    "E1": {"all": E1_VARIANT_ORDER},
+    "E2": {"ARF": E2_VARIANT_ORDER[:5], "SRP": E2_VARIANT_ORDER[5:]},
+    "E3": {"SRP": E3_VARIANT_ORDER[:7], "ARF": E3_VARIANT_ORDER[7:]},
+    "E4": {"ARF": E4_VARIANT_ORDER[:5], "SRP": E4_VARIANT_ORDER[5:]},
+    "E5": {m: [f"{m}+{d}" for d in DETECTORS] for m in E5_MODELS},
+}
 
 # Metrics with pre-computed files in <block>/stat_tests/.
 STAT_METRICS = [
