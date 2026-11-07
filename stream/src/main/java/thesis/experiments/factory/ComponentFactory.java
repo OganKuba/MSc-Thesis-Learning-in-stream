@@ -41,12 +41,15 @@ public final class ComponentFactory {
             return s;
         }
         String g = ds.generator == null ? ds.name : ds.generator;
+        if (ds.driftWidth > 1 && ds.numDrifts <= 0) {
+            throw new IllegalArgumentException(ds.name + ": drift_width needs num_drifts > 0 (SEA/STAGGER)");
+        }
         InstanceStream base = switch (g.toUpperCase(Locale.ROOT)) {
             case "SEA" -> ds.numDrifts > 0
-                    ? SyntheticStreamFactory.createMultiDriftSEA(seed, ds.n, ds.numDrifts)
+                    ? SyntheticStreamFactory.createMultiDriftSEA(seed, ds.n, ds.numDrifts, ds.driftWidth)
                     : SyntheticStreamFactory.createSEA(seed, ds.n);
             case "STAGGER" -> ds.numDrifts > 0
-                    ? SyntheticStreamFactory.createMultiDriftSTAGGER(seed, ds.n, ds.numDrifts)
+                    ? SyntheticStreamFactory.createMultiDriftSTAGGER(seed, ds.n, ds.numDrifts, ds.driftWidth)
                     : SyntheticStreamFactory.createSTAGGER(seed, ds.n);
             case "HYPERPLANE" -> SyntheticStreamFactory.createHyperplane(seed, ds.sigma, ds.n);
             case "RANDOMRBF" -> SyntheticStreamFactory.createRandomRBF(seed, ds.speed, ds.n);

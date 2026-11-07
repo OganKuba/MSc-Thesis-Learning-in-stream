@@ -41,6 +41,8 @@ public final class ExperimentConfig {
         public int n = 100_000;
         public int noiseFeatures = 0;
         public int numDrifts = 0;
+        // SEA/STAGGER with num_drifts > 0: width of each drift in instances (1 = abrupt, larger = gradual).
+        public int driftWidth = 1;
         public double sigma = 0.01;
         public double speed = 0.001;
         public int driftFeatures = 5;
