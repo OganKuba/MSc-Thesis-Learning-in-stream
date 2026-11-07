@@ -1,5 +1,7 @@
 package thesis.experiments;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.yahoo.labs.samoa.instances.Instance;
 import com.yahoo.labs.samoa.instances.InstancesHeader;
 import moa.options.OptionHandler;
@@ -33,6 +35,9 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -50,7 +55,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class UnifiedStreamExperimentRunner {
 
-    private record WorkItem(Block block, DatasetSpec ds, VariantSpec v, int seed) {}
+    record WorkItem(Block block, DatasetSpec ds, VariantSpec v, int seed) {}
 
     public static void main(String[] args) throws Exception {
         Path configPath = args.length > 0
@@ -73,7 +78,15 @@ public final class UnifiedStreamExperimentRunner {
             return;
         }
 
-        ConcurrentLinkedQueue<RunArtifacts> sink = executeAll(cfg, work);
+        // Blocks are comparison views: a run shared by several blocks is computed once.
+        Map<String, List<WorkItem>> byKey = groupByRunKey(work);
+        List<WorkItem> unique = new ArrayList<>(byKey.size());
+        for (List<WorkItem> group : byKey.values()) unique.add(group.get(0));
+        System.out.printf(Locale.ROOT, "[Unified] %d block runs -> %d unique runs (%d shared)%n",
+                work.size(), unique.size(), work.size() - unique.size());
+
+        ConcurrentLinkedQueue<RunArtifacts> computed = executeAll(cfg, unique);
+        ConcurrentLinkedQueue<RunArtifacts> sink = fanOut(computed, byKey);
         List<RunArtifacts> sorted = sortDeterministically(sink);
 
         ResultCsvWriter.writeAll(cfg, sorted);
@@ -88,7 +101,7 @@ public final class UnifiedStreamExperimentRunner {
                 + "(run_experiments.sh does this for you).");
     }
 
-    private static List<WorkItem> expandWork(ExperimentConfig cfg) {
+    static List<WorkItem> expandWork(ExperimentConfig cfg) {
         List<WorkItem> work = new ArrayList<>();
         for (Block b : cfg.blocks) {
             for (DatasetSpec ds : b.datasets) {
@@ -106,6 +119,52 @@ public final class UnifiedStreamExperimentRunner {
             }
         }
         return work;
+    }
+
+    /**
+     * Identity of a run: the resolved variant (defaults filled in) and dataset, without their display
+     * names, plus the seed. Runs are deterministic, so equal keys give identical results. The dataset
+     * name is replaced by the generator it resolves to, because a synthetic spec without "generator"
+     * uses its name as the generator.
+     */
+    static String runKey(DatasetSpec ds, VariantSpec v, int seed) {
+        ObjectMapper m = ExperimentConfig.mapper();
+        ObjectNode vn = m.valueToTree(v);
+        vn.remove("name");
+        ObjectNode dn = m.valueToTree(ds);
+        dn.remove("name");
+        if (!ds.isArff()) dn.put("generator", ds.generator == null ? ds.name : ds.generator);
+        return vn + "|" + dn + "|" + seed;
+    }
+
+    static Map<String, List<WorkItem>> groupByRunKey(List<WorkItem> work) {
+        Map<String, List<WorkItem>> byKey = new LinkedHashMap<>();
+        for (WorkItem wi : work) {
+            byKey.computeIfAbsent(runKey(wi.ds(), wi.v(), wi.seed()), k -> new ArrayList<>()).add(wi);
+        }
+        return byKey;
+    }
+
+    /** Copies each computed run to every block (and variant/dataset name) that uses it. */
+    private static ConcurrentLinkedQueue<RunArtifacts> fanOut(ConcurrentLinkedQueue<RunArtifacts> computed,
+                                                              Map<String, List<WorkItem>> byKey) {
+        Map<String, RunArtifacts> byRepresentative = new HashMap<>();
+        for (RunArtifacts ra : computed) {
+            RunResult r = ra.result();
+            byRepresentative.put(r.blockId() + "|" + r.dataset() + "|" + r.variant() + "|" + r.seed(), ra);
+        }
+        ConcurrentLinkedQueue<RunArtifacts> out = new ConcurrentLinkedQueue<>();
+        for (List<WorkItem> group : byKey.values()) {
+            WorkItem rep = group.get(0);
+            RunArtifacts ra = byRepresentative.get(
+                    rep.block().id + "|" + rep.ds().name + "|" + rep.v().name + "|" + rep.seed());
+            if (ra == null) continue;
+            for (WorkItem wi : group) {
+                out.add(wi == rep ? ra : new RunArtifacts(
+                        ra.result().relabel(wi.block().id, wi.ds().name, wi.v().name), ra.recorder()));
+            }
+        }
+        return out;
     }
 
     private ConcurrentLinkedQueue<RunArtifacts> executeAll(ExperimentConfig cfg, List<WorkItem> work)

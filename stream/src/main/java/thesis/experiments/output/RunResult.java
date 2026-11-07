@@ -8,4 +8,13 @@ public record RunResult(String blockId, String dataset, String variant, String m
                         double ramHoursGB, double peakMB, double throughput, double stepThroughput,
                         long wallMillis, long extKeepCount, long extFullCount,
                         long daSrpKept, long daSrpSurgical, long daSrpFull, long daSrpNoReplacement,
-                        String status, String error) {}
+                        String status, String error) {
+
+    /** The same run reported under another block, dataset or variant name (shared runs). */
+    public RunResult relabel(String newBlockId, String newDataset, String newVariant) {
+        return new RunResult(newBlockId, newDataset, newVariant, model, selector, detector, seed, instances,
+                accuracy, kappa, kappaCumulative, accuracyCumulative, kappaTemporalFinal, driftCount,
+                ramHoursGB, peakMB, throughput, stepThroughput, wallMillis, extKeepCount, extFullCount,
+                daSrpKept, daSrpSurgical, daSrpFull, daSrpNoReplacement, status, error);
+    }
+}
