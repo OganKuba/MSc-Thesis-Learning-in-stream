@@ -8,7 +8,7 @@ Inputs are the ARFF files produced by `../preprocessing`; outputs go to `results
 
 | Package | Contents |
 |---|---|
-| `experiments` | `UnifiedStreamExperimentRunner` (E1–E5: thread pool, `runPrequentialLoop()`), `RegressionExperimentRunner` (E6), JSON configs |
+| `experiments` | `UnifiedStreamExperimentRunner` (E1–E5: thread pool), `RunPlan` (run expansion and sharing), `RunWorker` (one run, `runPrequentialLoop()`), `RegressionExperimentRunner` (E6), JSON configs |
 | `experiments.config` | `ExperimentConfig` — snake_case JSON bound by Jackson; unknown keys are rejected |
 | `experiments.factory` | `ComponentFactory` — streams, selectors, detectors, models from a config variant |
 | `experiments.output` | `ResultCsvWriter`, `RunDetailedRecorder` (per-instance logs, recovery), `BlockStatisticalAnalysis` (Friedman, Nemenyi, Wilcoxon, CD diagrams), `RunResult` |

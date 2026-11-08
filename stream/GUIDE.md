@@ -34,7 +34,7 @@ Numery stron pochodzą z obecnego `main.pdf` (odczytane z `main.aux`).
 | `ComponentFactory.buildModel` / nazwy wariantów | §3.3.3 *Compared Methods*; Tab. 3.2 *Main model–feature-selection configurations* | 63 |
 | `FilteredModelWrapper` (przebudowa modelu po zmianie cech) | §3.3.4 *Model Update Semantics After Feature Subset Changes* | 64 |
 | `SyntheticStreamFactory` | §3.4.4 *Synthetic Data Streams*; Tab. 3.8 *Synthetic data generator configurations*; Dodatek A.5, Tab. 1.6 | 71, 184–186 |
-| `UnifiedStreamExperimentRunner.runPrequentialLoop` | §3.6 *Stream Processing Pipeline*; Rys. 3.2 | 75–76 |
+| `RunWorker.runPrequentialLoop` | §3.6 *Stream Processing Pipeline*; Rys. 3.2 | 75–76 |
 | `discretization/*` (PiD) | §3.7 *Online Discretization via TV-PiD*; Rys. 3.3 | 78–79 |
 | `detection/TwoLevelDriftDetector`, `PerFeatureKSWIN` | §3.8 *Two-Level Drift Detection*; Rys. 3.4; Tab. 3.9 *Drift detectors*; Tab. 3.10 *Rank-1 BH threshold* (FDR w Level 2) | 81–84 |
 | `selection/ranking/InformationGainRanker` | §3.9.1 *Filter-Based Feature Ranking* | 85 |
@@ -81,10 +81,11 @@ evaluation/stats/       Friedman, Nemenyi, Wilcoxon, diagram CD
 2. **`experiments/config/ExperimentConfig.java`**
    - Klasy `Cfg`, `Block`, `DatasetSpec` i `VariantSpec` odpowiadają 1:1 polom w JSON (snake_case → camelCase).
    - Wartości domyślne są przy polach. Nieznany klucz w JSON kończy się błędem.
-3. **`experiments/UnifiedStreamExperimentRunner.java`** (najważniejszy plik)
-   - `main` → `run` → `expandWork`: tworzy listę `WorkItem` (blok × zbiór × wariant × seed).
+3. **`experiments/UnifiedStreamExperimentRunner.java`**, **`RunPlan.java`**, **`RunWorker.java`** (najważniejsze pliki)
+   - `main` → `run` → `RunPlan.expandWork`: tworzy listę `WorkItem` (blok × zbiór × wariant × seed).
+   - `RunPlan.groupByRunKey`: identyczne przebiegi z różnych bloków są liczone raz, a `RunPlan.fanOut` kopiuje wynik do każdego bloku.
    - `executeAll` uruchamia przebiegi na puli wątków. HDDM_W idzie przez `runSerialised`, bo MOA trzyma jego stan w polach statycznych (`usesSharedStateDetector`).
-   - Wewnętrzny worker wykonuje kroki w tej kolejności: `openStream` → `collectWarmup` → `buildComponents` → `attachRecorder` → **`runPrequentialLoop`**.
+   - `RunWorker` (jeden przebieg) wykonuje kroki w tej kolejności: `openStream` → `collectWarmup` → `buildComponents` → `attachRecorder` → **`runPrequentialLoop`**.
      - **Warm-up:** pierwsze 1500 instancji służy tylko do inicjalizacji selektora i rankingu ważności, bez ewaluacji.
      - `buildFullFeatureRankerFromWarmup` / `updateFullFeatureRanker`: osobny ranker IG na **wszystkich** cechach. Zasila on `FeatureImportance` niezależnie od selektora.
    - `sortDeterministically`: wyniki są sortowane przed zapisem, więc CSV nie zależą od kolejności wątków.

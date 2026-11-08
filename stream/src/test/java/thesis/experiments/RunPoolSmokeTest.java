@@ -69,9 +69,9 @@ public class RunPoolSmokeTest {
         cfg.blocks.add(block("B", List.of(sea("SEA"), sea("SEA-copy")),
                 List.of(variant("HT+ADWIN", "HT", "NONE", "ADWIN"), variant("HT+DDM", "HT", "NONE", "DDM"))));
 
-        List<UnifiedStreamExperimentRunner.WorkItem> work = UnifiedStreamExperimentRunner.expandWork(cfg);
-        Map<String, List<UnifiedStreamExperimentRunner.WorkItem>> byKey =
-                UnifiedStreamExperimentRunner.groupByRunKey(work);
+        List<RunPlan.WorkItem> work = RunPlan.expandWork(cfg);
+        Map<String, List<RunPlan.WorkItem>> byKey =
+                RunPlan.groupByRunKey(work);
         // Block runs: A 1x2x2 = 4, B 2x2x2 = 8. Unique: HT/ADWIN (2 seeds), HT+S1 (2), HT/DDM (2) = 6.
         report("12 block runs collapse to 6 unique runs (got " + work.size() + " -> " + byKey.size() + ")",
                 work.size() == 12 && byKey.size() == 6);
@@ -79,13 +79,13 @@ public class RunPoolSmokeTest {
         VariantSpec other = variant("HT", "HT", "NONE", "ADWIN");
         other.pidB2 = 16;
         report("a changed parameter gives a different run key",
-                !UnifiedStreamExperimentRunner.runKey(sea("SEA"), other, 1)
-                        .equals(UnifiedStreamExperimentRunner.runKey(sea("SEA"), variant("HT", "HT", "NONE", "ADWIN"), 1)));
+                !RunPlan.runKey(sea("SEA"), other, 1)
+                        .equals(RunPlan.runKey(sea("SEA"), variant("HT", "HT", "NONE", "ADWIN"), 1)));
         DatasetSpec noGenerator = sea("STAGGER");
         noGenerator.generator = null;
         report("a dataset without generator keys on the generator its name resolves to",
-                !UnifiedStreamExperimentRunner.runKey(noGenerator, other, 1)
-                        .equals(UnifiedStreamExperimentRunner.runKey(sea("SEA"), other, 1)));
+                !RunPlan.runKey(noGenerator, other, 1)
+                        .equals(RunPlan.runKey(sea("SEA"), other, 1)));
 
         new UnifiedStreamExperimentRunner().run(cfg);
 
