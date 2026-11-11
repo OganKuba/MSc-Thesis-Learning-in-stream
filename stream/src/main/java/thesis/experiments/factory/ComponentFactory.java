@@ -128,8 +128,11 @@ public final class ComponentFactory {
             case "DA-SRP-A" -> newDASRP(v, selector, header, seed, null, false);
             case "DA-SRP-AB" -> newDASRP(v, selector, header, seed, importance, false);
             case "DA-SRP-ABC" -> newDASRP(v, selector, header, seed, importance, true);
-            case "DA-ARF-A" -> newDAARF(v, selector, header, numClasses, seed, null);
-            case "DA-ARF" -> newDAARF(v, selector, header, numClasses, seed, importance);
+            // DA-ARF component C is the top-K vote: A and AB vote with every tree (K = N).
+            case "DA-ARF-A" -> newDAARF(v, selector, header, numClasses, seed, null, 1.0);
+            case "DA-ARF-AB" -> newDAARF(v, selector, header, numClasses, seed, importance, 1.0);
+            case "DA-ARF-ABC" -> newDAARF(v, selector, header, numClasses, seed, importance, v.topKFraction);
+            case "DA-ARF" -> newDAARF(v, selector, header, numClasses, seed, importance, v.topKFraction);
             default -> throw new IllegalArgumentException("Unknown model: " + v.model);
         };
     }
@@ -157,7 +160,7 @@ public final class ComponentFactory {
     /** DA-ARF pool size: explicit size, else ceil(fraction * d), else ceil(sqrt(d)); at least 2. */
     private static DAARFWrapper newDAARF(VariantSpec v, FeatureSelector selector,
                                          InstancesHeader header, int numClasses,
-                                         int seed, FeatureImportance importance) {
+                                         int seed, FeatureImportance importance, double topKFraction) {
         int origDim = header.numAttributes() - 1;
         int sub;
         if (v.daArfSubspaceSize > 0) {
@@ -168,7 +171,7 @@ public final class ComponentFactory {
             sub = Math.max(2, (int) Math.ceil(Math.sqrt(origDim)));
         }
         sub = Math.min(sub, origDim);
-        DriftAwareParams p = new DriftAwareParams(v.ensembleSize, v.lambda, 1000, v.topKFraction,
+        DriftAwareParams p = new DriftAwareParams(v.ensembleSize, v.lambda, 1000, topKFraction,
                 v.unstableImportanceQuantile, v.surgicalReplacementTolerance,
                 new DriftAwareParams.SubspaceParams(sub, v.importancePower, v.samplingBeta),
                 new DriftAwareParams.TreeParams(v.daArfTreeGracePeriod, v.daArfTreeSplitConfidence,
