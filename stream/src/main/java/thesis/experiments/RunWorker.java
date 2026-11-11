@@ -75,7 +75,7 @@ final class RunWorker {
             return new RunArtifacts(buildSuccessResult(n), recorder);
         } catch (Throwable t) {
             long wall = System.currentTimeMillis() - t0;
-            return new RunArtifacts(buildFailResult(t, wall), null);
+            return failed(wi, t, wall);
         }
     }
 
@@ -278,7 +278,12 @@ final class RunWorker {
                 "OK", null);
     }
 
-    private RunResult buildFailResult(Throwable t, long wall) {
+    /** A FAIL result for {@code wi}; also used by the runner if a run's task dies outside {@link #call()}. */
+    static RunArtifacts failed(WorkItem wi, Throwable t, long wall) {
+        return new RunArtifacts(failResult(wi, t, wall), null);
+    }
+
+    private static RunResult failResult(WorkItem wi, Throwable t, long wall) {
         return new RunResult(wi.block().id, wi.ds().name, wi.v().name, wi.v().model,
                 wi.v().selector, wi.v().detector, wi.seed(), 0,
                 Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, 0,

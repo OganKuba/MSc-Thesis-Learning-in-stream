@@ -13,8 +13,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -51,15 +49,13 @@ public final class UnifiedStreamExperimentRunner {
         }
 
         // Blocks are comparison views: a run shared by several blocks is computed once.
-        Map<String, List<WorkItem>> byKey = RunPlan.groupByRunKey(work);
-        List<WorkItem> unique = new ArrayList<>(byKey.size());
-        for (List<WorkItem> group : byKey.values()) unique.add(group.get(0));
+        List<List<WorkItem>> groups = new ArrayList<>(RunPlan.groupByRunKey(work).values());
+        List<WorkItem> unique = RunPlan.representatives(groups);
         System.out.printf(Locale.ROOT, "[Unified] %d block runs -> %d unique runs (%d shared)%n",
                 work.size(), unique.size(), work.size() - unique.size());
 
-        ConcurrentLinkedQueue<RunArtifacts> computed = executeAll(cfg, unique);
-        ConcurrentLinkedQueue<RunArtifacts> sink = RunPlan.fanOut(computed, byKey);
-        List<RunArtifacts> sorted = sortDeterministically(sink);
+        List<RunArtifacts> computed = executeAll(cfg, unique);
+        List<RunArtifacts> sorted = sortDeterministically(RunPlan.fanOut(groups, computed));
 
         ResultCsvWriter.writeAll(cfg, sorted);
     }
@@ -73,10 +69,10 @@ public final class UnifiedStreamExperimentRunner {
                 + "(run_experiments.sh does this for you).");
     }
 
-    private ConcurrentLinkedQueue<RunArtifacts> executeAll(ExperimentConfig cfg, List<WorkItem> work)
+    /** Runs every work item; the result list is in the order of {@code work}. */
+    private List<RunArtifacts> executeAll(ExperimentConfig cfg, List<WorkItem> work)
             throws InterruptedException {
         AtomicInteger done = new AtomicInteger();
-        ConcurrentLinkedQueue<RunArtifacts> sink = new ConcurrentLinkedQueue<>();
         long serialCount = work.stream().filter(UnifiedStreamExperimentRunner::usesSharedStateDetector).count();
         if (serialCount > 0) {
             System.out.printf(Locale.ROOT,
@@ -94,6 +90,7 @@ public final class UnifiedStreamExperimentRunner {
             return t;
         });
         List<Future<RunArtifacts>> futures = new ArrayList<>(work.size());
+        List<RunArtifacts> results = new ArrayList<>(work.size());
         try {
             for (WorkItem wi : work) {
                 final boolean serialise = usesSharedStateDetector(wi);
@@ -107,13 +104,17 @@ public final class UnifiedStreamExperimentRunner {
                             k, work.size(), wi.block().id, wi.ds().name, wi.v().name, wi.seed(),
                             ra.result().instances(), ra.result().kappa(), ra.result().accuracy(),
                             ra.result().throughput(), ra.result().status());
-                    sink.add(ra);
                     return ra;
                 }));
             }
-            for (Future<RunArtifacts> f : futures) {
-                try { f.get(); }
-                catch (ExecutionException ex) { ex.printStackTrace(); }
+            for (int i = 0; i < futures.size(); i++) {
+                try {
+                    results.add(futures.get(i).get());
+                } catch (ExecutionException ex) {
+                    // RunWorker.call() reports its own failures; this is a failure around it.
+                    ex.getCause().printStackTrace();
+                    results.add(RunWorker.failed(work.get(i), ex.getCause(), 0));
+                }
             }
         } finally {
             pool.shutdown();
@@ -121,11 +122,11 @@ public final class UnifiedStreamExperimentRunner {
         }
         long t1 = System.currentTimeMillis();
         System.out.printf(Locale.ROOT, "[Unified] all done in %.1fs%n", (t1 - t0) / 1000.0);
-        return sink;
+        return results;
     }
 
-    private static List<RunArtifacts> sortDeterministically(ConcurrentLinkedQueue<RunArtifacts> sink) {
-        List<RunArtifacts> sorted = new ArrayList<>(sink);
+    private static List<RunArtifacts> sortDeterministically(List<RunArtifacts> runs) {
+        List<RunArtifacts> sorted = new ArrayList<>(runs);
         sorted.sort(ARTIFACT_ORDER);
         return sorted;
     }

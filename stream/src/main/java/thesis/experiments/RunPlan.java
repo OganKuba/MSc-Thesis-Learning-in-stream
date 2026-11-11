@@ -7,16 +7,13 @@ import thesis.experiments.config.ExperimentConfig.Block;
 import thesis.experiments.config.ExperimentConfig.DatasetSpec;
 import thesis.experiments.config.ExperimentConfig.VariantSpec;
 import thesis.experiments.output.RunArtifacts;
-import thesis.experiments.output.RunResult;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * Which runs to compute: expands the config into block runs, groups block runs that are the same
@@ -66,20 +63,25 @@ final class RunPlan {
         return byKey;
     }
 
-    /** Copies each computed run to every block (and variant/dataset name) that uses it. */
-    static ConcurrentLinkedQueue<RunArtifacts> fanOut(ConcurrentLinkedQueue<RunArtifacts> computed,
-                                                      Map<String, List<WorkItem>> byKey) {
-        Map<String, RunArtifacts> byRepresentative = new HashMap<>();
-        for (RunArtifacts ra : computed) {
-            RunResult r = ra.result();
-            byRepresentative.put(r.blockId() + "|" + r.dataset() + "|" + r.variant() + "|" + r.seed(), ra);
-        }
-        ConcurrentLinkedQueue<RunArtifacts> out = new ConcurrentLinkedQueue<>();
-        for (List<WorkItem> group : byKey.values()) {
+    /** The run actually computed for each group: its first block run. */
+    static List<WorkItem> representatives(List<List<WorkItem>> groups) {
+        List<WorkItem> reps = new ArrayList<>(groups.size());
+        for (List<WorkItem> group : groups) reps.add(group.get(0));
+        return reps;
+    }
+
+    /**
+     * Copies each computed run to every block (and variant/dataset name) that uses it.
+     * {@code computed.get(i)} is the run of the representative of {@code groups.get(i)}.
+     */
+    static List<RunArtifacts> fanOut(List<List<WorkItem>> groups, List<RunArtifacts> computed) {
+        if (computed.size() != groups.size())
+            throw new IllegalStateException(computed.size() + " results for " + groups.size() + " runs");
+        List<RunArtifacts> out = new ArrayList<>();
+        for (int i = 0; i < groups.size(); i++) {
+            List<WorkItem> group = groups.get(i);
             WorkItem rep = group.get(0);
-            RunArtifacts ra = byRepresentative.get(
-                    rep.block().id + "|" + rep.ds().name + "|" + rep.v().name + "|" + rep.seed());
-            if (ra == null) continue;
+            RunArtifacts ra = computed.get(i);
             for (WorkItem wi : group) {
                 out.add(wi == rep ? ra : new RunArtifacts(
                         ra.result().relabel(wi.block().id, wi.ds().name, wi.v().name), ra.recorder()));
