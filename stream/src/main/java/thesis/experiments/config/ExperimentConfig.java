@@ -8,7 +8,9 @@ import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** E1-E5 experiment matrix, bound from snake_case JSON; unknown keys are rejected. */
 public final class ExperimentConfig {
@@ -124,14 +126,25 @@ public final class ExperimentConfig {
         if (numThreads < 1 || numThreads > 64)
             throw new IllegalArgumentException("num_threads must be in [1,64]");
         if (blocks.isEmpty()) throw new IllegalArgumentException("blocks empty");
+        // Names identify runs in the outputs, so a duplicate would merge or overwrite results.
+        Set<String> blockIds = new HashSet<>();
         for (Block b : blocks) {
             require(b.id, "id");
+            if (!blockIds.add(b.id)) throw new IllegalArgumentException("duplicate block id: " + b.id);
             if (b.datasets.isEmpty()) throw new IllegalArgumentException("block " + b.id + ": datasets empty");
             if (b.variants.isEmpty()) throw new IllegalArgumentException("block " + b.id + ": variants empty");
-            for (DatasetSpec d : b.datasets) require(d.name, "name");
+            Set<String> names = new HashSet<>();
+            for (DatasetSpec d : b.datasets) {
+                require(d.name, "name");
+                if (!names.add(d.name))
+                    throw new IllegalArgumentException("block " + b.id + ": duplicate dataset name " + d.name);
+            }
+            names.clear();
             for (VariantSpec v : b.variants) {
                 require(v.name, "name");
                 require(v.model, "model");
+                if (!names.add(v.name))
+                    throw new IllegalArgumentException("block " + b.id + ": duplicate variant name " + v.name);
                 if (!(v.daArfSubspaceFraction > 0.0 && v.daArfSubspaceFraction <= 1.0))
                     throw new IllegalArgumentException("variant " + v.name
                             + ": daarf_subspace_fraction must be in (0,1]");
