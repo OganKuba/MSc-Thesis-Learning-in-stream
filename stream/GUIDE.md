@@ -92,7 +92,7 @@ evaluation/stats/       Friedman, Nemenyi, Wilcoxon, diagram CD
 4. **`experiments/factory/ComponentFactory.java`**: tutaj nazwa z configu staje się obiektem.
    - `buildStream`: generator syntetyczny albo ARFF.
    - `buildSelector`: S1/S2/S3/S4/brak, ze stałym K = ⌈√d⌉ albo z adaptive K.
-   - `buildDetector`: Level 1 z configu (ADWIN, HDDM_A, HDDM_W, KSWIN), a Level 2 zawsze KS per cecha.
+   - `buildDetector`: Level 1 z configu (ADWIN, HDDM_A, HDDM_W, DDM), a Level 2 zawsze KS per cecha.
    - `buildModel`: baseline albo DA-SRP/DA-ARF w wersjach A/AB/ABC (komentarz przy `newDASRP` wyjaśnia, co włączają komponenty).
 
 ### Etap 2: dane wejściowe

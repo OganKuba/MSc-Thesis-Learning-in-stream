@@ -97,9 +97,8 @@ public final class ComponentFactory {
     }
 
     /**
-     * Level 1 (global, error stream): ADWIN, HDDM_A, HDDM_W or DDM. ADWIN_STRICT is ADWIN with
-     * delta <= 1e-4; the legacy name "KSWIN" maps to it (it was never a KSWIN detector). Level 2 is
-     * per-feature KSWIN in all cases.
+     * Level 1 (global, error stream): ADWIN, HDDM_A, HDDM_W or DDM. Level 2 is the per-feature KS
+     * test with BH in all cases.
      */
     public static TwoLevelDriftDetector buildDetector(VariantSpec v, int numFeatures) {
         TwoLevelDriftDetector.Config c = new TwoLevelDriftDetector.Config(numFeatures);
@@ -111,10 +110,6 @@ public final class ComponentFactory {
             case "HDDM_A" -> TwoLevelDriftDetector.Level1Type.HDDM_A;
             case "HDDM_W" -> TwoLevelDriftDetector.Level1Type.HDDM_W;
             case "DDM" -> TwoLevelDriftDetector.Level1Type.DDM;
-            case "ADWIN_STRICT", "KSWIN" -> {
-                c.level1Delta = Math.min(c.level1Delta, 1e-4);
-                yield TwoLevelDriftDetector.Level1Type.ADWIN;
-            }
             default -> throw new IllegalArgumentException("Unknown detector: " + v.detector);
         };
         return new TwoLevelDriftDetector(c);

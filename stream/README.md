@@ -13,7 +13,7 @@ Inputs are the ARFF files produced by `../preprocessing`; outputs go to `results
 | `experiments.factory` | `ComponentFactory` — streams, selectors, detectors, models from a config variant |
 | `experiments.output` | `ResultCsvWriter`, `RunDetailedRecorder` (per-instance logs, recovery), `BlockStatisticalAnalysis` (Friedman, Nemenyi, Wilcoxon, CD diagrams), `RunResult` |
 | `stream` | `SyntheticStreamFactory` — SEA, STAGGER, Hyperplane, RandomRBF, LED, custom feature drift, noise features |
-| `detection` | `TwoLevelDriftDetector`: Level 1 ADWIN / HDDM_A / HDDM_W, Level 2 `PerFeatureKSWIN` + BH-FDR |
+| `detection` | `TwoLevelDriftDetector`: Level 1 ADWIN / HDDM_A / HDDM_W / DDM, Level 2 `PerFeatureKSWIN` + BH-FDR |
 | `discretization` | `PiDDiscretizer` (TV-PiD: equal-width Layer 1, class-aware Layer 2) |
 | `selection` | `FeatureSelector`; S1 `StaticFeatureSelector`, S2 `AlarmTriggeredSelector`, S3 `PeriodicSelector`, S4 `DriftAwareSelector`, `NoFeatureSelection`; shared bases `AbstractRankingSelector`, `AbstractSwapSelector` |
 | `selection.ranking` | `InformationGainRanker`, `AdaptiveFeatureCount` (G-test + BH-FDR feature count) |
