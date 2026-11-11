@@ -85,7 +85,9 @@ public final class ExperimentConfig {
 
         // DA-SRP / DA-ARF
         public double tau = 0.5;
+        // FeatureImportance = w1 * IG + w2 * KS stability; w1 + w2 must be 1.
         public double w1 = 0.7;
+        public double w2 = 0.3;
         public double importancePower = 2.0;
         public double samplingBeta = 0.7;
         @JsonProperty("topk_fraction") public double topKFraction = 0.5;
@@ -148,6 +150,9 @@ public final class ExperimentConfig {
                 if (!(v.daArfSubspaceFraction > 0.0 && v.daArfSubspaceFraction <= 1.0))
                     throw new IllegalArgumentException("variant " + v.name
                             + ": daarf_subspace_fraction must be in (0,1]");
+                if (!(v.w1 >= 0.0 && v.w2 >= 0.0 && Math.abs(v.w1 + v.w2 - 1.0) < 1e-9))
+                    throw new IllegalArgumentException("variant " + v.name
+                            + ": w1 and w2 must be non-negative and sum to 1");
             }
         }
     }

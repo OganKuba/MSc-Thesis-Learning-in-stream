@@ -109,7 +109,7 @@ final class RunWorker {
     private void buildComponents() {
         selector = ComponentFactory.buildSelector(wi.v(), numFeatures, numClasses);
         selector.initialize(warmupWindow, warmupLabels);
-        importance = new FeatureImportance(numFeatures, wi.v().w1, 0.3, 1e-6);
+        importance = new FeatureImportance(numFeatures, wi.v().w1, wi.v().w2, 1e-6);
         buildFullFeatureRankerFromWarmup();
         model = ComponentFactory.buildModel(wi.v(), selector, header, numClasses, wi.seed(), importance,
                 wi.ds().persistenceLag);
