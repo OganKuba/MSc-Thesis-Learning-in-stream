@@ -157,20 +157,12 @@ public final class ComponentFactory {
         return new NativeDriftAwareSRP(selector, header, header.numClasses(), p, o, seed, importance);
     }
 
-    /** DA-ARF pool size: explicit size, else ceil(fraction * d), else ceil(sqrt(d)); at least 2. */
+    /** DA-ARF pool size: ceil(daarf_subspace_fraction * d), at least 2 and at most d. */
     private static DAARFWrapper newDAARF(VariantSpec v, FeatureSelector selector,
                                          InstancesHeader header, int numClasses,
                                          int seed, FeatureImportance importance, double topKFraction) {
         int origDim = header.numAttributes() - 1;
-        int sub;
-        if (v.daArfSubspaceSize > 0) {
-            sub = v.daArfSubspaceSize;
-        } else if (v.daArfSubspaceFraction > 0.0) {
-            sub = Math.max(2, (int) Math.ceil(v.daArfSubspaceFraction * origDim));
-        } else {
-            sub = Math.max(2, (int) Math.ceil(Math.sqrt(origDim)));
-        }
-        sub = Math.min(sub, origDim);
+        int sub = Math.min(origDim, Math.max(2, (int) Math.ceil(v.daArfSubspaceFraction * origDim)));
         DriftAwareParams p = new DriftAwareParams(v.ensembleSize, v.lambda, 1000, topKFraction,
                 v.unstableImportanceQuantile, v.surgicalReplacementTolerance,
                 new DriftAwareParams.SubspaceParams(sub, v.importancePower, v.samplingBeta),

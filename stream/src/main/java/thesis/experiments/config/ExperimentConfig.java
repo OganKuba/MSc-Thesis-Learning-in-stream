@@ -94,7 +94,6 @@ public final class ExperimentConfig {
         public double surgicalReplacementTolerance = 0.95;
 
         // DA-ARF only
-        @JsonProperty("daarf_subspace_size") public int daArfSubspaceSize = -1;
         @JsonProperty("daarf_subspace_fraction") public double daArfSubspaceFraction = 0.5;
         @JsonProperty("daarf_use_background") public boolean daArfUseBackground = true;
         @JsonProperty("daarf_warning_delta") public double daArfWarningDelta = 1e-4;
@@ -133,6 +132,9 @@ public final class ExperimentConfig {
             for (VariantSpec v : b.variants) {
                 require(v.name, "name");
                 require(v.model, "model");
+                if (!(v.daArfSubspaceFraction > 0.0 && v.daArfSubspaceFraction <= 1.0))
+                    throw new IllegalArgumentException("variant " + v.name
+                            + ": daarf_subspace_fraction must be in (0,1]");
             }
         }
     }
