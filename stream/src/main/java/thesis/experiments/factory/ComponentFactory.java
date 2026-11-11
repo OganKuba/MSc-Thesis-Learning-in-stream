@@ -34,6 +34,9 @@ public final class ComponentFactory {
 
     private ComponentFactory() {}
 
+    /** Rows a new selection must stay before S3/S4 may replace it. */
+    private static final int MIN_TENURE = 100;
+
     /** The returned stream is already prepared for use; preparing it again would reopen the file. */
     public static InstanceStream buildStream(DatasetSpec ds, int seed) {
         if (ds.isArff()) {
@@ -69,9 +72,9 @@ public final class ComponentFactory {
         AdaptiveCount count = v.adaptiveCount ? new AdaptiveCount(v.countFdrQ, v.countMinSamples, v.countKMin) : null;
         PiDDiscretizer pid = newPid(d, numClasses, v.pidB2);
         FeatureSelector.RankerFactory ig = InformationGainRanker::new;
-        int wPostDrift = Math.max(50, v.wPostDrift);
-        int period = Math.max(100, v.periodicInterval);
-        int minTenure = 100;
+        int wPostDrift = v.wPostDrift;
+        int period = v.periodicInterval;
+        int minTenure = MIN_TENURE;
         return switch (v.selector.toUpperCase(Locale.ROOT)) {
             case "NONE", "NO_FS", "ALL" -> new NoFeatureSelection(d);
             case "S1" -> count != null
@@ -105,7 +108,7 @@ public final class ComponentFactory {
         TwoLevelDriftDetector.Config c = new TwoLevelDriftDetector.Config(numFeatures);
         c.level1Delta = v.detectorDelta;
         c.kswinAlpha = v.kswinAlpha;
-        c.kswinWindowSize = Math.max(10, v.kswinWindow);
+        c.kswinWindowSize = v.kswinWindow;
         c.level1Type = switch (v.detector.toUpperCase(Locale.ROOT)) {
             case "ADWIN" -> TwoLevelDriftDetector.Level1Type.ADWIN;
             case "HDDM_A" -> TwoLevelDriftDetector.Level1Type.HDDM_A;

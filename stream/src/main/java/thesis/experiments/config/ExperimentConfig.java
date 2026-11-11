@@ -153,6 +153,12 @@ public final class ExperimentConfig {
                 if (!(v.w1 >= 0.0 && v.w2 >= 0.0 && Math.abs(v.w1 + v.w2 - 1.0) < 1e-9))
                     throw new IllegalArgumentException("variant " + v.name
                             + ": w1 and w2 must be non-negative and sum to 1");
+                if (v.wPostDrift < 50)
+                    throw new IllegalArgumentException("variant " + v.name + ": w_post_drift must be >= 50");
+                if (v.periodicInterval < 100)
+                    throw new IllegalArgumentException("variant " + v.name + ": periodic_interval must be >= 100");
+                if (v.kswinWindow < 10)
+                    throw new IllegalArgumentException("variant " + v.name + ": kswin_window must be >= 10");
             }
         }
     }
