@@ -34,6 +34,7 @@ public final class ComponentFactory {
 
     private ComponentFactory() {}
 
+    /** The returned stream is already prepared for use; preparing it again would reopen the file. */
     public static InstanceStream buildStream(DatasetSpec ds, int seed) {
         if (ds.isArff()) {
             ArffFileStream s = new ArffFileStream(ds.path, -1);

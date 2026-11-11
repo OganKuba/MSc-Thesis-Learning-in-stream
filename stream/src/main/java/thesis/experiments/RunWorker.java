@@ -2,7 +2,6 @@ package thesis.experiments;
 
 import com.yahoo.labs.samoa.instances.Instance;
 import com.yahoo.labs.samoa.instances.InstancesHeader;
-import moa.options.OptionHandler;
 import moa.streams.InstanceStream;
 import thesis.detection.TwoLevelDriftDetector;
 import thesis.discretization.PiDDiscretizer;
@@ -80,8 +79,7 @@ final class RunWorker {
     }
 
     private void openStream() {
-        stream = ComponentFactory.buildStream(wi.ds(), wi.seed());
-        if (stream instanceof OptionHandler h) h.prepareForUse();
+        stream = ComponentFactory.buildStream(wi.ds(), wi.seed()); // already prepared
         header = stream.getHeader();
         numFeatures = header.numAttributes() - 1;
         numClasses  = header.numClasses();
