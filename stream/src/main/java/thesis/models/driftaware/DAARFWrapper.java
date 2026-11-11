@@ -22,10 +22,11 @@ public class DAARFWrapper extends DriftAwareEnsemble {
     public static final double EXTERNAL_RESET_FRACTION = 0.20;
 
     /** Cumulative adaptation counters; differences between snapshots are logged as events. */
-    public record Counters(long extKeep, long extFull, long extSurgical, long intrinsicFullReset,
-                           long bkgPromotions) {
+    public record Counters(long extKeep, long extFull, long extSurgical, long extNoReplacement,
+                           long intrinsicFullReset, long bkgPromotions) {
         public Counters minus(Counters o) {
             return new Counters(extKeep - o.extKeep, extFull - o.extFull, extSurgical - o.extSurgical,
+                    extNoReplacement - o.extNoReplacement,
                     intrinsicFullReset - o.intrinsicFullReset, bkgPromotions - o.bkgPromotions);
         }
     }
@@ -52,7 +53,7 @@ public class DAARFWrapper extends DriftAwareEnsemble {
     }
 
     public Counters counters() {
-        return new Counters(extKeepCount, extFullCount, extSurgicalCount,
+        return new Counters(extKeepCount, extFullCount, extSurgicalCount, extNoReplacementCount,
                 getIntrinsicFullResetCount(), getBkgPromotions());
     }
 

@@ -293,7 +293,7 @@ public final class RunDetailedRecorder {
         r.keptCount = delta.bkgPromotions();
         r.surgicalCount = delta.extSurgical();
         r.fullReplacementCount = delta.intrinsicFullReset();
-        r.noReplacementCount = 0;
+        r.noReplacementCount = delta.extNoReplacement();
         r.extKeepCount = delta.extKeep();
         r.extFullCount = delta.extFull();
         adaptations.add(r);
