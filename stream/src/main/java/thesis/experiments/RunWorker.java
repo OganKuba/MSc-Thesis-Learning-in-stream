@@ -213,8 +213,10 @@ final class RunWorker {
                 model.getCurrentSelection(), alarm, drifting, metrics,
                 selector.lastSelectionTrigger(), selectorDrivesModel);
         if (alarm) {
+            // DA ensembles ignore the selector; their selection is the union of member subspaces.
             recorder.onImportanceSnapshot(labeled, importance.getImportance(),
-                    selector.getCurrentSelection(), drifting);
+                    selectorDrivesModel ? selector.getCurrentSelection() : model.getCurrentSelection(),
+                    drifting);
         }
         if (daArf != null) {
             DAARFWrapper.Counters cur = daArf.counters();
