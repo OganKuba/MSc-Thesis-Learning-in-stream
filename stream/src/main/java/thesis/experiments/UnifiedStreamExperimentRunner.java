@@ -80,24 +80,22 @@ public final class UnifiedStreamExperimentRunner {
                             + "HDDM_W_Test keeps its counters in STATIC fields, so concurrent "
                             + "detectors overwrite each other%n", serialCount);
         }
+        // HDDM_W runs go to their own single thread, so they never run concurrently and never
+        // hold a slot of the main pool while waiting for each other.
+        int mainThreads = serialCount > 0 ? Math.max(1, cfg.numThreads - 1) : cfg.numThreads;
         long t0 = System.currentTimeMillis();
-        System.out.printf(Locale.ROOT, "[Unified] launching %d runs on %d threads%n",
-                work.size(), cfg.numThreads);
+        System.out.printf(Locale.ROOT, "[Unified] launching %d runs on %d threads%s%n",
+                work.size(), mainThreads, serialCount > 0 ? " + 1 HDDM_W thread" : "");
 
-        ExecutorService pool = Executors.newFixedThreadPool(cfg.numThreads, r -> {
-            Thread t = new Thread(r, "exp-worker");
-            t.setDaemon(false);
-            return t;
-        });
+        ExecutorService pool = newPool(mainThreads, "exp-worker");
+        ExecutorService serialPool = serialCount > 0 ? newPool(1, "exp-hddm-w") : null;
         List<Future<RunArtifacts>> futures = new ArrayList<>(work.size());
         List<RunArtifacts> results = new ArrayList<>(work.size());
         try {
             for (WorkItem wi : work) {
-                final boolean serialise = usesSharedStateDetector(wi);
-                futures.add(pool.submit(() -> {
-                    RunArtifacts ra = serialise
-                            ? runSerialised(cfg, wi)
-                            : new RunWorker(cfg, wi).call();
+                ExecutorService target = usesSharedStateDetector(wi) ? serialPool : pool;
+                futures.add(target.submit(() -> {
+                    RunArtifacts ra = new RunWorker(cfg, wi).call();
                     int k = done.incrementAndGet();
                     System.out.printf(Locale.ROOT,
                             "[Unified] (%d/%d) %s | %s | %s | seed=%d → n=%d k=%.4f acc=%.4f thr=%.0f/s [%s]%n",
@@ -117,12 +115,25 @@ public final class UnifiedStreamExperimentRunner {
                 }
             }
         } finally {
-            pool.shutdown();
-            if (!pool.awaitTermination(120, TimeUnit.SECONDS)) pool.shutdownNow();
+            shutdown(pool);
+            if (serialPool != null) shutdown(serialPool);
         }
         long t1 = System.currentTimeMillis();
         System.out.printf(Locale.ROOT, "[Unified] all done in %.1fs%n", (t1 - t0) / 1000.0);
         return results;
+    }
+
+    private static ExecutorService newPool(int threads, String name) {
+        return Executors.newFixedThreadPool(threads, r -> {
+            Thread t = new Thread(r, name);
+            t.setDaemon(false);
+            return t;
+        });
+    }
+
+    private static void shutdown(ExecutorService pool) throws InterruptedException {
+        pool.shutdown();
+        if (!pool.awaitTermination(120, TimeUnit.SECONDS)) pool.shutdownNow();
     }
 
     private static List<RunArtifacts> sortDeterministically(List<RunArtifacts> runs) {
@@ -138,16 +149,8 @@ public final class UnifiedStreamExperimentRunner {
             .thenComparingInt(a -> a.result().seed());
 
     /** MOA's HDDM_W_Test keeps counters in static fields, so HDDM_W runs are serialised. */
-    private static final Object SHARED_DETECTOR_LOCK = new Object();
-
     private static boolean usesSharedStateDetector(WorkItem wi) {
         String d = wi.v().detector == null ? "" : wi.v().detector.toUpperCase(Locale.ROOT);
         return d.contains("HDDM_W");
-    }
-
-    private static RunArtifacts runSerialised(ExperimentConfig cfg, WorkItem wi) throws Exception {
-        synchronized (SHARED_DETECTOR_LOCK) {
-            return new RunWorker(cfg, wi).call();
-        }
     }
 }
