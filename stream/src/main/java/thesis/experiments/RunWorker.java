@@ -140,9 +140,7 @@ final class RunWorker {
     }
 
     private void attachRecorder() {
-        recorder = new RunDetailedRecorder(
-                wi.block().id, wi.ds().name, wi.v().name, wi.v().model, wi.v().selector, wi.v().detector,
-                wi.seed(), numFeatures, cfg.windowSize);
+        recorder = new RunDetailedRecorder(numFeatures, cfg.windowSize);
         recorder.onInitialSelection(warmupCollected, model.getCurrentSelection());
         recorder.onImportanceSnapshot(warmupCollected, importance.getImportance(),
                 model.getCurrentSelection(), Set.of());

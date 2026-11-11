@@ -24,8 +24,7 @@ public final class RecoveryMetricSmokeTest {
     }
 
     private static final class Harness {
-        final RunDetailedRecorder rec = new RunDetailedRecorder(
-                "T", "ds", "var", "model", "S1", "ADWIN", 1, 3, WINDOW);
+        final RunDetailedRecorder rec = new RunDetailedRecorder(3, WINDOW);
         final MetricsCollector metrics = new MetricsCollector(2, WINDOW, 1000);
         final int[] selection = {0, 1};
         long n;

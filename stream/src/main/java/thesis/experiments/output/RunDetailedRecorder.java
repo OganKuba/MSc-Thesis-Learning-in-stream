@@ -14,8 +14,7 @@ import java.util.Set;
 
 public final class RunDetailedRecorder {
 
-    public final String blockId, dataset, variant, model, selector, detector;
-    public final int seed;
+    // No run names here: a shared run's recorder serves several blocks; names come from RunResult.
     public final int numFeatures;
     public final int windowSize;
 
@@ -63,16 +62,7 @@ public final class RunDetailedRecorder {
     private double currentRecoveryArea;
     private long driftCounter;
 
-    public RunDetailedRecorder(String blockId, String dataset, String variant,
-                               String model, String selector, String detector,
-                               int seed, int numFeatures, int windowSize) {
-        this.blockId = blockId;
-        this.dataset = dataset;
-        this.variant = variant;
-        this.model = model;
-        this.selector = selector;
-        this.detector = detector;
-        this.seed = seed;
+    public RunDetailedRecorder(int numFeatures, int windowSize) {
         this.numFeatures = numFeatures;
         this.windowSize = Math.max(1, windowSize);
         this.accHistory = new double[this.windowSize];
