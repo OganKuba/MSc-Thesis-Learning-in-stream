@@ -11,12 +11,10 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.StringJoiner;
 import java.util.stream.Stream;
 
@@ -34,11 +32,9 @@ public final class ResultCsvWriter {
         writeStatisticalTests(cfg, sorted);
     }
 
+    /** One folder per block, named by its id (ids are unique, see ExperimentConfig.validate). */
     private static Path blockFolder(ExperimentConfig cfg, String blockId) {
-        String prefix = blockId;
-        int u = blockId.indexOf('_');
-        if (u > 0) prefix = blockId.substring(0, u);
-        return Paths.get(cfg.outputDir, prefix);
+        return Paths.get(cfg.outputDir, blockId);
     }
 
     private static void purgeGeneratedOutputs(ExperimentConfig cfg) {
@@ -47,10 +43,9 @@ public final class ResultCsvWriter {
             for (String name : new String[]{"master_summary.csv", "runs_raw.csv"}) {
                 if (Files.deleteIfExists(Paths.get(cfg.outputDir, name))) removed++;
             }
-            Set<String> seen = new HashSet<>();
             for (Block b : cfg.blocks) {
                 Path folder = blockFolder(cfg, b.id);
-                if (!seen.add(folder.toString()) || !Files.isDirectory(folder)) continue;
+                if (!Files.isDirectory(folder)) continue;
                 try (Stream<Path> s = Files.list(folder)) {
                     for (Path p : s.toList()) {
                         if (Files.isRegularFile(p) && p.getFileName().toString().endsWith(".csv")) {
