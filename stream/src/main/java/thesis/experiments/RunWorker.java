@@ -89,17 +89,18 @@ final class RunWorker {
     }
 
     private void collectWarmup() {
+        int size = warmupSize(cfg.warmup, wi.ds().labelBatch);
         int collected = 0;
-        warmupWindow = new double[cfg.warmup][];
-        warmupLabels = new int[cfg.warmup];
-        while (collected < cfg.warmup && stream.hasMoreInstances()) {
+        warmupWindow = new double[size][];
+        warmupLabels = new int[size];
+        while (collected < size && stream.hasMoreInstances()) {
             Instance x = stream.nextInstance().getData();
             warmupWindow[collected] = space.extractFeatures(x);
             warmupLabels[collected] = (int) x.classValue();
             collected++;
         }
         if (collected == 0) throw new IllegalStateException("no instances during warmup");
-        if (collected < cfg.warmup) {
+        if (collected < size) {
             warmupWindow = Arrays.copyOf(warmupWindow, collected);
             warmupLabels = Arrays.copyOf(warmupLabels, collected);
         }
@@ -288,6 +289,15 @@ final class RunWorker {
                 0.0, 0.0, 0.0, 0.0, wall,
                 0, 0, 0, 0, 0, 0,
                 "FAIL", t.toString());
+    }
+
+    /**
+     * The warm-up ends on a time-step boundary: it is rounded down to a multiple of label_batch
+     * (at least one step), so no step has some labels in the warm-up and the rest predicted.
+     */
+    static int warmupSize(int warmup, int labelBatch) {
+        int batch = Math.max(1, labelBatch);
+        return Math.max(batch, warmup - warmup % batch);
     }
 
     private static long effectiveMaxInstances(ExperimentConfig cfg, DatasetSpec ds) {
