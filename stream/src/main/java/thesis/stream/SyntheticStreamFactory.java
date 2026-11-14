@@ -27,14 +27,14 @@ public final class SyntheticStreamFactory {
         if (numInstances < 4) throw new IllegalArgumentException("SEA: n must be >= 4 (drifts at n/4, n/2, 3n/4)");
         int seg = numInstances / 4;
 
-        SEAGenerator g1 = newSEA(seed,     1);
-        SEAGenerator g2 = newSEA(seed + 1, 2);
-        SEAGenerator g3 = newSEA(seed + 2, 3);
-        SEAGenerator g4 = newSEA(seed + 3, 4);
+        SEAGenerator g1 = newSEA(subSeed(seed, SEGMENT, 0), 1);
+        SEAGenerator g2 = newSEA(subSeed(seed, SEGMENT, 1), 2);
+        SEAGenerator g3 = newSEA(subSeed(seed, SEGMENT, 2), 3);
+        SEAGenerator g4 = newSEA(subSeed(seed, SEGMENT, 3), 4);
 
-        ConceptDriftStream s34   = newDrift(g3, g4, seg, 1, seed);
-        ConceptDriftStream s234  = newDrift(g2, s34, seg, 1, seed + 10);
-        ConceptDriftStream s1234 = newDrift(g1, s234, seg, 1, seed + 20);
+        ConceptDriftStream s34   = newDrift(g3, g4, seg, 1, subSeed(seed, TRANSITION, 2));
+        ConceptDriftStream s234  = newDrift(g2, s34, seg, 1, subSeed(seed, TRANSITION, 1));
+        ConceptDriftStream s1234 = newDrift(g1, s234, seg, 1, subSeed(seed, TRANSITION, 0));
         s1234.prepareForUse();
         return limit(s1234, numInstances);
     }
@@ -44,14 +44,14 @@ public final class SyntheticStreamFactory {
         if (numInstances < 5) throw new IllegalArgumentException("STAGGER: n must be >= 5 (drifts at n/5, 2n/5, 3n/5)");
         int seg = numInstances / 5;
 
-        STAGGERGenerator s1  = newStagger(seed,     1);
-        STAGGERGenerator s2  = newStagger(seed + 1, 2);
-        STAGGERGenerator s3  = newStagger(seed + 2, 3);
-        STAGGERGenerator s1b = newStagger(seed + 3, 1);
+        STAGGERGenerator s1  = newStagger(subSeed(seed, SEGMENT, 0), 1);
+        STAGGERGenerator s2  = newStagger(subSeed(seed, SEGMENT, 1), 2);
+        STAGGERGenerator s3  = newStagger(subSeed(seed, SEGMENT, 2), 3);
+        STAGGERGenerator s1b = newStagger(subSeed(seed, SEGMENT, 3), 1);
 
-        ConceptDriftStream d3 = newDrift(s3, s1b, seg, 1, seed + 30);
-        ConceptDriftStream d2 = newDrift(s2, d3,  seg, 1, seed + 40);
-        ConceptDriftStream d1 = newDrift(s1, d2,  seg, 1, seed + 50);
+        ConceptDriftStream d3 = newDrift(s3, s1b, seg, 1, subSeed(seed, TRANSITION, 2));
+        ConceptDriftStream d2 = newDrift(s2, d3,  seg, 1, subSeed(seed, TRANSITION, 1));
+        ConceptDriftStream d1 = newDrift(s1, d2,  seg, 1, subSeed(seed, TRANSITION, 0));
         d1.prepareForUse();
         return limit(d1, numInstances);
     }
@@ -119,11 +119,11 @@ public final class SyntheticStreamFactory {
         InstanceStream[] gens = new InstanceStream[segments];
         for (int i = 0; i < segments; i++) {
             int fn = (i % numFunctions) + 1;
-            gens[i] = gb.build(seed + 7 * i, fn);
+            gens[i] = gb.build(subSeed(seed, SEGMENT, i), fn);
         }
         InstanceStream chain = gens[segments - 1];
         for (int i = segments - 2; i >= 0; i--) {
-            chain = newDrift(gens[i], chain, step, width, seed + 1000 + i);
+            chain = newDrift(gens[i], chain, step, width, subSeed(seed, TRANSITION, i));
         }
         if (chain instanceof OptionHandler) {
             ((OptionHandler) chain).prepareForUse();
@@ -148,7 +148,7 @@ public final class SyntheticStreamFactory {
     public static InstanceStream createRandomRBF(int seed, double speed, int numInstances) {
         RandomRBFGeneratorDrift g = new RandomRBFGeneratorDrift();
         g.modelRandomSeedOption.setValue(seed);
-        g.instanceRandomSeedOption.setValue(seed + 1);
+        g.instanceRandomSeedOption.setValue(subSeed(seed, INSTANCES, 0));
         g.numAttsOption.setValue(15);
         g.numCentroidsOption.setValue(20);
         g.numDriftCentroidsOption.setValue(5);
@@ -191,12 +191,28 @@ public final class SyntheticStreamFactory {
 
     // ---- wrappers and helpers ----
 
+    private static final int SEGMENT = 1, TRANSITION = 2, NOISE = 3, INSTANCES = 4;
+
+    /**
+     * Seed of one random source of a run (SplitMix64 of run seed, role, index). Plain offsets such as
+     * {@code seed + k} made run seed 1's segment 2 the same stream as run seed 2's segment 1, and the
+     * noise features reuse the generator's own random sequence; mixed seeds are distinct for every
+     * run seed and role.
+     */
+    static int subSeed(int seed, int role, int index) {
+        long z = seed * 0x9E3779B97F4A7C15L + role * 0xD1B54A32D192ED03L + index * 0x94D049BB133111EBL;
+        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+        z ^= z >>> 31;
+        return (int) (z >>> 33); // non-negative, as MOA seed options expect
+    }
+
     public static InstanceStream addNoiseFeatures(InstanceStream stream, int nNoise, int seed) {
         if (nNoise < 0 || nNoise > 1000) {
             throw new IllegalArgumentException("nNoise must be in [0, 1000]");
         }
         if (nNoise == 0) return stream;
-        return new NoiseAugmentedStream(stream, nNoise, seed);
+        return new NoiseAugmentedStream(stream, nNoise, subSeed(seed, NOISE, 0));
     }
 
     private static SEAGenerator newSEA(int seed, int function) {
