@@ -140,6 +140,7 @@ public final class ExperimentConfig {
                 require(d.name, "name");
                 if (!names.add(d.name))
                     throw new IllegalArgumentException("block " + b.id + ": duplicate dataset name " + d.name);
+                validateDriftOptions(d);
             }
             names.clear();
             for (VariantSpec v : b.variants) {
@@ -161,6 +162,23 @@ public final class ExperimentConfig {
                     throw new IllegalArgumentException("variant " + v.name + ": kswin_window must be >= 10");
             }
         }
+    }
+
+    /** num_drifts / drift_width only exist for SEA and STAGGER; elsewhere they would be ignored. */
+    private static void validateDriftOptions(DatasetSpec d) {
+        if (d.isArff()) {
+            if (d.numDrifts != 0 || d.driftWidth != 1)
+                throw new IllegalArgumentException(d.name + ": num_drifts / drift_width apply only to SEA/STAGGER");
+            return;
+        }
+        String g = (d.generator == null ? d.name : d.generator).toUpperCase(java.util.Locale.ROOT);
+        boolean chained = g.equals("SEA") || g.equals("STAGGER");
+        if (!chained && (d.numDrifts != 0 || d.driftWidth != 1))
+            throw new IllegalArgumentException(d.name + ": num_drifts / drift_width apply only to SEA/STAGGER");
+        if (d.numDrifts < 0) throw new IllegalArgumentException(d.name + ": num_drifts must be >= 0");
+        if (d.driftWidth < 1) throw new IllegalArgumentException(d.name + ": drift_width must be >= 1");
+        if (d.driftWidth > 1 && d.numDrifts == 0)
+            throw new IllegalArgumentException(d.name + ": drift_width needs num_drifts > 0 (SEA/STAGGER)");
     }
 
     private static void require(String value, String key) {

@@ -24,7 +24,8 @@ public final class SyntheticStreamFactory {
      * (relative), not an absolute stream position.
      */
     public static InstanceStream createSEA(int seed, int numInstances) {
-        int seg = Math.max(1, numInstances / 4);
+        if (numInstances < 4) throw new IllegalArgumentException("SEA: n must be >= 4 (drifts at n/4, n/2, 3n/4)");
+        int seg = numInstances / 4;
 
         SEAGenerator g1 = newSEA(seed,     1);
         SEAGenerator g2 = newSEA(seed + 1, 2);
@@ -40,7 +41,8 @@ public final class SyntheticStreamFactory {
 
     /** STAGGER with drifts at n/5, 2n/5 and 3n/5 (functions 1 -> 2 -> 3 -> 1); inner positions are relative. */
     public static InstanceStream createSTAGGER(int seed, int numInstances) {
-        int seg = Math.max(1, numInstances / 5);
+        if (numInstances < 5) throw new IllegalArgumentException("STAGGER: n must be >= 5 (drifts at n/5, 2n/5, 3n/5)");
+        int seg = numInstances / 5;
 
         STAGGERGenerator s1  = newStagger(seed,     1);
         STAGGERGenerator s2  = newStagger(seed + 1, 2);
