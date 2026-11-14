@@ -43,7 +43,7 @@ public final class ExperimentConfig {
         public int n = 100_000;
         public int noiseFeatures = 0;
         public int numDrifts = 0;
-        // SEA/STAGGER with num_drifts > 0: width of each drift in instances (1 = abrupt, larger = gradual).
+        // SEA/STAGGER/LED with num_drifts > 0: width of each drift in instances (1 = abrupt, larger = gradual).
         public int driftWidth = 1;
         public double sigma = 0.01;
         public double speed = 0.001;
@@ -164,21 +164,21 @@ public final class ExperimentConfig {
         }
     }
 
-    /** num_drifts / drift_width only exist for SEA and STAGGER; elsewhere they would be ignored. */
+    /** num_drifts / drift_width only exist for SEA, STAGGER and LED; elsewhere they would be ignored. */
     private static void validateDriftOptions(DatasetSpec d) {
         if (d.isArff()) {
             if (d.numDrifts != 0 || d.driftWidth != 1)
-                throw new IllegalArgumentException(d.name + ": num_drifts / drift_width apply only to SEA/STAGGER");
+                throw new IllegalArgumentException(d.name + ": num_drifts / drift_width apply only to SEA/STAGGER/LED");
             return;
         }
         String g = (d.generator == null ? d.name : d.generator).toUpperCase(java.util.Locale.ROOT);
-        boolean chained = g.equals("SEA") || g.equals("STAGGER");
+        boolean chained = g.equals("SEA") || g.equals("STAGGER") || g.equals("LED") || g.equals("LEDDRIFT");
         if (!chained && (d.numDrifts != 0 || d.driftWidth != 1))
-            throw new IllegalArgumentException(d.name + ": num_drifts / drift_width apply only to SEA/STAGGER");
+            throw new IllegalArgumentException(d.name + ": num_drifts / drift_width apply only to SEA/STAGGER/LED");
         if (d.numDrifts < 0) throw new IllegalArgumentException(d.name + ": num_drifts must be >= 0");
         if (d.driftWidth < 1) throw new IllegalArgumentException(d.name + ": drift_width must be >= 1");
         if (d.driftWidth > 1 && d.numDrifts == 0)
-            throw new IllegalArgumentException(d.name + ": drift_width needs num_drifts > 0 (SEA/STAGGER)");
+            throw new IllegalArgumentException(d.name + ": drift_width needs num_drifts > 0 (SEA/STAGGER/LED)");
     }
 
     private static void require(String value, String key) {

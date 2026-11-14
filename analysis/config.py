@@ -69,7 +69,8 @@ NOISE_FEATURES = {
     "SEA-Grad": 5,
     "STAGGER": 0,
     "STAGGER-HiDyn": 0,
-    "LED": 17,
+    # LED: positions 0-3 and 7-10 swap segments at each drift; 11-23 are irrelevant throughout.
+    "LED": 13,
 }
 
 # Ground-truth drift centres ("continuous" = incremental drift with no change points).
@@ -81,7 +82,7 @@ DRIFT_POINTS_E1E3 = {
     "Hyperplane": "continuous",
     "RandomRBF": "continuous",
     "FeatureDrift": "continuous",
-    "LED": "continuous",
+    "LED": [25000, 50000, 75000],
 }
 DRIFT_POINTS_E4E5 = {
     "SEA-Low": [25000, 50000, 75000],

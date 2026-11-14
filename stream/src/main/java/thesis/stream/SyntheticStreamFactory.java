@@ -79,7 +79,22 @@ public final class SyntheticStreamFactory {
                 (s, fn) -> newStagger(s, fn));
     }
 
-    /** Absolute drift centres used by the multi-drift SEA/STAGGER streams: (i+1) * n/(numDrifts+1). */
+    /**
+     * LED with {@code numDrifts} equally spaced drifts alternating between the plain display and the
+     * display with {@code numDriftAttrs} segments swapped onto irrelevant attributes ({@code i <-> 7+i}).
+     * At each drift those segments move, so which features carry the class changes (local drift).
+     */
+    public static InstanceStream createMultiDriftLED(int seed, int numInstances, int numDrifts, int driftWidth,
+                                                     int numDriftAttrs) {
+        if (numDriftAttrs < 1 || numDriftAttrs > 7) {
+            throw new IllegalArgumentException("LED: drift_features must be in [1,7] for a drifting LED");
+        }
+        return buildCyclicStream(seed, numInstances, numDrifts, driftWidth,
+                /*numFunctions=*/2, /*tag=*/"LED",
+                (s, fn) -> newLED(s, fn == 1 ? 0 : numDriftAttrs));
+    }
+
+    /** Absolute drift centres used by the multi-drift SEA/STAGGER/LED streams: (i+1) * n/(numDrifts+1). */
     public static long[] multiDriftPositions(int numInstances, int numDrifts) {
         int step = numInstances / (numDrifts + 1);
         long[] out = new long[numDrifts];
@@ -162,13 +177,7 @@ public final class SyntheticStreamFactory {
         if (numDriftAttrs < 0 || numDriftAttrs > 7) {
             throw new IllegalArgumentException("numDriftAttrs must be in [0,7] (LED has 7 relevant attributes)");
         }
-        LEDGeneratorDrift g = new LEDGeneratorDrift();
-        g.instanceRandomSeedOption.setValue(seed);
-        g.numberAttributesDriftOption.setValue(numDriftAttrs);
-        g.noisePercentageOption.setValue(10);
-        // keep the 17 irrelevant LED attributes (suppressIrrelevantAttributesOption off)
-        g.prepareForUse();
-        return limit(g, numInstances);
+        return limit(newLED(seed, numDriftAttrs), numInstances);
     }
 
     public static InstanceStream createCustomFeatureDrift(int seed,
@@ -221,6 +230,20 @@ public final class SyntheticStreamFactory {
         g.functionOption.setValue(function);
         g.balanceClassesOption.setValue(false);
         g.noisePercentageOption.setValue(10);
+        g.prepareForUse();
+        return g;
+    }
+
+    /**
+     * MOA LED with {@code numDriftAttrs} segments swapped onto irrelevant attributes once, at start:
+     * on its own it is stationary; drift comes only from chaining two of them.
+     */
+    private static LEDGeneratorDrift newLED(int seed, int numDriftAttrs) {
+        LEDGeneratorDrift g = new LEDGeneratorDrift();
+        g.instanceRandomSeedOption.setValue(seed);
+        g.numberAttributesDriftOption.setValue(numDriftAttrs);
+        g.noisePercentageOption.setValue(10);
+        // keep the 17 irrelevant LED attributes (suppressIrrelevantAttributesOption off)
         g.prepareForUse();
         return g;
     }

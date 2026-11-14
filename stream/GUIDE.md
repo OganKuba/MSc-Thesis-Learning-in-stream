@@ -97,7 +97,7 @@ evaluation/stats/       Friedman, Nemenyi, Wilcoxon, diagram CD
 
 ### Etap 2: dane wejściowe
 5. **`stream/SyntheticStreamFactory.java`**
-   - Generatory SEA, STAGGER, Hyperplane, RandomRBF, LED i `CustomFeatureDrift`, w tym wersje z wieloma dryfami.
+   - Generatory SEA, STAGGER, Hyperplane, RandomRBF, LED i `CustomFeatureDrift`, w tym wersje z wieloma dryfami (SEA, STAGGER i LED z `num_drifts`). Pojedynczy `LEDGeneratorDrift` z MOA jest stacjonarny; dryf LED to łańcuch LED(0) ↔ LED(k), w którym k segmentów zmienia pozycję.
    - `addNoiseFeatures` dokłada cechy-szum (`NoiseAugmentedStream.java`), a `LimitedStream.java` obcina strumień do `n` instancji.
    - 👉 **Sprawdź z pracą:** parametry generatorów i pozycje dryfów.
 6. **`models/FeatureSpace.java`**: mapuje indeks cechy na atrybut MOA; `extractFeatures` zamienia `Instance` na `double[]`.

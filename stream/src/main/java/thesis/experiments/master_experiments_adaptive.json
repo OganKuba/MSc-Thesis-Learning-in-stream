@@ -110,6 +110,7 @@
           "type": "synthetic",
           "generator": "LED",
           "n": 100000,
+          "num_drifts": 3,
           "drift_features": 4
         },
         {
@@ -253,6 +254,7 @@
           "type": "synthetic",
           "generator": "LED",
           "n": 100000,
+          "num_drifts": 3,
           "drift_features": 4
         }
       ]
@@ -425,6 +427,7 @@
           "type": "synthetic",
           "generator": "LED",
           "n": 100000,
+          "num_drifts": 3,
           "drift_features": 4
         },
         {

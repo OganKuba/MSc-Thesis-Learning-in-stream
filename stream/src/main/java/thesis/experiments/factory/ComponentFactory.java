@@ -56,7 +56,9 @@ public final class ComponentFactory {
             case "RANDOMRBF" -> SyntheticStreamFactory.createRandomRBF(seed, ds.speed, ds.n);
             case "CUSTOMFEATUREDRIFT", "FEATUREDRIFT" ->
                     SyntheticStreamFactory.createCustomFeatureDrift(seed, ds.driftFeatures, ds.sigma, ds.n);
-            case "LED", "LEDDRIFT" -> SyntheticStreamFactory.createLEDDrift(seed, ds.driftFeatures, ds.n);
+            case "LED", "LEDDRIFT" -> ds.numDrifts > 0
+                    ? SyntheticStreamFactory.createMultiDriftLED(seed, ds.n, ds.numDrifts, ds.driftWidth, ds.driftFeatures)
+                    : SyntheticStreamFactory.createLEDDrift(seed, ds.driftFeatures, ds.n);
             default -> throw new IllegalArgumentException("Unknown generator: " + g);
         };
         return ds.noiseFeatures > 0

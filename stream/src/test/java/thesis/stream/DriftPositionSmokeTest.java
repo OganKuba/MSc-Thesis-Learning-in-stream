@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Checks where the concept actually changes in the SEA and STAGGER streams (EXP-2).
+ * Checks where the concept actually changes in the SEA, STAGGER and LED streams (EXP-2, GEN-2).
  *
  * <p>For every window the concept that best explains the labels is identified from the known
  * generator functions. The window starts at which that concept changes must match the configured
@@ -33,6 +33,26 @@ public class DriftPositionSmokeTest {
             case 1 -> (color == 2 || shape == 0) ? 1 : 0;
             default -> (size == 1 || size == 2) ? 1 : 0;
         };
+    }
+
+    // LED segments (a..g) of digits 0..9 in MOA's LEDGenerator.
+    private static final int[][] LED_SEGMENTS = {
+            {1,1,1,0,1,1,1}, {0,0,1,0,0,1,0}, {1,0,1,1,1,0,1}, {1,0,1,1,0,1,1}, {0,1,1,1,0,1,0},
+            {1,1,0,1,0,1,1}, {1,1,0,1,1,1,1}, {1,0,1,0,0,1,0}, {1,1,1,1,1,1,1}, {1,1,1,1,0,1,1}};
+    private static final int LED_DRIFT_ATTRS = 4;
+
+    /** Digit nearest (Hamming) to the segments read from their positions under concept f (0 = plain, 1 = swapped). */
+    private static int ledLabel(Instance x, int f) {
+        int best = 0, bestDist = Integer.MAX_VALUE;
+        for (int digit = 0; digit < 10; digit++) {
+            int dist = 0;
+            for (int seg = 0; seg < 7; seg++) {
+                int pos = (f == 1 && seg < LED_DRIFT_ATTRS) ? 7 + seg : seg;
+                if ((x.value(pos) > 0.5 ? 1 : 0) != LED_SEGMENTS[digit][seg]) dist++;
+            }
+            if (dist < bestDist) { bestDist = dist; best = digit; }
+        }
+        return best;
     }
 
     @FunctionalInterface
@@ -128,6 +148,10 @@ public class DriftPositionSmokeTest {
                     SyntheticStreamFactory.createMultiDriftSTAGGER(seed, n, 10), n, 3,
                     DriftPositionSmokeTest::staggerLabel,
                     SyntheticStreamFactory.multiDriftPositions(n, 10), cycle(10, 3), tol);
+            check("LED num_drifts=3 seed=" + seed,
+                    SyntheticStreamFactory.createMultiDriftLED(seed, n, 3, 1, LED_DRIFT_ATTRS), n, 2,
+                    DriftPositionSmokeTest::ledLabel,
+                    SyntheticStreamFactory.multiDriftPositions(n, 3), cycle(3, 2), tol);
             // Gradual: the best-fitting concept flips near the drift centre.
             check("SEA num_drifts=4 width=5000 seed=" + seed,
                     SyntheticStreamFactory.createMultiDriftSEA(seed, n, 4, 5000), n, 4,
