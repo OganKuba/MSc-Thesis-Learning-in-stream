@@ -14,6 +14,8 @@ public final class SyntheticStreamFactory {
 
     private SyntheticStreamFactory() {}
 
+    // ---- fixed drift chains (3 drifts) ----
+
     /**
      * SEA with three abrupt drifts at n/4, n/2 and 3n/4 (functions 1 -> 2 -> 3 -> 4).
      *
@@ -35,6 +37,24 @@ public final class SyntheticStreamFactory {
         s1234.prepareForUse();
         return limit(s1234, numInstances);
     }
+
+    /** STAGGER with drifts at n/5, 2n/5 and 3n/5 (functions 1 -> 2 -> 3 -> 1); inner positions are relative. */
+    public static InstanceStream createSTAGGER(int seed, int numInstances) {
+        int seg = Math.max(1, numInstances / 5);
+
+        STAGGERGenerator s1  = newStagger(seed,     1);
+        STAGGERGenerator s2  = newStagger(seed + 1, 2);
+        STAGGERGenerator s3  = newStagger(seed + 2, 3);
+        STAGGERGenerator s1b = newStagger(seed + 3, 1);
+
+        ConceptDriftStream d3 = newDrift(s3, s1b, seg, 1, seed + 30);
+        ConceptDriftStream d2 = newDrift(s2, d3,  seg, 1, seed + 40);
+        ConceptDriftStream d1 = newDrift(s1, d2,  seg, 1, seed + 50);
+        d1.prepareForUse();
+        return limit(d1, numInstances);
+    }
+
+    // ---- cyclic drift chains (num_drifts equally spaced drifts) ----
 
     public static InstanceStream createMultiDriftSEA(int seed, int numInstances, int numDrifts) {
         return createMultiDriftSEA(seed, numInstances, numDrifts, 1);
@@ -109,15 +129,7 @@ public final class SyntheticStreamFactory {
         return limit(chain, numInstances);
     }
 
-    private static SEAGenerator newSEA(int seed, int function) {
-        SEAGenerator g = new SEAGenerator();
-        g.instanceRandomSeedOption.setValue(seed);
-        g.functionOption.setValue(function);
-        g.balanceClassesOption.setValue(false);
-        g.noisePercentageOption.setValue(10);
-        g.prepareForUse();
-        return g;
-    }
+    // ---- single generators, no change points (Hyperplane/RBF drift incrementally; LED is stationary) ----
 
     public static InstanceStream createHyperplane(int seed, double sigma, int numInstances) {
         HyperplaneGenerator g = new HyperplaneGenerator();
@@ -142,30 +154,6 @@ public final class SyntheticStreamFactory {
         g.numClassesOption.setValue(2);
         g.prepareForUse();
         return limit(g, numInstances);
-    }
-
-    /** STAGGER with drifts at n/5, 2n/5 and 3n/5 (functions 1 -> 2 -> 3 -> 1); inner positions are relative. */
-    public static InstanceStream createSTAGGER(int seed, int numInstances) {
-        int seg = Math.max(1, numInstances / 5);
-
-        STAGGERGenerator s1  = newStagger(seed,     1);
-        STAGGERGenerator s2  = newStagger(seed + 1, 2);
-        STAGGERGenerator s3  = newStagger(seed + 2, 3);
-        STAGGERGenerator s1b = newStagger(seed + 3, 1);
-
-        ConceptDriftStream d3 = newDrift(s3, s1b, seg, 1, seed + 30);
-        ConceptDriftStream d2 = newDrift(s2, d3,  seg, 1, seed + 40);
-        ConceptDriftStream d1 = newDrift(s1, d2,  seg, 1, seed + 50);
-        d1.prepareForUse();
-        return limit(d1, numInstances);
-    }
-
-    private static STAGGERGenerator newStagger(int seed, int function) {
-        STAGGERGenerator s = new STAGGERGenerator();
-        s.instanceRandomSeedOption.setValue(seed);
-        s.functionOption.setValue(function);
-        s.prepareForUse();
-        return s;
     }
 
     public static InstanceStream createLEDDrift(int seed, int numDriftAttrs, int numInstances) {
@@ -199,6 +187,8 @@ public final class SyntheticStreamFactory {
         return limit(g, numInstances);
     }
 
+    // ---- wrappers and helpers ----
+
     public static InstanceStream addNoiseFeatures(InstanceStream stream, int nNoise, int seed) {
         if (nNoise < 0 || nNoise > 1000) {
             throw new IllegalArgumentException("nNoise must be in [0, 1000]");
@@ -207,9 +197,22 @@ public final class SyntheticStreamFactory {
         return new NoiseAugmentedStream(stream, nNoise, seed);
     }
 
-    private static InstanceStream limit(InstanceStream s, int numInstances) {
-        if (numInstances <= 0) return s;
-        return new LimitedStream(s, numInstances);
+    private static SEAGenerator newSEA(int seed, int function) {
+        SEAGenerator g = new SEAGenerator();
+        g.instanceRandomSeedOption.setValue(seed);
+        g.functionOption.setValue(function);
+        g.balanceClassesOption.setValue(false);
+        g.noisePercentageOption.setValue(10);
+        g.prepareForUse();
+        return g;
+    }
+
+    private static STAGGERGenerator newStagger(int seed, int function) {
+        STAGGERGenerator s = new STAGGERGenerator();
+        s.instanceRandomSeedOption.setValue(seed);
+        s.functionOption.setValue(function);
+        s.prepareForUse();
+        return s;
     }
 
     private static ConceptDriftStream newDrift(InstanceStream a, InstanceStream b,
@@ -221,5 +224,10 @@ public final class SyntheticStreamFactory {
         d.widthOption.setValue(Math.max(1, width));
         d.randomSeedOption.setValue(seed);
         return d;
+    }
+
+    private static InstanceStream limit(InstanceStream s, int numInstances) {
+        if (numInstances <= 0) return s;
+        return new LimitedStream(s, numInstances);
     }
 }
