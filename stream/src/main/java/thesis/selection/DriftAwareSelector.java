@@ -2,7 +2,6 @@ package thesis.selection;
 
 import lombok.Getter;
 import thesis.discretization.PiDDiscretizer;
-import thesis.selection.ranking.FilterRanker;
 import thesis.selection.ranking.InformationGainRanker;
 
 import java.util.Collections;
@@ -34,7 +33,8 @@ public class DriftAwareSelector extends AbstractSwapSelector {
 
     @Getter private boolean collecting;
     @Getter private int collected;
-    private FilterRanker postDriftRanker;
+    /** Rows since the accepted alarm, ranked under the current bins when the collection ends. */
+    private RowWindow postDriftRows;
     private Set<Integer> pendingDriftingFeatures;
 
     @Getter private long periodicSwapEvents;
@@ -109,17 +109,16 @@ public class DriftAwareSelector extends AbstractSwapSelector {
         // 1. Alarm channel: maybe start a post-drift collection.
         if (driftAlarm) handleAlarm(driftingFeatures);
 
-        int[] bins = observe(instance, classLabel);
-        if (bins == null) return;
+        if (!observe(instance, classLabel)) return;
 
-        // 2. During collection, train the post-drift ranker; swap when wPostDrift rows are in.
+        // 2. During collection, keep the post-drift rows; swap when wPostDrift rows are in.
         if (collecting) {
-            postDriftRanker.update(bins, classLabel);
+            postDriftRows.push(instance, classLabel);
             if (++collected >= wPostDrift) {
                 alarmSwap();
                 collecting = false;
                 collected = 0;
-                postDriftRanker = null;
+                postDriftRows = null;
                 pendingDriftingFeatures = null;
             }
         }
@@ -163,7 +162,7 @@ public class DriftAwareSelector extends AbstractSwapSelector {
             return;
         }
         for (int idx : drifting) discretizer.softResetFeature(idx, driftDecay);
-        postDriftRanker = newRanker();
+        postDriftRows = new RowWindow(wPostDrift);
         collecting = true;
         collected = 0;
         pendingDriftingFeatures = drifting;
@@ -201,7 +200,7 @@ public class DriftAwareSelector extends AbstractSwapSelector {
         int[] inCandidates = eligibleIn(targets);
         if (inCandidates.length == 0) return;
 
-        double[] scores = postDriftRanker.getFeatureScores();
+        double[] scores = postDriftRows.rankInto(discretizer, newRanker()).getFeatureScores();
         sortByScore(outCandidates, scores, true);
         sortByScore(inCandidates, scores, false);
         int[] oldSel = selection;

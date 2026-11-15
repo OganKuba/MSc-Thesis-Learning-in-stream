@@ -13,9 +13,9 @@ import java.util.Arrays;
  */
 public abstract class AbstractRankingSelector implements FeatureSelector {
 
-    /** Receives each discretised warm-up row (e.g. to fill a ring buffer). */
+    /** Receives each finite warm-up row (e.g. to fill a ring buffer). */
     @FunctionalInterface
-    protected interface RowSink { void accept(int[] bins, int label); }
+    protected interface RowSink { void accept(double[] row, int label); }
 
     @Getter protected final int numFeatures;
     @Getter protected final int numClasses;
@@ -56,7 +56,7 @@ public abstract class AbstractRankingSelector implements FeatureSelector {
 
     /**
      * Validates the warm-up window, trains the discretiser on its finite rows, then returns a fresh
-     * ranker trained on the discretised rows (each also passed to {@code sink}, if given).
+     * ranker trained on the discretised rows (each raw row also passed to {@code sink}, if given).
      */
     protected FilterRanker trainOnWarmup(double[][] window, int[] labels, RowSink sink) {
         if (initialized) throw new IllegalStateException("selector already initialized");
@@ -80,7 +80,7 @@ public abstract class AbstractRankingSelector implements FeatureSelector {
             if (!allFinite(window[i])) continue;
             int[] bins = discretizer.discretizeAll(window[i]);
             ranker.update(bins, labels[i]);
-            if (sink != null) sink.accept(bins, labels[i]);
+            if (sink != null) sink.accept(window[i], labels[i]);
         }
         return ranker;
     }

@@ -35,6 +35,7 @@ public class PeriodicSelectorSmokeTest {
         testListenerEmitsTickAndReSelectionEvents();
         testTieEpsilonPreventsSwapsOnNoiseScores();
         testRingHoldsExactlyPeriodNSamples();
+        testRowWindowBinsRowsWhenRanked();
         testStabilityRatioReportedCorrectly();
         testDoubleInitializeRejected();
         testRejectsBadInstanceInUpdate();
@@ -383,6 +384,27 @@ public class PeriodicSelectorSmokeTest {
                         ", after=" + Arrays.toString(after) + ", events=" + sel.getSwapEvents() + ")",
                 Arrays.equals(before, after) && sel.getSwapEvents() == 0
                         && sel.getReSelectionTicks() == 5);
+    }
+
+    private static void testRowWindowBinsRowsWhenRanked() {
+        PiDDiscretizer pid = new PiDDiscretizer(1, 2, 16, 4, 100, 100000);
+        Random r = new Random(3);
+        for (int i = 0; i < 200; i++) { double v = r.nextGaussian(); pid.update(new double[]{v}, v > 0 ? 1 : 0); }
+        RowWindow w = new RowWindow(50);
+        double[][] rows = new double[80][];
+        for (int i = 0; i < 80; i++) {
+            rows[i] = new double[]{r.nextGaussian()};
+            w.push(rows[i], rows[i][0] > 0 ? 1 : 0);
+        }
+        // Change the bins after the rows were stored; the ranking must use the new bins.
+        for (int i = 0; i < 300; i++) { double v = r.nextGaussian() + 1.0; pid.update(new double[]{v}, v > 1 ? 1 : 0); }
+        pid.getFeature(0).recomputeLayer2();
+        InformationGainRanker expected = new InformationGainRanker(1, 4, 2, 1);
+        for (int i = 30; i < 80; i++) expected.update(pid.discretizeAll(rows[i]), rows[i][0] > 0 ? 1 : 0);
+        InformationGainRanker got = (InformationGainRanker) w.rankInto(pid, new InformationGainRanker(1, 4, 2, 1));
+        report("RowWindow keeps the last rows and bins them when ranked (size=" + w.size() + ")",
+                w.size() == 50 && got.getTotalSamples() == 50
+                        && got.getFeatureScores()[0] == expected.getFeatureScores()[0]);
     }
 
     private static void testRingHoldsExactlyPeriodNSamples() {

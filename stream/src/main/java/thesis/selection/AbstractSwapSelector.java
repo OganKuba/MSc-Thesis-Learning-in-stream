@@ -10,8 +10,9 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * Common part of S3 and S4: a ring buffer of the last {@code periodN} discretised rows used for
- * periodic re-ranking, per-feature tenure, and bounded swaps of weak selected features.
+ * Common part of S3 and S4: a ring buffer of the last {@code periodN} rows used for periodic
+ * re-ranking (discretised when ranked, see {@link RowWindow}), per-feature tenure, and bounded
+ * swaps of weak selected features.
  */
 public abstract class AbstractSwapSelector extends AbstractRankingSelector {
 
@@ -31,10 +32,7 @@ public abstract class AbstractSwapSelector extends AbstractRankingSelector {
     @Getter protected final int maxSwapsPerCycle;
     @Getter protected final double tieEpsilon;
 
-    private final int[][] ringBins;
-    private final int[] ringLabels;
-    private int ringPos;
-    private int ringCount;
+    private final RowWindow ring;
 
     /**
      * Rows each feature has been selected since it was swapped in. Features of the initial
@@ -56,13 +54,12 @@ public abstract class AbstractSwapSelector extends AbstractRankingSelector {
         this.minTenure = minTenure;
         this.tieEpsilon = tieEpsilon;
         this.maxSwapsPerCycle = Math.max(1, (int) Math.ceil(this.k * maxSwapFraction));
-        this.ringBins = new int[periodN][];
-        this.ringLabels = new int[periodN];
+        this.ring = new RowWindow(periodN);
     }
 
     /** Ranks features on the warm-up window, fills the ring and sets the initial selection. */
     protected void initializeSelection(double[][] window, int[] labels) {
-        FilterRanker ranker = trainOnWarmup(window, labels, this::pushRing);
+        FilterRanker ranker = trainOnWarmup(window, labels, ring::push);
         int[] top = adaptive() ? significantFeatures() : ranker.selectTopK(k);
         Arrays.sort(top);
         selection = top;
@@ -72,24 +69,21 @@ public abstract class AbstractSwapSelector extends AbstractRankingSelector {
         initialized = true;
     }
 
-    /** Updates the discretiser and ring with one instance; returns its bins or null if not ready. */
-    protected int[] observe(double[] instance, int classLabel) {
+    /** Updates the discretiser and ring with one instance; false if the discretiser is not ready. */
+    protected boolean observe(double[] instance, int classLabel) {
         if (allFinite(instance)) discretizer.update(instance, classLabel);
-        if (!discretizer.isReady()) return null;
-        int[] bins = discretizer.discretizeAll(instance);
-        pushRing(bins, classLabel);
+        if (!discretizer.isReady()) return false;
+        ring.push(instance, classLabel);
         updates++;
         for (int idx : selection) {
             if (tenure[idx] < Long.MAX_VALUE / 2) tenure[idx]++;
         }
-        return bins;
+        return true;
     }
 
-    /** Fresh ranker trained on the ring buffer. */
+    /** Fresh ranker trained on the ring buffer under the current bins. */
     protected FilterRanker rankRing() {
-        FilterRanker ranker = newRanker();
-        for (int i = 0; i < ringCount; i++) ranker.update(ringBins[i], ringLabels[i]);
-        return ranker;
+        return ring.rankInto(discretizer, newRanker());
     }
 
     /** Swaps out (ascending score) for in (descending score) while the gain exceeds tieEpsilon. */
@@ -166,14 +160,7 @@ public abstract class AbstractSwapSelector extends AbstractRankingSelector {
         return Arrays.copyOf(out, n);
     }
 
-    private void pushRing(int[] bins, int label) {
-        ringBins[ringPos] = bins;
-        ringLabels[ringPos] = label;
-        ringPos = (ringPos + 1) % periodN;
-        if (ringCount < periodN) ringCount++;
-    }
-
-    public int getRingSize() { return ringCount; }
+    public int getRingSize() { return ring.size(); }
 
     public long[] getTenureSnapshot() {
         ensureInitialized();

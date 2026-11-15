@@ -65,7 +65,7 @@ public class PeriodicSelector extends AbstractSwapSelector {
             return;
         }
         checkInstance(instance, classLabel);
-        if (observe(instance, classLabel) == null) return;
+        if (!observe(instance, classLabel)) return;
         boolean trigger = updates % periodN == 0;
         if (listener != null) listener.onPeriodicTick(updates, trigger);
         if (trigger) reselect();

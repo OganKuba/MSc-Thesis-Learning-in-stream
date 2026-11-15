@@ -26,6 +26,8 @@ public class AlarmTriggeredSelector extends AbstractRankingSelector {
     @Getter private final double tieEpsilon;
 
     private FilterRanker ranker;
+    /** Finite rows since the accepted alarm, ranked under the current bins at re-selection. */
+    private RowWindow postDriftRows;
     private double[] lastScores;
     @Getter private boolean collecting;
     @Getter private int collected;
@@ -77,6 +79,7 @@ public class AlarmTriggeredSelector extends AbstractRankingSelector {
         this.wPostDrift = wPostDrift;
         this.driftDecay = driftDecay;
         this.tieEpsilon = tieEpsilon;
+        this.postDriftRows = new RowWindow(wPostDrift);
     }
 
     public void setEventListener(EventListener listener) {
@@ -110,7 +113,7 @@ public class AlarmTriggeredSelector extends AbstractRankingSelector {
             } else {
                 alarmsAccepted++;
                 applyDriftDecay(driftingFeatures);
-                ranker.reset();
+                postDriftRows.clear();
                 collecting = true;
                 collected = 0;
                 if (listener != null) {
@@ -120,12 +123,12 @@ public class AlarmTriggeredSelector extends AbstractRankingSelector {
             }
         }
 
-        // 2. The discretiser always learns; the ranker only during collection.
+        // 2. The discretiser always learns; rows are kept only during collection.
         boolean finite = allFinite(instance);
         if (finite) discretizer.update(instance, classLabel);
         if (!collecting) return;
 
-        if (finite && discretizer.isReady()) ranker.update(discretizer.discretizeAll(instance), classLabel);
+        if (finite && discretizer.isReady()) postDriftRows.push(instance, classLabel);
         if (++collected >= wPostDrift) reselect();
     }
 
@@ -135,6 +138,7 @@ public class AlarmTriggeredSelector extends AbstractRankingSelector {
      */
     private void reselect() {
         int[] oldSel = selection;
+        ranker = postDriftRows.rankInto(discretizer, newRanker());
         lastScores = ranker.getFeatureScores();
         int[] top = adaptive() ? significantFeatures() : ranker.selectTopK(k, oldSel, tieEpsilon);
         Arrays.sort(top);
