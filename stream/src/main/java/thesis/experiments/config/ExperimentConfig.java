@@ -98,7 +98,10 @@ public final class ExperimentConfig {
 
         // drift detector
         public double detectorDelta = 0.002;
+        /** Rows in the Level 2 windows before and after a Level 1 alarm. */
         public int kswinWindow = 200;
+        /** Level 2: Benjamini-Hochberg false discovery rate across the per-feature KS tests. */
+        public double bhQ = 0.10;
 
         // ensembles
         public int ensembleSize = 10;
@@ -183,6 +186,8 @@ public final class ExperimentConfig {
                     throw new IllegalArgumentException("variant " + v.name + ": periodic_interval must be >= 100");
                 if (v.kswinWindow < 10)
                     throw new IllegalArgumentException("variant " + v.name + ": kswin_window must be >= 10");
+                if (!(v.bhQ > 0.0 && v.bhQ < 1.0))
+                    throw new IllegalArgumentException("variant " + v.name + ": bh_q must be in (0,1)");
             }
         }
     }
