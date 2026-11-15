@@ -105,10 +105,10 @@ evaluation/stats/       Friedman, Nemenyi, Wilcoxon, diagram CD
 ### Etap 3: detekcja dryfu
 7. **`detection/DriftDetector.java`**, **`ADWINChangeDetector`**, **`HDDMChangeDetector`**: Level 1, czyli detektory działające na strumieniu błędów 0/1.
 8. **`detection/TwoLevelDriftDetector.java`** (metoda `update`):
-   - **MONITOR:** Level 1 dostaje błąd, a bufor kroczący trzyma ostatnie wartości cech.
-   - **Alarm Level 1:** bieżący bufor staje się *referencją*, a detektor przechodzi w fazę **COLLECT_POST**.
-   - Po zebraniu `kswinWindowSize` nowych wierszy `runLevel2Localization` porównuje okno referencyjne z okienkiem po alarmie testem KS dla każdej cechy. Wynik to `lastGlobalDrift = true` i zbiór dryfujących cech.
-   - Po alarmie następuje cooldown.
+   - **Monitorowanie:** Level 1 dostaje błąd, a bufor kroczący (`FeatureBuffers`) trzyma ostatnie 2W wierszy cech. Na starcie bufor jest wypełniany wierszami warm-upu (`prefill`).
+   - **Alarm Level 1:** *referencją* staje się W wierszy kończących się W wierszy przed alarmem (przerwa chroni referencję przed opóźnieniem Level 1), a detektor zbiera okno po alarmie.
+   - Po zebraniu W nowych wierszy `runLevel2Localization` porównuje referencję z oknem po alarmie testem KS dla każdej cechy i korektą BH (`bh_q`). Wynik to alarm globalny, zbiór dryfujących cech, p-wartości i statystyki KS D (te ostatnie idą do `FeatureImportance`: stabilność = 1 − D).
+   - Alarmy Level 1 w trakcie zbierania okna po alarmie są ignorowane.
    - Alarm „globalny” widziany przez resztę systemu pojawia się więc **z opóźnieniem** równym oknu post-drift.
 9. **`detection/PerFeatureKSWIN.java`**: `testWindows` liczy test KS dla każdej cechy między oknem sprzed alarmu a oknem po nim (okna z `FeatureBuffers`), a potem korektę BH z FDR `bh_q` (domyślnie 0.10). Z niego biorą się p-wartości dla `FeatureImportance`.
    - ⚠️ Praca (`main.tex:3339`) opisuje Level 2 jako `KSWINSingleFeature` z α; tej klasy i parametru `kswin_alpha` już nie ma, bo nigdy nie wpływały na wyniki.
