@@ -5,7 +5,11 @@ import lombok.Getter;
 import java.util.Arrays;
 import java.util.Set;
 
-/** Feature importance = w1 * normalised IG + w2 * normalised KS stability, summing to 1. */
+/**
+ * Feature importance = w1 * normalised IG + w2 * normalised KS stability, summing to 1.
+ * Starts uniform; the runner updates it at each global alarm. DA-*-AB/ABC use it for sampling
+ * and voting; for other models it is only logged.
+ */
 public class FeatureImportance {
 
     @Getter private final int numFeatures;
@@ -33,6 +37,12 @@ public class FeatureImportance {
         Arrays.fill(this.importance, 1.0 / numFeatures);
     }
 
+    /**
+     * Recomputes the importance.
+     *
+     * @param miScores     per-feature IG (any non-negative scale; max-normalised here)
+     * @param ksStatistics per-feature KS statistic of the last alarm; stability = 1 / (KS + epsilon)
+     */
     public void update(double[] miScores, double[] ksStatistics) {
         if (miScores == null || miScores.length != numFeatures)
             throw new IllegalArgumentException("miScores length");
@@ -88,6 +98,7 @@ public class FeatureImportance {
     public double[] getImportance() { return importance.clone(); }
     public double[] getMIScores()   { return miScores.clone(); }
 
+    /** Divides by the maximum (negatives become 0); all zeros if the maximum is not positive. */
     private static double[] maxNormalize(double[] x) {
         double max = 0.0;
         for (double v : x) if (v > max) max = v;

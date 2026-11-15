@@ -38,6 +38,7 @@ public class SRPWrapper extends FilteredModelWrapper {
         this.seed = seed;
     }
 
+    /** SRP with Poisson(lambda) bagging ('a') and random patches ('o': subspaces and bagging). */
     private static StreamingRandomPatches newSRP(int ensembleSize, double lambda, int seed) {
         if (ensembleSize < 1) throw new IllegalArgumentException("ensembleSize must be >= 1");
         if (lambda <= 0.0) throw new IllegalArgumentException("lambda must be > 0");

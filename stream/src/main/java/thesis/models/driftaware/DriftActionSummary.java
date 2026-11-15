@@ -4,9 +4,14 @@ import lombok.Getter;
 
 import java.util.Arrays;
 
+/** What one external drift alarm did to each learner of a DA-SRP ensemble. */
 @Getter
 public final class DriftActionSummary {
 
+    /**
+     * KEEP: untouched. SURGICAL: drifting subspace positions swapped, tree kept. FULL: new
+     * subspace and new tree. NO_REPLACEMENT: surgical was due but no acceptable replacement existed.
+     */
     public enum Action { KEEP, SURGICAL, FULL, NO_REPLACEMENT }
 
     private final Action[] perLearner;
@@ -27,6 +32,12 @@ public final class DriftActionSummary {
         Arrays.fill(perLearner, Action.KEEP);
     }
 
+    /**
+     * Records the action for one learner; each learner may be recorded once.
+     *
+     * @param overlap number of the learner's subspace features in the unstable drifting set
+     * @param swaps   subspace positions that changed
+     */
     void record(int learnerIdx, Action action, int overlap, int subspaceSize, int swaps) {
         if (learnerIdx < 0 || learnerIdx >= perLearner.length) {
             throw new IndexOutOfBoundsException("learnerIdx=" + learnerIdx);

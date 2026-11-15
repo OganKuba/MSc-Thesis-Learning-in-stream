@@ -17,7 +17,16 @@ import java.util.function.Consumer;
  */
 public class NativeDriftAwareSRP extends DriftAwareEnsemble {
 
-    /** DA-SRP specific settings; {@code correctionAlpha = 0} disables Component C. */
+    /**
+     * DA-SRP specific settings; {@code correctionAlpha = 0} disables Component C.
+     *
+     * @param tau                         overlap share at which a learner is rebuilt (FULL)
+     *                                    instead of repaired (SURGICAL)
+     * @param correctionAlpha             weight of the top-K vote in the blend with the plain vote
+     * @param maxBlendAlpha               upper cap on correctionAlpha
+     * @param unlocalizedFallbackFraction share of learners refreshed by an alarm with no
+     *                                    localized features (0 = do nothing)
+     */
     public record Options(double tau, double correctionAlpha, double maxBlendAlpha,
                           double unlocalizedFallbackFraction) {
         public Options {
@@ -48,6 +57,7 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         this.options = options;
     }
 
+    /** SRP default subspace: ceil(0.6 * d), at least 2 and at most d. */
     public static int defaultSubspaceSize(int origDim) {
         return Math.max(2, Math.min(origDim, (int) Math.ceil(0.6 * origDim)));
     }
@@ -56,6 +66,7 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         this.driftListener = listener;
     }
 
+    /** SRP-style: every split may use all features of the learner's subspace. */
     @Override
     protected int perNodeSubspaceSize(int dim) {
         return dim;
@@ -73,6 +84,7 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         if (driftListener != null) driftListener.accept(new DriftEvent(instanceCounter, drifting, s));
     }
 
+    /** Importance if it has a positive entry, else the IG scores, else null (uniform actions). */
     private double[] resolveScores() {
         if (importance == null) return null;
         double[] imp = importance.getImportance();
@@ -82,6 +94,14 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         return null;
     }
 
+    /**
+     * External reaction (Component A). Per learner, by the share of its subspace in the unstable
+     * drifting set: no overlap → KEEP; share below tau → SURGICAL (swap only the drifting
+     * positions, keep the tree); otherwise → FULL (new subspace avoiding the unstable set, new tree).
+     *
+     * @param driftingOriginal features localized by Level 2
+     * @param scoresOriginal   per-feature scores used to rank replacements, or null for uniform
+     */
     public DriftActionSummary handleDrift(Set<Integer> driftingOriginal, double[] scoresOriginal) {
         boolean hasScores = scoresOriginal != null && scoresOriginal.length == origDim;
         if (driftingOriginal == null || driftingOriginal.isEmpty()) {
@@ -175,13 +195,17 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         return chosen;
     }
 
-    /** Keeps the tree, re-points its projection to the new subspace. */
+    /**
+     * Keeps the tree, re-points its projection to the new subspace: a swapped position now
+     * feeds the new feature into the tree's existing splits on that attribute.
+     */
     private void rebuildSubspace(int li, int[] newSub) {
         Member m = ensemble[li];
         m.subspace = newSub;
         m.reducedHeader = reducedHeader(newSub);
     }
 
+    /** New tree and fresh ADWIN channels on the learner's current subspace. */
     private void resetLearner(int li, int[] sub) {
         Member m = ensemble[li];
         m.tree = newTree(sub.length, m.reducedHeader);
@@ -191,7 +215,10 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         m.resetWindow();
     }
 
-    /** Swaps drifting positions (weakest first) for the best non-drifting candidates. */
+    /**
+     * Swaps drifting positions (weakest first) for the best non-drifting candidates; stops at the
+     * first candidate that is not an acceptable replacement.
+     */
     private int[] surgicalReplace(int[] currentSub, double[] scores, boolean[] driftingMask) {
         int[] cand = replacementCandidates(currentSub, driftingMask);
         if (cand.length == 0) return currentSub.clone();
@@ -210,6 +237,7 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         return result;
     }
 
+    /** Without scores: swaps drifting positions for random non-drifting features. */
     private int[] surgicalReplaceUniform(int[] currentSub, boolean[] driftingMask) {
         int[] cand = replacementCandidates(currentSub, driftingMask);
         if (cand.length == 0) return currentSub.clone();
@@ -222,6 +250,7 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         return result;
     }
 
+    /** Features neither in the subspace nor drifting, in index order. */
     private int[] replacementCandidates(int[] currentSub, boolean[] driftingMask) {
         boolean[] inSub = new boolean[origDim];
         for (int s : currentSub) if (s >= 0 && s < origDim) inSub[s] = true;
@@ -241,6 +270,11 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         return Arrays.copyOf(pos, n);
     }
 
+    /**
+     * Plain vote of all learners; with Component C, blended with a rank-weighted vote of the
+     * top-K learners by mean subspace importance: (1 - alpha) * plain + alpha * topK.
+     * Falls back to the plain vote whenever the importance or the top-K vote is degenerate.
+     */
     @Override
     public double[] predictProba(Instance full) {
         double[] base = ensembleVote(full);
@@ -267,6 +301,7 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         Arrays.sort(order, (a, b) -> Double.compare(raw[b], raw[a]));
         int k = Math.max(1, Math.min(n, (int) Math.ceil(n * params.topKFraction())));
 
+        // Rank r (0-based) gets weight k - r; each learner's votes are normalised first.
         double[] agg = new double[numClasses];
         double wSum = 0;
         int used = 0;
@@ -290,6 +325,7 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         if (!(aggSum > 0.0)) return base;
         for (int i = 0; i < numClasses; i++) agg[i] /= aggSum;
 
+        // Blend with the plain vote.
         double baseSum = 0;
         for (double v : base) baseSum += v;
         if (!(baseSum > 0.0)) return base;
@@ -339,6 +375,7 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
                 + ", tau=" + options.tau() + ", alpha=" + options.correctionAlpha() + ")";
     }
 
+    /** The k entries with the lowest score; ties go to the lower index. */
     private static boolean[] lowestScored(double[] score, int k) {
         boolean[] sel = new boolean[score.length];
         for (int picked = 0; picked < k; picked++) {

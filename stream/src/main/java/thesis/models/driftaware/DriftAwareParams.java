@@ -1,11 +1,25 @@
 package thesis.models.driftaware;
 
-/** Hyper-parameters shared by DA-SRP and DA-ARF. */
+/**
+ * Hyper-parameters shared by DA-SRP and DA-ARF.
+ *
+ * @param lambda                       Poisson rate of online bagging
+ * @param accWindow                    rows in each learner's recent-accuracy window
+ * @param topKFraction                 share of learners in the top-K vote (Component C)
+ * @param unstableImportanceQuantile   drifting features at or below this importance quantile
+ *                                     count as unstable and are acted on
+ * @param surgicalReplacementTolerance a replacement must score at least this share of the
+ *                                     feature it replaces
+ */
 public record DriftAwareParams(int ensembleSize, double lambda, int accWindow, double topKFraction,
                                double unstableImportanceQuantile, double surgicalReplacementTolerance,
                                SubspaceParams subspace, TreeParams tree) {
 
-    /** Per-learner feature subspace: size and importance-weighted sampling (Component B). */
+    /**
+     * Per-learner feature subspace: size and importance-weighted sampling (Component B).
+     * Sampling weights are importance^importancePower, blended with uniform:
+     * beta * weighted + (1 - beta) * uniform.
+     */
     public record SubspaceParams(int size, double importancePower, double samplingBeta) {
         public SubspaceParams {
             if (size < 1) throw new IllegalArgumentException("subspace size must be >= 1");

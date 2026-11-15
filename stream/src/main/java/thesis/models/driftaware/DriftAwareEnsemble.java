@@ -20,6 +20,10 @@ import java.util.Set;
  * Shared core of DA-SRP and DA-ARF: an explicit ensemble of ARF Hoeffding trees, each on its own
  * feature subspace, with online bagging and a per-learner ADWIN warning/drift channel (Component A,
  * internal). Subclasses add the external reaction to Level-2 drift alarms and the voting rule.
+ * <p>
+ * The selector's subset is not applied: each learner sees only its own subspace, and
+ * {@link #getCurrentSelection} is the union of the subspaces. One RNG, seeded from the run seed,
+ * drives bagging and subspace sampling, so the order of its draws fixes the run's results.
  */
 public abstract class DriftAwareEnsemble implements ModelWrapper {
 
@@ -66,6 +70,11 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
     /** External reaction to a Level-1 alarm with the Level-2 drifting feature set. */
     protected abstract void onDriftAlarm(Set<Integer> drifting);
 
+    /**
+     * Per learner: test-then-train on the row with Poisson(lambda) weight, train its background
+     * learner, then feed its error to its ADWIN channel. The external reaction runs after all
+     * learners have trained on the row.
+     */
     @Override
     public void train(Instance full, int classLabel, boolean driftAlarm, Set<Integer> driftingFeatures) {
         Set<Integer> drifting = (driftingFeatures == null) ? Set.of() : driftingFeatures;
@@ -112,6 +121,7 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         for (int i = 0; i < ensemble.length; i++) ensemble[i] = newMember(Set.of());
     }
 
+    /** A fresh learner on a newly sampled subspace that avoids {@code avoid} where possible. */
     protected Member newMember(Set<Integer> avoid) {
         int[] sub = sampleSubspace(avoid);
         InstancesHeader reduced = reducedHeader(sub);
@@ -119,6 +129,7 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
                 newWarningDetector(), new ADWIN(params.tree().driftDelta()));
     }
 
+    /** Warning ADWIN, or null when background learners are disabled. */
     protected ADWIN newWarningDetector() {
         return params.tree().useBackgroundLearner() ? new ADWIN(params.tree().warningDelta()) : null;
     }
@@ -138,7 +149,10 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         return t;
     }
 
-    /** Samples a subspace avoiding {@code avoid}: importance-weighted if available, else uniform. */
+    /**
+     * Samples a subspace avoiding {@code avoid}: importance-weighted if available, else uniform.
+     * If too few features remain after avoiding, {@code avoid} is ignored.
+     */
     protected int[] sampleSubspace(Set<Integer> avoid) {
         int target = params.subspace().size();
         int effective = Math.min(target, origDim - avoid.size());
@@ -176,7 +190,10 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         }
     }
 
-    /** Drifting features whose importance is at or below the configured quantile. */
+    /**
+     * Drifting features whose importance is at or below the configured quantile: the ones worth
+     * acting on. Drifting but important features are left alone.
+     */
     protected Set<Integer> lowImportanceDrifting(Set<Integer> drifting, double[] scores) {
         if (drifting == null || drifting.isEmpty()) return Set.of();
         double threshold = finiteQuantile(scores, params.unstableImportanceQuantile());
@@ -189,6 +206,7 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         return out;
     }
 
+    /** True if the replacement scores at least surgicalReplacementTolerance times the current one. */
     protected boolean acceptableReplacement(double replacement, double current) {
         if (!Double.isFinite(replacement)) return false;
         if (!Double.isFinite(current)) return true;
@@ -235,6 +253,7 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         bkgPromotions = intrinsicFullResetCount = driftCount = 0;
     }
 
+    /** Sampling weights: base^power normalised, then beta * weights + (1 - beta) * uniform. */
     protected static double[] sharpenAndBlend(double[] base, double power, double beta) {
         int n = base.length;
         double[] out = new double[n];
@@ -259,6 +278,7 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         return out;
     }
 
+    /** Lower empirical quantile of the finite values; NaN if there are none. */
     protected static double finiteQuantile(double[] values, double quantile) {
         int count = 0;
         for (double v : values) if (Double.isFinite(v)) count++;
@@ -307,6 +327,7 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
             this.hits = new int[accWindow];
         }
 
+        /** Adds one prediction outcome to the sliding recent-accuracy window. */
         void updateWindow(boolean correct) {
             int v = correct ? 1 : 0;
             if (wCount == hits.length) wHits -= hits[wIdx]; else wCount++;

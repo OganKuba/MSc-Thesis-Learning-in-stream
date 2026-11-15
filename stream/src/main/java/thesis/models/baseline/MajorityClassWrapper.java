@@ -8,6 +8,7 @@ import thesis.selection.FeatureSelector;
 import java.util.Arrays;
 import java.util.Set;
 
+/** Baseline that predicts the most frequent class seen so far; ignores the features. */
 public class MajorityClassWrapper implements ModelWrapper {
 
     @Getter private final FeatureSelector selector;
@@ -67,6 +68,7 @@ public class MajorityClassWrapper implements ModelWrapper {
         total = 0;
     }
 
+    /** Estimate: object header plus the count array and total. */
     @Override
     public long modelByteSize() { return 16L + 8L * numClasses + 8L; }
 

@@ -4,10 +4,21 @@ import java.util.Collections;
 import java.util.Random;
 import java.util.Set;
 
+/**
+ * Weighted sampling without replacement (Efraimidis and Spirakis, 2006): each feature gets the
+ * key ln(u) / w with u ~ U(0, 1), and the {@code size} largest keys win.
+ */
 public final class WeightedSubspaceSampler {
 
     private WeightedSubspaceSampler() {}
 
+    /**
+     * Samples {@code size} distinct feature indices, returned in ascending order. Features with
+     * zero or non-finite weight and excluded features are not sampled by weight; if too few
+     * remain, the rest is filled uniformly, first from non-excluded, then from excluded features.
+     * The RNG draws (one per weighted feature, plus the shuffles) are part of the run's
+     * deterministic sequence.
+     */
     public static int[] sample(double[] weights, int size, Random rng, Set<Integer> exclude) {
         if (weights == null) throw new IllegalArgumentException("weights must not be null");
         if (rng == null) throw new IllegalArgumentException("rng must not be null");
@@ -17,6 +28,7 @@ public final class WeightedSubspaceSampler {
 
         Set<Integer> excludeSet = (exclude == null) ? Collections.emptySet() : exclude;
 
+        // 1. Keys for the eligible features; the others get -inf.
         double[] keys = new double[n];
         boolean[] selectable = new boolean[n];
         int selectableCount = 0;
@@ -31,6 +43,7 @@ public final class WeightedSubspaceSampler {
             selectableCount++;
         }
 
+        // 2. Take the largest keys.
         int[] order = new int[n];
         for (int i = 0; i < n; i++) order[i] = i;
         sortIndicesByKeyDesc(order, keys);
@@ -43,6 +56,7 @@ public final class WeightedSubspaceSampler {
             if (selectable[idx]) { picked[idx] = true; pickedCount++; }
         }
 
+        // 3. Too few eligible features: fill up uniformly.
         if (pickedCount < size) {
             int needed = size - pickedCount;
             int[] remaining = new int[n];
@@ -82,6 +96,7 @@ public final class WeightedSubspaceSampler {
         return out;
     }
 
+    /** Stable insertion sort by descending key, so equal keys keep index order. */
     private static void sortIndicesByKeyDesc(int[] idx, double[] keys) {
         for (int i = 1; i < idx.length; i++) {
             int cur = idx[i]; double curKey = keys[cur]; int j = i - 1;

@@ -4,6 +4,10 @@ import com.yahoo.labs.samoa.instances.Instance;
 import com.yahoo.labs.samoa.instances.InstancesHeader;
 import lombok.Getter;
 
+/**
+ * Maps feature indices (0..d-1, class attribute skipped) to MOA attribute indices of a header.
+ * All selectors and detectors work in feature indices.
+ */
 @Getter
 public final class FeatureSpace {
 
@@ -36,6 +40,7 @@ public final class FeatureSpace {
         return featureToAttr[featureIdx];
     }
 
+    /** The instance's feature values in feature-index order, without the class. */
     public double[] extractFeatures(Instance full) {
         double[] out = new double[featureToAttr.length];
         for (int i = 0; i < featureToAttr.length; i++) {

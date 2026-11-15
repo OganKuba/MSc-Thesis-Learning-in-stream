@@ -57,6 +57,10 @@ public abstract class FilteredModelWrapper implements ModelWrapper {
         model.setModelContext(reducedHeader);
     }
 
+    /**
+     * Follows the selector's latest selection. With the same width and no reset, the model keeps
+     * its learned state and its attribute positions now carry the newly selected features.
+     */
     private void syncSelection() {
         int[] curr = selector.getCurrentSelection();
         if (Arrays.equals(curr, cachedSelection)) return;

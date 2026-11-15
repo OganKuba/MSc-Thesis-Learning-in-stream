@@ -37,6 +37,7 @@ public class ARFWrapper extends FilteredModelWrapper {
         this.seed = seed;
     }
 
+    /** ARF with Poisson(lambda) bagging (option 'a'); other options are MOA defaults. */
     private static AdaptiveRandomForest newARF(int ensembleSize, double lambda, int seed) {
         if (ensembleSize < 1) throw new IllegalArgumentException("ensembleSize must be >= 1");
         if (lambda <= 0.0) throw new IllegalArgumentException("lambda must be > 0");

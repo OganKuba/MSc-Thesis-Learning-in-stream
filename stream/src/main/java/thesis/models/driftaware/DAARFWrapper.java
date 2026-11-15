@@ -16,6 +16,7 @@ import java.util.Set;
  */
 public class DAARFWrapper extends DriftAwareEnsemble {
 
+    /** RESET: chosen trees are replaced by new ones. SURGICAL: their pools are repaired in place. */
     public enum ExternalActionMode { RESET, SURGICAL }
 
     /** Fraction of the ensemble that one external alarm may reset. */
@@ -52,6 +53,7 @@ public class DAARFWrapper extends DriftAwareEnsemble {
         return p;
     }
 
+    /** Snapshot of the cumulative counters. */
     public Counters counters() {
         return new Counters(extKeepCount, extFullCount, extSurgicalCount, extNoReplacementCount,
                 getIntrinsicFullResetCount(), getBkgPromotions());
@@ -63,6 +65,11 @@ public class DAARFWrapper extends DriftAwareEnsemble {
         return Math.max(1, Math.min(dim, (int) Math.ceil(0.6 * dim)));
     }
 
+    /**
+     * Rank-weighted vote of the top-K trees by recent accuracy (rank r gets weight k - r).
+     * With topKFraction = 1 (DA-ARF-A/AB) every tree votes, still rank-weighted. Falls back to a
+     * plain vote of all trees if no top-K tree gives usable votes.
+     */
     @Override
     public double[] predictProba(Instance full) {
         int n = ensemble.length;
@@ -108,6 +115,11 @@ public class DAARFWrapper extends DriftAwareEnsemble {
         return agg;
     }
 
+    /**
+     * External reaction: among trees whose pool contains an unstable drifting feature, the
+     * lowest-accuracy ones (at most EXTERNAL_RESET_FRACTION of the ensemble) are reset or
+     * repaired; all others are kept. Alarms without localized features are ignored.
+     */
     @Override
     protected void onDriftAlarm(Set<Integer> drifting) {
         if (drifting.isEmpty()) return;
@@ -118,6 +130,7 @@ public class DAARFWrapper extends DriftAwareEnsemble {
             return;
         }
 
+        // 1. Candidates: trees that use at least one unstable feature.
         boolean[] candidate = new boolean[n];
         int candidateCount = 0;
         for (int i = 0; i < n; i++) {
@@ -130,12 +143,14 @@ public class DAARFWrapper extends DriftAwareEnsemble {
             }
         }
 
+        // 2. Pick the weakest candidates, up to the reset budget.
         int resetLimit = (int) Math.ceil(n * EXTERNAL_RESET_FRACTION);
         resetLimit = Math.max(1, Math.min(resetLimit, candidateCount));
         boolean[] reset = lowestAccuracyCandidates(candidate, resetLimit);
         boolean[] driftMask = new boolean[origDim];
         for (int u : unstable) if (u >= 0 && u < origDim) driftMask[u] = true;
 
+        // 3. Act on them; a reset tree gets a new pool that avoids the unstable features.
         for (int i = 0; i < n; i++) {
             if (!reset[i]) {
                 extKeepCount++;
@@ -168,6 +183,10 @@ public class DAARFWrapper extends DriftAwareEnsemble {
         return true;
     }
 
+    /**
+     * Drifting positions, weakest first, each take the best unused non-drifting candidate of the
+     * same attribute type (numeric or nominal) that is an acceptable replacement.
+     */
     private int[] surgicalReplaceSubspace(int[] currentSub, boolean[] driftingMask, double[] scores) {
         boolean[] inSub = new boolean[origDim];
         for (int s : currentSub) if (s >= 0 && s < origDim) inSub[s] = true;
@@ -214,6 +233,7 @@ public class DAARFWrapper extends DriftAwareEnsemble {
                 == h.attribute(space.attrIndexOf(b)).isNumeric();
     }
 
+    /** Up to {@code limit} candidates with the lowest recent accuracy; ties go to the lower index. */
     private boolean[] lowestAccuracyCandidates(boolean[] candidate, int limit) {
         boolean[] selected = new boolean[candidate.length];
         for (int picked = 0; picked < limit; picked++) {
