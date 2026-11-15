@@ -110,8 +110,8 @@ evaluation/stats/       Friedman, Nemenyi, Wilcoxon, diagram CD
    - Po zebraniu `kswinWindowSize` nowych wierszy `runLevel2Localization` porównuje okno referencyjne z okienkiem po alarmie testem KS dla każdej cechy. Wynik to `lastGlobalDrift = true` i zbiór dryfujących cech.
    - Po alarmie następuje cooldown.
    - Alarm „globalny” widziany przez resztę systemu pojawia się więc **z opóźnieniem** równym oknu post-drift.
-9. **`detection/PerFeatureKSWIN.java`**: `testWindows` liczy test KS dla każdej cechy z korekcją FDR. Z niego biorą się p-wartości i statystyki KS.
-   - ⚠️ `KSWINSingleFeature` i `FeatureBuffers` są w kodzie, ale ścieżka Level 2 używa `testWindows` bezpośrednio. Praca (`main.tex:3339`) opisuje to inaczej.
+9. **`detection/PerFeatureKSWIN.java`**: `testWindows` liczy test KS dla każdej cechy między oknem sprzed alarmu a oknem po nim (okna z `FeatureBuffers`), a potem korektę BH z FDR `bh_q` (domyślnie 0.10). Z niego biorą się p-wartości dla `FeatureImportance`.
+   - ⚠️ Praca (`main.tex:3339`) opisuje Level 2 jako `KSWINSingleFeature` z α; tej klasy i parametru `kswin_alpha` już nie ma, bo nigdy nie wpływały na wyniki.
 
 ### Etap 4: dyskretyzacja i ranking (podstawa selekcji)
 10. **`discretization/`**: PiD (Partition Incremental Discretization):
@@ -182,7 +182,7 @@ evaluation/stats/       Friedman, Nemenyi, Wilcoxon, diagram CD
 
 ## Checklista „kod vs praca”
 - [ ] Pętla prequential (kolejność predict → detektor → selektor → train) i warm-up 1500: §3.6, Rys. 3.2 (s. 75–76), §3.14.1 (s. 104)
-- [ ] Dwupoziomowa detekcja, opóźnienie alarmu i `KSWINSingleFeature` (`main.tex:3339`): §3.8, Rys. 3.4, Tab. 3.9–3.10 (s. 81–84), §3.13.2 (s. 102)
+- [ ] Dwupoziomowa detekcja, opóźnienie alarmu i opis Level 2 (KS + BH q = 0.10 zamiast `KSWINSingleFeature` z α, `main.tex:3339`): §3.8, Rys. 3.4, Tab. 3.9–3.10 (s. 81–84), §3.13.2 (s. 102)
 - [ ] PiD: §3.7 (s. 78); IG: §3.9.1 (s. 85); adaptive K (G-test + BH-FDR, `q = 0.10`): §3.9.2 (s. 86)
 - [ ] S1–S4: opisy i parametry: §3.9.3, Rys. 3.5–3.7 (s. 88–91)
 - [ ] DA-SRP: KEEP/SURGICAL/FULL, `tau = 0.5`, komponenty A/B/C: §3.10, Rys. 3.8 (s. 92–96)
