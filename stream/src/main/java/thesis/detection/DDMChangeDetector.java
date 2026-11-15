@@ -14,10 +14,16 @@ public class DDMChangeDetector implements DriftDetector {
     private DDM detector;
     private long inputs;
 
+    /** MOA defaults: at least 30 values, warning at 2 sigma, drift at 3 sigma. */
     public DDMChangeDetector() {
         this(30, 2.0, 3.0);
     }
 
+    /**
+     * @param minInstances values seen before any alarm is possible
+     * @param warningLevel warning threshold in standard deviations above the minimum error
+     * @param driftLevel   drift threshold in standard deviations; must exceed warningLevel
+     */
     public DDMChangeDetector(int minInstances, double warningLevel, double driftLevel) {
         if (minInstances < 1) throw new IllegalArgumentException("minInstances must be >= 1");
         if (!(warningLevel > 0.0 && driftLevel > warningLevel))
@@ -49,6 +55,7 @@ public class DDMChangeDetector implements DriftDetector {
     @Override public double  getEstimation()     { return detector.getEstimation(); }
     @Override public long    getInputCount()     { return inputs; }
 
+    /** Rebuilds the MOA detector; the input count is kept. */
     @Override
     public void reset() {
         this.detector = build();

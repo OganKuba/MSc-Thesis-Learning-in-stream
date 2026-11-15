@@ -5,6 +5,13 @@ import org.apache.commons.math3.stat.inference.KolmogorovSmirnovTest;
 
 import java.util.Arrays;
 
+/**
+ * Streaming two-sample KS test for one feature: the first {@code windowSize} values become the
+ * reference, then a sliding window of the latest windowSize values is compared against it.
+ * <p>
+ * Not used by {@link TwoLevelDriftDetector}, which tests fixed pre/post windows through
+ * {@link PerFeatureKSWIN#testWindows}; this class backs the streaming API of PerFeatureKSWIN.
+ */
 @Getter
 public class KSWINSingleFeature {
 
@@ -13,7 +20,7 @@ public class KSWINSingleFeature {
     private final KolmogorovSmirnovTest ks;
 
     private double[] reference;
-    private final double[] current;
+    private final double[] current;      // ring buffer, oldest value at currentHead
     private int currentSize;
     private int currentHead;
     private final double[] currentScratch;
@@ -22,6 +29,10 @@ public class KSWINSingleFeature {
     private double lastKsStatistic;
     private boolean lastDrift;
 
+    /**
+     * @param windowSize values in the reference and in the current window, at least 10
+     * @param alpha      significance level of the KS test, in (0, 1)
+     */
     public KSWINSingleFeature(int windowSize, double alpha) {
         if (windowSize < 10) {
             throw new IllegalArgumentException("windowSize must be >= 10, got " + windowSize);
@@ -42,6 +53,7 @@ public class KSWINSingleFeature {
         this.lastDrift = false;
     }
 
+    /** Adds one value: to the reference until it is full, then to the sliding current window. */
     public void update(double value) {
         if (!Double.isFinite(value)) return;
         if (reference == null) {
@@ -62,6 +74,10 @@ public class KSWINSingleFeature {
         }
     }
 
+    /**
+     * Runs the KS test of current against reference and stores the p-value and statistic.
+     * Returns false (p = 1) until both windows are full.
+     */
     public boolean testDrift() {
         if (reference == null || currentSize < windowSize) {
             lastPValue = 1.0;
@@ -83,6 +99,7 @@ public class KSWINSingleFeature {
     public boolean isDrift()       { return lastDrift; }
     public boolean isReady()       { return reference != null && currentSize == windowSize; }
 
+    /** Makes the full current window the new reference and starts an empty current window. */
     public void promoteCurrentToReference() {
         if (currentSize != windowSize) {
             throw new IllegalStateException("current window not full yet");

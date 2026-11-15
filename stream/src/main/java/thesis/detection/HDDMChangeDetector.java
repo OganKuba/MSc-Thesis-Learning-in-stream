@@ -7,6 +7,13 @@ import moa.classifiers.core.driftdetection.HDDM_W_Test;
 
 import java.util.Locale;
 
+/**
+ * MOA's HDDM (Frías-Blanco et al., 2015): variant A compares moving averages, variant W
+ * uses an exponentially weighted average with factor lambda.
+ * <p>
+ * MOA's HDDM_W_Test keeps its counters in static fields, so HDDM_W detectors must not run
+ * concurrently; the runner serialises those runs.
+ */
 public class HDDMChangeDetector implements DriftDetector {
 
     public enum Variant { A, W }
@@ -20,14 +27,17 @@ public class HDDMChangeDetector implements DriftDetector {
     private long inputs;
     private long drifts;
 
+    /** HDDM_A with drift confidence alphaD and warning confidence alphaW. */
     public static HDDMChangeDetector ofA(double alphaD, double alphaW) {
         return new HDDMChangeDetector(Variant.A, alphaD, alphaW, Double.NaN);
     }
 
+    /** HDDM_W with drift confidence alphaD, warning confidence alphaW and weight lambda. */
     public static HDDMChangeDetector ofW(double alphaD, double alphaW, double lambda) {
         return new HDDMChangeDetector(Variant.W, alphaD, alphaW, lambda);
     }
 
+    /** lambda is used only by variant W; pass NaN for variant A. */
     public HDDMChangeDetector(Variant variant, double alphaD, double alphaW, double lambda) {
         if (variant == null) {
             throw new IllegalArgumentException("variant must not be null");
@@ -53,6 +63,8 @@ public class HDDMChangeDetector implements DriftDetector {
     }
 
     public long getInputCount() { return inputs; }
+
+    /** Changes signalled since construction; {@link #reset} does not clear it. */
     public long getDriftCount() { return drifts; }
 
     private AbstractChangeDetector build() {
@@ -84,6 +96,7 @@ public class HDDMChangeDetector implements DriftDetector {
     @Override public boolean isWarningDetected() { return detector.getWarningZone(); }
     @Override public double  getEstimation()     { return detector.getEstimation(); }
 
+    /** Rebuilds the MOA detector; the input and drift counts are kept. */
     @Override
     public void reset() {
         this.detector = build();

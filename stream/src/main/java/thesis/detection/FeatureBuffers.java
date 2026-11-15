@@ -2,11 +2,20 @@ package thesis.detection;
 
 import lombok.Getter;
 
+/**
+ * Per-feature value windows for the Level 2 KS test, all of length {@code windowSize}:
+ * <ul>
+ *   <li><b>rolling</b>: the last windowSize rows, always updated;</li>
+ *   <li><b>reference</b>: a frozen copy of rolling taken at the Level 1 alarm (pre-drift data);</li>
+ *   <li><b>post</b>: the first windowSize rows after the alarm (post-drift data).</li>
+ * </ul>
+ * Arrays are indexed {@code [feature][row]}.
+ */
 public class FeatureBuffers {
 
     private final int numFeatures;
     private final int windowSize;
-    private final double[][] rolling;
+    private final double[][] rolling;   // ring buffer, oldest row at rollingHead
     private int rollingHead;
     private int rollingSize;
 
@@ -25,6 +34,7 @@ public class FeatureBuffers {
         this.reference = null;
     }
 
+    /** Appends one row to the rolling window, dropping the oldest once it is full. */
     public void pushRolling(double[] values) {
         int slot = (rollingHead + rollingSize) % windowSize;
         if (rollingSize < windowSize) {
@@ -38,6 +48,10 @@ public class FeatureBuffers {
 
     public boolean isRollingFull() { return rollingSize == windowSize; }
 
+    /**
+     * Freezes the rolling window, oldest row first, as the reference. If rolling is not full
+     * yet the reference becomes null and the next Level 2 test is skipped.
+     */
     public void snapshotReferenceFromRolling() {
         if (rollingSize < windowSize) {
             reference = null;
@@ -52,6 +66,7 @@ public class FeatureBuffers {
         reference = snap;
     }
 
+    /** Appends one row to the post window; rows beyond windowSize are ignored. */
     public void pushPost(double[] values) {
         if (postSize >= windowSize) return;
         for (int f = 0; f < numFeatures; f++) post[f][postSize] = values[f];
@@ -61,6 +76,7 @@ public class FeatureBuffers {
     public void clearPost() { postSize = 0; }
 
 
+    /** A copy of the post window, or null while it is not full. */
     public double[][] getPost() {
         if (postSize < windowSize) return null;
         double[][] copy = new double[numFeatures][windowSize];
@@ -70,6 +86,10 @@ public class FeatureBuffers {
         return copy;
     }
 
+    /**
+     * Makes the full post window the new reference and the new rolling window, so the next
+     * alarm is compared against post-drift data. Does nothing while post is not full.
+     */
     public void promotePostToReference() {
         if (postSize < windowSize) return;
         double[][] snap = new double[numFeatures][windowSize];

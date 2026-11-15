@@ -6,20 +6,43 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
+/**
+ * The two-level drift detector.
+ * <ul>
+ *   <li><b>Level 1</b> (ADWIN, HDDM_A, HDDM_W or DDM) watches the 0/1 prediction error and
+ *       raises a candidate drift.</li>
+ *   <li><b>Level 2</b> then collects {@code kswinWindowSize} more rows and compares, feature by
+ *       feature, the window before the candidate with the window after it (KS test + BH).</li>
+ * </ul>
+ * The global alarm is raised when Level 2 finishes, i.e. kswinWindowSize rows after the
+ * Level 1 detection, together with the set of drifting features (possibly empty).
+ * <p>
+ * Phases: COLLECT_REF (until the rolling window is full) → MONITOR → COLLECT_POST (after a
+ * Level 1 alarm) → MONITOR. Level 1 alarms during COLLECT_POST and the cooldown are ignored.
+ */
 public class TwoLevelDriftDetector {
 
     public enum Level1Type { ADWIN, HDDM_A, HDDM_W, DDM }
 
+    /** Detector settings; fields are set directly before construction. */
     public static final class Config {
         public Level1Type level1Type = Level1Type.ADWIN;
+        /** ADWIN delta or HDDM drift confidence; DDM ignores it and uses MOA defaults. */
         public double level1Delta = 0.002;
+        /** HDDM warning confidence. */
         public double level1AlphaW = 0.01;
+        /** HDDM_W weight of the newest value. */
         public double level1Lambda = 0.05;
         public int numFeatures;
+        /** Must lie in (0, 1); the window test itself uses only bhQ. */
         public double kswinAlpha = 0.005;
+        /** Rows in the pre- and post-drift windows; also the alarm delay after Level 1. */
         public int kswinWindowSize = 200;
+        /** BH false discovery rate across features. */
         public double bhQ = 0.10;
+        /** Rows after a global alarm during which Level 1 alarms are ignored. */
         public int postDriftCooldown = 0;
+        /** After an alarm, use the post-drift window as the next reference. */
         public boolean promoteReferenceOnDrift = true;
 
         public Config(int numFeatures) {
@@ -79,6 +102,13 @@ public class TwoLevelDriftDetector {
         }
     }
 
+    /**
+     * Processes one labelled row. Afterwards {@link #isGlobalDriftDetected} and
+     * {@link #getDriftingFeatureIndices} describe this row only.
+     *
+     * @param predictionError 0/1 error of the model's prediction for this row
+     * @param featureValues   the row's feature values (all features, not only selected ones)
+     */
     public void update(double predictionError, double[] featureValues) {
         if (featureValues == null || featureValues.length != config.numFeatures) {
             throw new IllegalArgumentException(
@@ -92,12 +122,14 @@ public class TwoLevelDriftDetector {
         lastGlobalDrift = false;
         lastDriftingFeatures = Collections.emptySet();
 
+        // Cooldown: Level 1 keeps learning, but its alarms are not acted on.
         if (cooldownLeft > 0) {
             cooldownLeft--;
             level1.update(predictionError);
             return;
         }
 
+        // After a Level 1 alarm: fill the post window, then run Level 2 and raise the global alarm.
         if (phase == Phase.COLLECT_POST) {
             buffers.pushPost(featureValues);
             postCount++;
@@ -114,6 +146,7 @@ public class TwoLevelDriftDetector {
         }
 
 
+        // Normal monitoring: a Level 1 alarm freezes the reference and starts the post window.
         level1.update(predictionError);
 
         if (level1.isChangeDetected()) {
@@ -127,6 +160,10 @@ public class TwoLevelDriftDetector {
         }
     }
 
+    /**
+     * Runs the per-feature tests on the reference and post windows. If the Level 1 alarm came
+     * before the rolling window was full there is no reference, and no feature is localized.
+     */
     private void runLevel2Localization() {
         double[][] ref = buffers.getReference();
         double[][] post = buffers.getPost();
@@ -141,13 +178,17 @@ public class TwoLevelDriftDetector {
         }
     }
 
+    /** True if the last {@link #update} raised a global (Level 2 confirmed) alarm. */
     public boolean isGlobalDriftDetected()   { return lastGlobalDrift; }
+
+    /** A copy of the features localized by the last update; empty on rows without an alarm. */
     public Set<Integer> getDriftingFeatureIndices() {
         return (lastDriftingFeatures == null || lastDriftingFeatures.isEmpty())
                 ? Collections.emptySet()
                 : new LinkedHashSet<>(lastDriftingFeatures);
     }
 
+    /** Clears all windows, counters and the Level 1 detector. */
     public void reset() {
         level1.reset();
         buffers.reset();
