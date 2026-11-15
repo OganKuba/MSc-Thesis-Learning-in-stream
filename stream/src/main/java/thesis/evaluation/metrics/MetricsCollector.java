@@ -26,6 +26,11 @@ public class MetricsCollector {
         this(numClasses, windowSize, ramSampleEvery, 1);
     }
 
+    /**
+     * @param windowSize     rows in the sliding windows of accuracy, kappa and temporal kappa
+     * @param ramSampleEvery rows between memory samples for RAM-Hours
+     * @param persistenceLag lag of the no-change reference in temporal kappa
+     */
     public MetricsCollector(int numClasses, int windowSize, int ramSampleEvery, int persistenceLag) {
         if (numClasses < 2) throw new IllegalArgumentException("numClasses must be >= 2");
         if (windowSize < 1) throw new IllegalArgumentException("windowSize must be >= 1");
@@ -43,6 +48,12 @@ public class MetricsCollector {
         update(yTrue, yPred, elapsedNanos, elapsedNanos);
     }
 
+    /**
+     * Adds one evaluated row.
+     *
+     * @param predictNanos time spent in predict for this row
+     * @param stepNanos    predict plus detector, selector and training time for this row
+     */
     public void update(int yTrue, int yPred, long predictNanos, long stepNanos) {
         if (predictNanos < 0) predictNanos = 0;
         if (stepNanos < 0) stepNanos = 0;
@@ -57,6 +68,7 @@ public class MetricsCollector {
         if (instances % ramSampleEvery == 0) sampleRam();
     }
 
+    /** Model size if a supplier is set (the normal case), else JVM heap in use. */
     private void sampleRam() {
         if (modelSizeSupplier != null) ram.sampleModelSize(modelSizeSupplier.getAsLong());
         else ram.sampleFromRuntime();
@@ -85,6 +97,7 @@ public class MetricsCollector {
                 instances == 0 ? 0.0 : (totalStepNanos / 1000.0) / instances);
     }
 
+    /** Metrics at one point of the run; "window" values use the last windowSize rows. */
     public record Snapshot(long instances, double accuracyOverall, double accuracyWindow,
                            double kappa, double kappaCumulative, double kappaTemporal,
                            long driftCount, double ramHoursGB, double peakMB,

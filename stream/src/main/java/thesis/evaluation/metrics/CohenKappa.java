@@ -2,6 +2,10 @@ package thesis.evaluation.metrics;
 
 import lombok.Getter;
 
+/**
+ * Cohen's kappa over a sliding window of the last {@code windowSize} predictions:
+ * (p_o - p_e) / (1 - p_e), with p_e from the window's class margins. Clamped to [-1, 1].
+ */
 public class CohenKappa {
 
     @Getter private final int numClasses;
@@ -57,6 +61,7 @@ public class CohenKappa {
         if (yTrue == yPred) correct++;
     }
 
+    /** Kappa of the window; 0 when empty, and 1 or 0 when p_e = 1 (perfect vs not). */
     public double getKappa() {
         if (total == 0) return 0.0;
         double po = (double) correct / total;

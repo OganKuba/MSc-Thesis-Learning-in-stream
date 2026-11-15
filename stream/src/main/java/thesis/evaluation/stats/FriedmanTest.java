@@ -3,6 +3,10 @@ package thesis.evaluation.stats;
 import org.apache.commons.math3.distribution.ChiSquaredDistribution;
 import org.apache.commons.math3.distribution.FDistribution;
 
+/**
+ * Friedman test over methods ranked within each dataset (Demšar, 2006), with the tie correction
+ * and the Iman-Davenport F statistic.
+ */
 public class FriedmanTest {
 
     private final boolean higherIsBetter;
@@ -13,6 +17,9 @@ public class FriedmanTest {
         this.higherIsBetter = higherIsBetter;
     }
 
+    /**
+     * @param matrix scores {@code [dataset][method]}, all finite; rank 1 is the best method
+     */
     public Result test(double[][] matrix) {
         if (matrix == null || matrix.length == 0) throw new IllegalArgumentException("matrix is empty");
         int n = matrix.length;
@@ -30,6 +37,7 @@ public class FriedmanTest {
             }
         }
 
+        // 1. Rank methods within each dataset (ties get average ranks).
         double[][] ranks = new double[n][k];
         double tieCorrectionSum = 0.0;
         for (int i = 0; i < n; i++) {
@@ -45,6 +53,7 @@ public class FriedmanTest {
             avgRanks[j] = s / n;
         }
 
+        // 2. Friedman chi-squared, divided by the tie correction.
         double sumR2 = 0.0;
         for (int j = 0; j < k; j++) {
             double rj = avgRanks[j] * n;
@@ -63,6 +72,7 @@ public class FriedmanTest {
         double pChi = (chi2 == 0.0) ? 1.0
                 : 1.0 - new ChiSquaredDistribution(dfChi).cumulativeProbability(chi2);
 
+        // 3. Iman-Davenport F = (n - 1) chi2 / (n (k - 1) - chi2), less conservative than chi2.
         int df1 = k - 1;
         int df2 = (k - 1) * (n - 1);
         double imanDavenport;
@@ -143,6 +153,7 @@ public class FriedmanTest {
             this.dfF2 = dfF2;
         }
 
+        /** Uses the F p-value when defined, else the chi-squared one. */
         public boolean rejectsNull(double alpha) {
             return !Double.isNaN(pValueF) ? pValueF < alpha : pValueChi < alpha;
         }

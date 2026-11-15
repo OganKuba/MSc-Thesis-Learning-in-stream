@@ -3,8 +3,13 @@ package thesis.evaluation.stats;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Nemenyi post-hoc test after Friedman: two methods differ if their average ranks differ by
+ * more than CD = q_alpha * sqrt(k (k + 1) / (6 N)).
+ */
 public class NemenyiPostHoc {
 
+    /** q_alpha by number of methods k (index), from Demšar (2006); k = 2..20. */
     private static final double[] Q_ALPHA_005 = {
             Double.NaN, Double.NaN,
             1.960, 2.343, 2.569, 2.728, 2.850, 2.949, 3.031, 3.102, 3.164,
@@ -28,6 +33,7 @@ public class NemenyiPostHoc {
         this.alpha = alpha;
     }
 
+    /** @param averageRanks average Friedman rank of each method over numDatasets datasets */
     public Result test(double[] averageRanks, int numDatasets) {
         if (averageRanks == null || averageRanks.length < 2) {
             throw new IllegalArgumentException("need at least 2 methods");

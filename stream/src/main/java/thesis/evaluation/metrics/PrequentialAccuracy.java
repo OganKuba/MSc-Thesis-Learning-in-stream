@@ -2,6 +2,7 @@ package thesis.evaluation.metrics;
 
 import lombok.Getter;
 
+/** Accuracy over a sliding window of the last {@code windowSize} predictions. */
 public class PrequentialAccuracy {
 
     @Getter private final int windowSize;

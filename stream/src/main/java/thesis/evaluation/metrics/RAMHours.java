@@ -2,6 +2,10 @@ package thesis.evaluation.metrics;
 
 import lombok.Getter;
 
+/**
+ * RAM-Hours (Bifet et al., 2010): memory in GB integrated over wall-clock hours, by the
+ * trapezoid rule between consecutive samples. Also tracks the peak sample.
+ */
 public class RAMHours {
 
     private long startNanos;
@@ -26,6 +30,10 @@ public class RAMHours {
         unavailable = false;
     }
 
+    /**
+     * Adds a model-size sample. A negative size (sizeof agent missing) marks the whole run as
+     * unavailable: RAM-Hours and peak then read NaN.
+     */
     public void sampleModelSize(long modelBytes) {
         if (!started) start();
         if (modelBytes < 0) {
@@ -36,6 +44,7 @@ public class RAMHours {
     }
 
 
+    /** Adds a memory sample in bytes; negative values are clamped to 0 with one warning. */
     public void sample(long usedBytes) {
         if (!started) start();
         if (usedBytes < 0) {
@@ -64,6 +73,7 @@ public class RAMHours {
         if (peakBytes < 0 || usedBytes > peakBytes) peakBytes = usedBytes;
     }
 
+    /** Samples JVM heap in use (includes everything, not only the model). */
     public void sampleFromRuntime() {
         Runtime r = Runtime.getRuntime();
         long total = r.totalMemory();

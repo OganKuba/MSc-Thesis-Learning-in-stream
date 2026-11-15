@@ -1,5 +1,9 @@
 package thesis.evaluation.metrics;
 
+/**
+ * Cohen's kappa over all predictions so far (no window); same edge cases as {@link CohenKappa}.
+ * Out-of-range labels are ignored.
+ */
 public class CumulativeKappa {
 
     private final int numClasses;

@@ -8,8 +8,10 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 
+/** Writes Friedman/Nemenyi results as CSV files for critical-difference diagrams. */
 public class CDDiagramExporter {
 
+    /** One row per method with its average rank; the header comment holds n, alpha and CD. */
     public static void writeRanks(Path file, List<String> methodNames, double[] averageRanks,
                                   double criticalDifference, int numDatasets, double alpha) throws IOException {
         if (file == null) throw new IllegalArgumentException("file == null");
@@ -31,6 +33,7 @@ public class CDDiagramExporter {
         }
     }
 
+    /** Ranks per dataset (rows) and method (columns). */
     public static void writeRankMatrix(Path file, List<String> datasetNames, List<String> methodNames,
                                        double[][] ranks) throws IOException {
         if (file == null) throw new IllegalArgumentException("file == null");
@@ -53,6 +56,7 @@ public class CDDiagramExporter {
         }
     }
 
+    /** One row per method pair: rank difference and whether it exceeds the CD. */
     public static void writePairwiseSignificance(Path file, List<String> methodNames,
                                                  boolean[][] significant, double[][] rankDifferences,
                                                  double criticalDifference) throws IOException {
@@ -90,6 +94,7 @@ public class CDDiagramExporter {
         return String.format(Locale.ROOT, "%.6f", v);
     }
 
+    /** CSV quoting for names containing commas, quotes or newlines. */
     private static String escape(String s) {
         if (s == null) return "";
         if (s.indexOf(',') < 0 && s.indexOf('"') < 0 && s.indexOf('\n') < 0) return s;

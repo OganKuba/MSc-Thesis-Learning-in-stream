@@ -2,6 +2,10 @@ package thesis.evaluation.stats;
 
 import org.apache.commons.math3.stat.inference.WilcoxonSignedRankTest;
 
+/**
+ * Two-sided Wilcoxon signed-rank test on paired samples (commons-math), plus win/loss/tie
+ * counts of a vs b. Exact p-values for fewer than 30 non-zero pairs.
+ */
 public class WilcoxonSignedRank {
 
     private final boolean exactWhenPossible;
@@ -14,6 +18,10 @@ public class WilcoxonSignedRank {
         this.dropZeros = dropZeros;
     }
 
+    /**
+     * Tests a against b. Zero differences are dropped first if {@code dropZeros}; with no or a
+     * single non-zero pair the result is degenerate (p = 1, never rejects).
+     */
     public Result test(double[] a, double[] b) {
         if (a == null || b == null) throw new IllegalArgumentException("inputs are null");
         if (a.length != b.length) throw new IllegalArgumentException("vectors must have equal length");

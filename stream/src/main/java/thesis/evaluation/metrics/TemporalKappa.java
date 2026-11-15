@@ -2,6 +2,12 @@ package thesis.evaluation.metrics;
 
 import lombok.Getter;
 
+/**
+ * Temporal kappa (Žliobaitė et al., 2015) over a sliding window: (p_o - p_nc) / (1 - p_nc),
+ * where p_nc is the accuracy of the no-change classifier that predicts the true label
+ * {@code lag} rows earlier. Below 0 means worse than persistence. The first {@code lag} rows
+ * have no reference and are not counted.
+ */
 public class TemporalKappa {
 
     @Getter private final int windowSize;

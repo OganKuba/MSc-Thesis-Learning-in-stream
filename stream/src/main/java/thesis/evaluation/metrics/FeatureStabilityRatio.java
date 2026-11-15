@@ -4,6 +4,10 @@ import lombok.Getter;
 
 import java.util.BitSet;
 
+/**
+ * Selection stability: after each update, the share of the previous selection that is still
+ * selected, |prev ∩ curr| / |prev|. Averaged over all updates after the first.
+ */
 public class FeatureStabilityRatio {
 
     private int[] previous;
@@ -13,6 +17,7 @@ public class FeatureStabilityRatio {
     @Getter private double lastRatio = Double.NaN;
     private boolean lastChanged;
 
+    /** Records the current selection; the first call only stores it. */
     public void update(int[] currentSelection) {
         if (currentSelection == null) return;
         int[] curr = currentSelection.clone();
