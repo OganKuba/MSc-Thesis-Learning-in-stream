@@ -2,7 +2,6 @@ package thesis.discretization;
 
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.Random;
 import java.util.Set;
 
@@ -20,7 +19,7 @@ public class DiscretizationSmokeTest {
         testLayer1HistogramClipsOutOfRange();
         testLayer1HistogramFromWarmup();
         testLayer1HistogramRejectsBadParams();
-        testLayer1HistogramTracksOverflowUnderflow();
+        testLayer1HistogramCountsOutOfRangeInEdgeBins();
         testLayer1HistogramRebinPreservesTotal();
         testLayer1HistogramDecayShrinksCounts();
 
@@ -37,18 +36,16 @@ public class DiscretizationSmokeTest {
         testFeatureDiscretizerExpandsRangeOnDrift();
         testFeatureDiscretizerSoftResetForgetsHistory();
         testFeatureDiscretizerRecomputeResetsCounter();
-        testFeatureDiscretizerResetClearsState();
         testFeatureDiscretizerRejectsBadParams();
 
         testPiDDiscretizerUpdatesAllFeatures();
         testPiDDiscretizerDiscretizeAllShape();
         testPiDDiscretizerAutoRecomputeFiresAfterInterval();
         testPiDDiscretizerSeparatesClassesOnInformativeFeature();
-        testPiDDiscretizerResetFeatureIsolated();
         testPiDDiscretizerRejectsBadInputs();
         testPiDRankingChangesAfterDriftWhenSoftReset();
         testPiDDoesNotDegenerateUnderTrend();
-        testPiDOnDriftAlarmAppliesOnlyToDriftingFeatures();
+        testPiDSoftResetAppliesOnlyToThatFeature();
 
         System.out.println("=".repeat(70));
         System.out.printf("RESULT: %d passed, %d failed%n", passed, failed);
@@ -88,12 +85,13 @@ public class DiscretizationSmokeTest {
         report("Layer1Histogram rejects invalid params", t1 && t2 && t3);
     }
 
-    private static void testLayer1HistogramTracksOverflowUnderflow() {
+    private static void testLayer1HistogramCountsOutOfRangeInEdgeBins() {
         Layer1Histogram h = new Layer1Histogram(8, 2, 0.0, 1.0);
         for (int i = 0; i < 10; i++) h.update(-5.0, 0);
         for (int i = 0; i < 7; i++) h.update(99.0, 1);
-        report("Layer1Histogram tracks underflow/overflow",
-                h.getUnderflow() == 10 && h.getOverflow() == 7);
+        report("Layer1Histogram counts out-of-range values in the edge bins",
+                h.getBinCounts()[0] == 10 && h.getClassCounts()[0][0] == 10
+                        && h.getBinCounts()[7] == 7 && h.getClassCounts()[7][1] == 7);
     }
 
     private static void testLayer1HistogramRebinPreservesTotal() {
@@ -188,7 +186,7 @@ public class DiscretizationSmokeTest {
         Random r = new Random(14);
         for (int i = 0; i < 100; i++) f.update(r.nextDouble(), r.nextInt(2));
         report("FeatureDiscretizer ready after warmup",
-                f.isReady() && f.getLayer1() != null && f.getL1ToL2Mapping() != null);
+                f.isReady() && f.getLayer1() != null && f.discretize(0.5) != FeatureDiscretizer.UNKNOWN_BIN);
     }
 
     private static void testFeatureDiscretizerProducesValidBins() {
@@ -245,24 +243,13 @@ public class DiscretizationSmokeTest {
         report("recomputeLayer2 resets counter", before > 0 && f.getUpdatesSinceRecompute() == 0);
     }
 
-    private static void testFeatureDiscretizerResetClearsState() {
-        FeatureDiscretizer f = new FeatureDiscretizer(10, 4, 2, 100);
-        Random r = new Random(17);
-        for (int i = 0; i < 200; i++) f.update(r.nextDouble(), r.nextInt(2));
-        f.reset();
-        report("reset clears state",
-                !f.isReady() && f.getTotalUpdates() == 0
-                        && f.getLayer1() == null && f.getL1ToL2Mapping() == null);
-    }
-
     private static void testFeatureDiscretizerRejectsBadParams() {
-        boolean t1=false,t2=false,t3=false,t4=false,t5=false;
+        boolean t1=false,t2=false,t3=false,t4=false;
         try { new FeatureDiscretizer(3, 2, 2, 100); } catch (IllegalArgumentException e) { t1=true; }
         try { new FeatureDiscretizer(10, 1, 2, 100); } catch (IllegalArgumentException e) { t2=true; }
         try { new FeatureDiscretizer(10, 4, 1, 100); } catch (IllegalArgumentException e) { t3=true; }
         try { new FeatureDiscretizer(10, 4, 2, 5); } catch (IllegalArgumentException e) { t4=true; }
-        try { new FeatureDiscretizer(10,4,2,100, 0.0); } catch (IllegalArgumentException e) { t5=true; }
-        report("FeatureDiscretizer rejects invalid params", t1&&t2&&t3&&t4&&t5);
+        report("FeatureDiscretizer rejects invalid params", t1&&t2&&t3&&t4);
     }
 
     private static void testPiDDiscretizerUpdatesAllFeatures() {
@@ -311,15 +298,6 @@ public class DiscretizationSmokeTest {
         report("L2 bins capture class separation", ok);
     }
 
-    private static void testPiDDiscretizerResetFeatureIsolated() {
-        PiDDiscretizer p = new PiDDiscretizer(3, 2, 16, 4, 100, 500);
-        Random r = new Random(22);
-        for (int i = 0; i < 200; i++)
-            p.update(new double[]{r.nextGaussian(), r.nextGaussian(), r.nextGaussian()}, r.nextInt(2));
-        p.resetFeature(1);
-        report("resetFeature isolated", p.isReady(0) && !p.isReady(1) && p.isReady(2));
-    }
-
     private static void testPiDDiscretizerRejectsBadInputs() {
         PiDDiscretizer p = new PiDDiscretizer(4, 2, 16, 4, 100, 500);
         boolean t1=false,t2=false,t3=false,t4=false;
@@ -357,7 +335,7 @@ public class DiscretizationSmokeTest {
 
     private static void testPiDRankingChangesAfterDriftWhenSoftReset() {
         int F = 4;
-        PiDDiscretizer p = new PiDDiscretizer(F, 2, 32, 8, 300, 200, 0.20);
+        PiDDiscretizer p = new PiDDiscretizer(F, 2, 32, 8, 300, 200);
         Random r = new Random(123);
         for (int t = 0; t < 3000; t++) {
             int cls = r.nextInt(2);
@@ -382,9 +360,8 @@ public class DiscretizationSmokeTest {
         for (int i = 0; i < F; i++) miNoReset[i] = mutualInfo(p.getL2ClassCounts(i), 2);
         int bestNoReset = argmax(miNoReset);
 
-        Set<Integer> drifting = new LinkedHashSet<>();
-        drifting.add(0); drifting.add(2);
-        p.onDriftAlarm(drifting, 0.05);
+        p.softResetFeature(0, 0.05);
+        p.softResetFeature(2, 0.05);
         for (int t = 0; t < 1500; t++) {
             int cls = r.nextInt(2);
             double[] v = new double[F];
@@ -393,7 +370,7 @@ public class DiscretizationSmokeTest {
             v[1] = r.nextGaussian(); v[3] = r.nextGaussian();
             p.update(v, cls);
         }
-        p.recomputeLayer2();
+        for (int i = 0; i < F; i++) p.getFeature(i).recomputeLayer2();
         double[] miAfter = new double[F];
         for (int i = 0; i < F; i++) miAfter[i] = mutualInfo(p.getL2ClassCounts(i), 2);
         int bestAfter = argmax(miAfter);
@@ -404,14 +381,16 @@ public class DiscretizationSmokeTest {
     }
 
     private static void testPiDDoesNotDegenerateUnderTrend() {
-        PiDDiscretizer p = new PiDDiscretizer(1, 2, 32, 6, 300, 500, 0.20);
+        PiDDiscretizer p = new PiDDiscretizer(1, 2, 32, 6, 300, 500);
         Random r = new Random(321);
         for (int t = 0; t < 5000; t++) {
             double trend = t * 0.01;
             double v = trend + r.nextGaussian();
             p.update(new double[]{v}, r.nextInt(2));
         }
-        int[] counts = p.getL2Counts(0);
+        int[][] cc = p.getL2ClassCounts(0);
+        int[] counts = new int[cc.length];
+        for (int b = 0; b < cc.length; b++) for (int v : cc[b]) counts[b] += v;
         long total = 0; for (int c : counts) total += c;
         int nonEmpty = 0; for (int c : counts) if (c > 0) nonEmpty++;
         long maxBin = 0; for (int c : counts) if (c > maxBin) maxBin = c;
@@ -422,9 +401,9 @@ public class DiscretizationSmokeTest {
                 nonEmpty >= 4 && maxFrac < 0.6);
     }
 
-    private static void testPiDOnDriftAlarmAppliesOnlyToDriftingFeatures() {
+    private static void testPiDSoftResetAppliesOnlyToThatFeature() {
         int F = 3;
-        PiDDiscretizer p = new PiDDiscretizer(F, 2, 16, 4, 100, 500, 0.20);
+        PiDDiscretizer p = new PiDDiscretizer(F, 2, 16, 4, 100, 500);
         Random r = new Random(7);
         for (int t = 0; t < 1000; t++) {
             double[] v = new double[F]; for (int i = 0; i < F; i++) v[i] = r.nextGaussian();
@@ -432,11 +411,10 @@ public class DiscretizationSmokeTest {
         }
         long t1Before = p.getFeature(1).getLayer1().totalCount();
         long t0Before = p.getFeature(0).getLayer1().totalCount();
-        Set<Integer> drift = new HashSet<>(); drift.add(1);
-        p.onDriftAlarm(drift, 0.1);
+        p.softResetFeature(1, 0.1);
         long t1After = p.getFeature(1).getLayer1().totalCount();
         long t0After = p.getFeature(0).getLayer1().totalCount();
-        report("onDriftAlarm only affects drifting features (f0: " + t0Before + "->" + t0After +
+        report("softResetFeature only affects that feature (f0: " + t0Before + "->" + t0After +
                         ", f1: " + t1Before + "->" + t1After + ")",
                 t0After == t0Before && t1After < t1Before / 5);
     }

@@ -1,12 +1,9 @@
 package thesis.discretization;
 
-import lombok.Getter;
-
 /**
  * Layer 1 of PiD: an equal-width histogram over [min, max) with {@code b1} bins and class
  * counts per bin. Values outside the range are counted in the edge bins.
  */
-@Getter
 public class Layer1Histogram {
 
     private final int b1;
@@ -17,10 +14,6 @@ public class Layer1Histogram {
     private double width;
     private int[] binCounts;
     private int[][] classCounts;
-
-    /** Values below min / at or above max, counted into the first / last bin. */
-    @Getter private long underflow;
-    @Getter private long overflow;
 
     public Layer1Histogram(int b1, int numClasses, double min, double max) {
         if (b1 < 4) throw new IllegalArgumentException("b1 must be >= 4");
@@ -57,19 +50,15 @@ public class Layer1Histogram {
         return h;
     }
 
+    /** Counts one value in its bin (out-of-range values in the edge bins). */
     public void update(double value, int classLabel) {
-        if (value < min) { underflow++; binCounts[0]++; classCounts[0][classLabel]++; return; }
-        if (value >= max) { overflow++; int last = b1 - 1; binCounts[last]++; classCounts[last][classLabel]++; return; }
-        int idx = (int) Math.floor((value - min) / width);
-        if (idx < 0) idx = 0;
-        if (idx >= b1) idx = b1 - 1;
+        int idx = bin(value);
         binCounts[idx]++;
         classCounts[idx][classLabel]++;
     }
 
     /** Bin index of the value, clamped to 0..b1-1. */
     public int bin(double value) {
-        if (width <= 0.0) return 0;
         int idx = (int) Math.floor((value - min) / width);
         if (idx < 0) idx = 0;
         if (idx >= b1) idx = b1 - 1;
@@ -126,4 +115,10 @@ public class Layer1Histogram {
         }
     }
 
+    public double getMin()          { return min; }
+    public double getMax()          { return max; }
+    /** Counts per bin (the live array; callers must not modify it). */
+    public int[] getBinCounts()     { return binCounts; }
+    /** Counts per bin and class, {@code [bin][class]} (the live array; read only). */
+    public int[][] getClassCounts() { return classCounts; }
 }

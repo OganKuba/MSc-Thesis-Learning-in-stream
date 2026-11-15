@@ -148,7 +148,7 @@ public class AlarmTriggeredSelector extends AbstractRankingSelector {
         }
     }
 
-    /** Decays the histograms of the drifting features, or of all ready features if none are given. */
+    /** Decays the histograms of the drifting features, or of all features if none are given. */
     private void applyDriftDecay(Set<Integer> driftingFeatures) {
         if (driftingFeatures != null && !driftingFeatures.isEmpty()) {
             for (int idx : driftingFeatures) {
@@ -156,7 +156,7 @@ public class AlarmTriggeredSelector extends AbstractRankingSelector {
             }
         } else {
             for (int i = 0; i < numFeatures; i++) {
-                if (discretizer.isReady(i)) discretizer.softResetFeature(i, driftDecay);
+                discretizer.softResetFeature(i, driftDecay);
             }
         }
     }
