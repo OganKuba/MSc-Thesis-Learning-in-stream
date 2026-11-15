@@ -36,7 +36,6 @@ public class TwoLevelDriftSmokeTest {
         cfg.level1AlphaW = 0.01;
         cfg.kswinWindowSize = 150;
         cfg.bhQ = 0.10;
-        cfg.postDriftCooldown = 50;
         return new TwoLevelDriftDetector(cfg);
     }
 
@@ -112,7 +111,7 @@ public class TwoLevelDriftSmokeTest {
         long before = det.getGlobalAlarms();
         for (int t = 0; t < 500; t++) det.update(r.nextDouble() < 0.7 ? 1.0 : 0.0, gauss(r, F, means));
         long after = det.getGlobalAlarms();
-        report("alarms in burst window are bounded (delta=" + (after - before) + ")",
+        report("alarms in burst window are bounded by the post window (delta=" + (after - before) + ")",
                 (after - before) <= 6);
     }
 

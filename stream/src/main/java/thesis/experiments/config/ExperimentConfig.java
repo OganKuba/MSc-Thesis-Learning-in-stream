@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 
+import thesis.detection.TwoLevelDriftDetector;
+
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -188,8 +190,27 @@ public final class ExperimentConfig {
                     throw new IllegalArgumentException("variant " + v.name + ": kswin_window must be >= 10");
                 if (!(v.bhQ > 0.0 && v.bhQ < 1.0))
                     throw new IllegalArgumentException("variant " + v.name + ": bh_q must be in (0,1)");
+                validateDetector(v);
             }
         }
+    }
+
+    /**
+     * Unknown detectors and impossible deltas fail here rather than as FAIL rows mid-run.
+     * DDM uses MOA's default levels, so a detector_delta other than the default would be ignored.
+     */
+    private static void validateDetector(VariantSpec v) {
+        String d = v.detector == null ? "" : v.detector.toUpperCase(java.util.Locale.ROOT);
+        if (!Set.of("ADWIN", "HDDM_A", "HDDM_W", "DDM").contains(d))
+            throw new IllegalArgumentException("variant " + v.name + ": unknown detector " + v.detector
+                    + " (ADWIN, HDDM_A, HDDM_W, DDM)");
+        if (!(v.detectorDelta > 0.0 && v.detectorDelta < 1.0))
+            throw new IllegalArgumentException("variant " + v.name + ": detector_delta must be in (0,1)");
+        if (d.startsWith("HDDM") && v.detectorDelta > TwoLevelDriftDetector.HDDM_WARNING_CONFIDENCE)
+            throw new IllegalArgumentException("variant " + v.name + ": detector_delta for HDDM must be <= "
+                    + TwoLevelDriftDetector.HDDM_WARNING_CONFIDENCE + " (the warning confidence)");
+        if (d.equals("DDM") && v.detectorDelta != new VariantSpec().detectorDelta)
+            throw new IllegalArgumentException("variant " + v.name + ": detector_delta has no effect with DDM");
     }
 
     /** num_drifts / drift_width only exist for SEA, STAGGER and LED; elsewhere they would be ignored. */

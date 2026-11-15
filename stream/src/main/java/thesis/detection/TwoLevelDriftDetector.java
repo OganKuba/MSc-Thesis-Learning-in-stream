@@ -2,6 +2,7 @@ package thesis.detection;
 
 import lombok.Getter;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -15,22 +16,23 @@ import java.util.Set;
  *       feature, the window before the candidate with the window after it (KS test + BH).</li>
  * </ul>
  * The global alarm is raised when Level 2 finishes, i.e. kswinWindowSize rows after the
- * Level 1 detection, together with the set of drifting features (possibly empty).
- * <p>
- * Phases: COLLECT_REF (until the rolling window is full) → MONITOR → COLLECT_POST (after a
- * Level 1 alarm) → MONITOR. Level 1 alarms during COLLECT_POST and the cooldown are ignored.
+ * Level 1 detection, together with the set of drifting features (possibly empty). Level 1
+ * alarms while the post window is being collected are ignored.
  */
 public class TwoLevelDriftDetector {
 
     public enum Level1Type { ADWIN, HDDM_A, HDDM_W, DDM }
 
+    /** HDDM warning confidence; the drift confidence (level1Delta) must not exceed it. */
+    public static final double HDDM_WARNING_CONFIDENCE = 0.01;
+
     /** Detector settings; fields are set directly before construction. */
     public static final class Config {
         public Level1Type level1Type = Level1Type.ADWIN;
-        /** ADWIN delta or HDDM drift confidence; DDM ignores it and uses MOA defaults. */
+        /** ADWIN delta or HDDM drift confidence; DDM uses MOA's defaults and ignores it. */
         public double level1Delta = 0.002;
         /** HDDM warning confidence. */
-        public double level1AlphaW = 0.01;
+        public double level1AlphaW = HDDM_WARNING_CONFIDENCE;
         /** HDDM_W weight of the newest value. */
         public double level1Lambda = 0.05;
         public int numFeatures;
@@ -38,30 +40,24 @@ public class TwoLevelDriftDetector {
         public int kswinWindowSize = 200;
         /** BH false discovery rate across features. */
         public double bhQ = 0.10;
-        /** Rows after a global alarm during which Level 1 alarms are ignored. */
-        public int postDriftCooldown = 0;
-        /** After an alarm, use the post-drift window as the next reference. */
-        public boolean promoteReferenceOnDrift = true;
 
         public Config(int numFeatures) {
             this.numFeatures = numFeatures;
         }
     }
 
-    private enum Phase { COLLECT_REF, MONITOR, COLLECT_POST }
-
     @Getter private final Config config;
     private final DriftDetector level1;
     private final FeatureBuffers buffers;
     private final PerFeatureKSWIN level2;
 
-    private Phase phase;
+    private boolean collectingPost;
     private int postCount;
-    private int cooldownLeft;
+    private double[][] reference;   // frozen at the Level 1 alarm; null if the window was not full
 
-    @Getter private boolean lastGlobalDrift;
-    @Getter private Set<Integer> lastDriftingFeatures = Collections.emptySet();
-    @Getter private double[] lastPValues;
+    private boolean lastGlobalDrift;
+    private Set<Integer> lastDriftingFeatures = Collections.emptySet();
+    private final double[] lastPValues;
     @Getter private long updateCount;
     @Getter private long globalAlarms;
     @Getter private long localizedAlarms;
@@ -73,18 +69,13 @@ public class TwoLevelDriftDetector {
             throw new IllegalArgumentException("bhQ must be in (0,1)");
         if (cfg.kswinWindowSize < 10)
             throw new IllegalArgumentException("kswinWindowSize must be >= 10");
-        if (cfg.postDriftCooldown < 0)
-            throw new IllegalArgumentException("postDriftCooldown must be >= 0");
 
         this.config = cfg;
         this.level1 = buildLevel1(cfg);
         this.buffers = new FeatureBuffers(cfg.numFeatures, cfg.kswinWindowSize);
         this.level2 = new PerFeatureKSWIN(cfg.numFeatures, cfg.bhQ);
         this.lastPValues = new double[cfg.numFeatures];
-        java.util.Arrays.fill(this.lastPValues, 1.0);
-        this.phase = Phase.COLLECT_REF;
-        this.postCount = 0;
-        this.cooldownLeft = 0;
+        Arrays.fill(this.lastPValues, 1.0);
     }
 
     private static DriftDetector buildLevel1(Config cfg) {
@@ -111,28 +102,15 @@ public class TwoLevelDriftDetector {
                             (featureValues == null ? "null" : featureValues.length));
         }
         updateCount++;
-
-        buffers.pushRolling(featureValues);
-
+        buffers.push(featureValues);
         lastGlobalDrift = false;
         lastDriftingFeatures = Collections.emptySet();
 
-        // Cooldown: Level 1 keeps learning, but its alarms are not acted on.
-        if (cooldownLeft > 0) {
-            cooldownLeft--;
-            level1.update(predictionError);
-            return;
-        }
-
-        // After a Level 1 alarm: fill the post window, then run Level 2 and raise the global alarm.
-        if (phase == Phase.COLLECT_POST) {
-            buffers.pushPost(featureValues);
-            postCount++;
-            if (postCount >= config.kswinWindowSize) {
-                runLevel2Localization();
-                phase = Phase.MONITOR;
-                postCount = 0;
-                cooldownLeft = config.postDriftCooldown;
+        // After a Level 1 alarm: once the post window is full, run Level 2 and raise the global alarm.
+        if (collectingPost) {
+            if (++postCount >= config.kswinWindowSize) {
+                runLevel2Localization(buffers.latestWindow());
+                collectingPost = false;
                 lastGlobalDrift = true;
                 globalAlarms++;
             }
@@ -140,18 +118,13 @@ public class TwoLevelDriftDetector {
             return;
         }
 
-
-        // Normal monitoring: a Level 1 alarm freezes the reference and starts the post window.
+        // Monitoring: a Level 1 alarm freezes the reference and starts the post window.
         level1.update(predictionError);
-
         if (level1.isChangeDetected()) {
-            buffers.snapshotReferenceFromRolling();
-            buffers.clearPost();
+            reference = buffers.latestWindow();
+            collectingPost = true;
             postCount = 0;
-            phase = Phase.COLLECT_POST;
             level1.reset();
-        } else if (phase == Phase.COLLECT_REF && buffers.isRollingFull()) {
-            phase = Phase.MONITOR;
         }
     }
 
@@ -159,18 +132,13 @@ public class TwoLevelDriftDetector {
      * Runs the per-feature tests on the reference and post windows. If the Level 1 alarm came
      * before the rolling window was full there is no reference, and no feature is localized.
      */
-    private void runLevel2Localization() {
-        double[][] ref = buffers.getReference();
-        double[][] post = buffers.getPost();
-        if (ref == null) return;
-        Set<Integer> drifting = level2.testWindows(ref, post);
+    private void runLevel2Localization(double[][] post) {
+        if (reference == null) return;
+        Set<Integer> drifting = level2.testWindows(reference, post);
         double[] p = level2.getLastPValues();
         System.arraycopy(p, 0, lastPValues, 0, p.length);
         lastDriftingFeatures = drifting;
         if (!drifting.isEmpty()) localizedAlarms++;
-        if (config.promoteReferenceOnDrift) {
-            buffers.promotePostToReference();
-        }
     }
 
     /** True if the last {@link #update} raised a global (Level 2 confirmed) alarm. */
@@ -178,23 +146,28 @@ public class TwoLevelDriftDetector {
 
     /** A copy of the features localized by the last update; empty on rows without an alarm. */
     public Set<Integer> getDriftingFeatureIndices() {
-        return (lastDriftingFeatures == null || lastDriftingFeatures.isEmpty())
+        return lastDriftingFeatures.isEmpty()
                 ? Collections.emptySet()
                 : new LinkedHashSet<>(lastDriftingFeatures);
+    }
+
+    /** A copy of the per-feature KS p-values of the last Level 2 test (1.0 before any test). */
+    public double[] getLastPValues() {
+        return lastPValues.clone();
     }
 
     /** Clears all windows, counters and the Level 1 detector. */
     public void reset() {
         level1.reset();
         buffers.reset();
-        java.util.Arrays.fill(lastPValues, 1.0);
+        Arrays.fill(lastPValues, 1.0);
         lastGlobalDrift = false;
         lastDriftingFeatures = Collections.emptySet();
         updateCount = 0;
         globalAlarms = 0;
         localizedAlarms = 0;
-        phase = Phase.COLLECT_REF;
+        collectingPost = false;
         postCount = 0;
-        cooldownLeft = 0;
+        reference = null;
     }
 }
