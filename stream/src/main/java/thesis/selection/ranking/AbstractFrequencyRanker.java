@@ -149,6 +149,27 @@ public abstract class  AbstractFrequencyRanker implements FilterRanker {
         Arrays.fill(featureClassMarginals[featureIdx], 0.0);
     }
 
+    /**
+     * Replaces one feature's table with {@code binClassCounts[bin][class]}, e.g. counts kept by
+     * the discretiser itself. Does not change totalSamples.
+     */
+    public void setFeatureCounts(int featureIdx, int[][] binClassCounts) {
+        if (binClassCounts == null || binClassCounts.length != numBins)
+            throw new IllegalArgumentException("expected " + numBins + " bins");
+        resetFeature(featureIdx);
+        for (int b = 0; b < numBins; b++) {
+            if (binClassCounts[b].length != numClasses)
+                throw new IllegalArgumentException("expected " + numClasses + " classes in bin " + b);
+            for (int c = 0; c < numClasses; c++) {
+                double v = binClassCounts[b][c];
+                joint[featureIdx][b][c] = v;
+                featureBinTotals[featureIdx][b] += v;
+                featureClassMarginals[featureIdx][c] += v;
+                featureTotals[featureIdx] += v;
+            }
+        }
+    }
+
     @Override
     public void decay(double factor) {
         if (!(factor > 0.0 && factor <= 1.0)) throw new IllegalArgumentException("factor in (0,1]");

@@ -38,6 +38,7 @@ public class SelectionSmokeTest {
         testS4LikeSelectivePreservesStable();
         testRareClassDoesNotBreakRanker();
         testEmptyBinsDoNotInflateScore();
+        testSetFeatureCountsMatchesRowUpdates();
 
         System.out.println("=".repeat(70));
         System.out.printf("RESULT: %d passed, %d failed%n", passed, failed);
@@ -336,6 +337,24 @@ public class SelectionSmokeTest {
             report(r.name() + " informative > noise even with many empty bins (s=" + Arrays.toString(s) + ")",
                     s[0] > s[1] + 0.05);
         }
+    }
+
+    private static void testSetFeatureCountsMatchesRowUpdates() {
+        int F = 2, B = 4, K = 2;
+        InformationGainRanker rows = new InformationGainRanker(F, B, K);
+        int[][][] counts = new int[F][B][K];
+        Random r = new Random(41);
+        for (int i = 0; i < 500; i++) {
+            int y = r.nextInt(K);
+            int[] bins = {y == 0 ? r.nextInt(2) : 2 + r.nextInt(2), r.nextInt(B)};
+            rows.update(bins, y);
+            for (int f = 0; f < F; f++) counts[f][bins[f]][y]++;
+        }
+        InformationGainRanker table = new InformationGainRanker(F, B, K);
+        for (int f = 0; f < F; f++) table.setFeatureCounts(f, counts[f]);
+        double[] a = rows.getFeatureScores(), b = table.getFeatureScores();
+        report("setFeatureCounts gives the same IG as row updates",
+                table.isReady() && Math.abs(a[0] - b[0]) < 1e-12 && Math.abs(a[1] - b[1]) < 1e-12);
     }
 
     private static void report(String name, boolean ok) {

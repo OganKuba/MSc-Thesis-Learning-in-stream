@@ -20,7 +20,6 @@ import thesis.models.driftaware.DriftAwareEnsemble;
 import thesis.models.driftaware.FeatureImportance;
 import thesis.models.driftaware.NativeDriftAwareSRP;
 import thesis.selection.FeatureSelector;
-import thesis.selection.ranking.FilterRanker;
 import thesis.selection.ranking.InformationGainRanker;
 
 import java.util.ArrayList;
@@ -50,7 +49,6 @@ final class RunWorker {
     private FeatureSelector selector;
     private FeatureImportance importance;
     private PiDDiscretizer fullRankingPid;
-    private FilterRanker fullRanker;
     private ModelWrapper model;
     private TwoLevelDriftDetector detector;
     private MetricsCollector metrics;
@@ -129,24 +127,29 @@ final class RunWorker {
     }
 
     /**
-     * Full-feature IG ranker feeding FeatureImportance (independent of the selector). It sees
-     * every labelled row and is never reset, so IG covers the whole stream so far.
+     * Full-feature PiD feeding FeatureImportance (independent of the selector). It sees every
+     * labelled row and is never decayed, so its IG covers the whole stream so far.
      */
     private void buildFullFeatureRankerFromWarmup() {
         fullRankingPid = ComponentFactory.newPid(numFeatures, numClasses, wi.v().pidB2);
-        fullRanker = new InformationGainRanker(numFeatures, fullRankingPid.getB2(), numClasses);
         for (int i = 0; i < warmupWindow.length; i++) {
             if (!rowAllFinite(warmupWindow[i])) continue;
             fullRankingPid.update(warmupWindow[i], warmupLabels[i]);
         }
-        if (!fullRankingPid.isReady()) return;
-        for (int i = 0; i < warmupWindow.length; i++) {
-            if (!rowAllFinite(warmupWindow[i])) continue;
-            fullRanker.update(fullRankingPid.discretizeAll(warmupWindow[i]), warmupLabels[i]);
-        }
-        if (fullRanker.isReady()) {
-            importance.update(fullRanker.getFeatureScores(), new double[numFeatures]);
-        }
+        double[] scores = fullFeatureScores();
+        if (scores != null) importance.update(scores, new double[numFeatures]);
+    }
+
+    /**
+     * IG per feature from the full-feature PiD's own counts, grouped by its current Layer 2
+     * bins, so every row counts under the same bins; null until PiD and IG are ready. (Counting
+     * rows by the bin index they had when they arrived would mix bins from different merges.)
+     */
+    private double[] fullFeatureScores() {
+        if (fullRankingPid == null || !fullRankingPid.isReady()) return null;
+        InformationGainRanker ig = new InformationGainRanker(numFeatures, fullRankingPid.getB2(), numClasses);
+        for (int f = 0; f < numFeatures; f++) ig.setFeatureCounts(f, fullRankingPid.getL2ClassCounts(f));
+        return ig.isReady() ? ig.getFeatureScores() : null;
     }
 
     private void attachRecorder() {
@@ -237,21 +240,18 @@ final class RunWorker {
         }
     }
 
-    /** Adds a labelled row to the full-feature ranker; rows with non-finite values are skipped. */
+    /** Adds a labelled row to the full-feature PiD; rows with non-finite values are skipped. */
     private void updateFullFeatureRanker(double[] feats, int classLabel) {
-        if (fullRankingPid == null || fullRanker == null) return;
+        if (fullRankingPid == null) return;
         if (feats == null || feats.length != numFeatures || !rowAllFinite(feats)) return;
         fullRankingPid.update(feats, classLabel);
-        if (fullRankingPid.isReady()) {
-            fullRanker.update(fullRankingPid.discretizeAll(feats), classLabel);
-        }
     }
 
     /** On a global alarm: importance from the current IG and the alarm's KS statistics D. */
     private void updateFeatureImportanceFromDetector() {
-        if (importance == null || fullRanker == null || !fullRanker.isReady()) return;
-        double[] scores = fullRanker.getFeatureScores();
-        if (scores == null || scores.length != numFeatures) return;
+        if (importance == null) return;
+        double[] scores = fullFeatureScores();
+        if (scores == null) return;
         importance.update(scores, finiteOrZero(detector.getLastStatistics()));
     }
 
