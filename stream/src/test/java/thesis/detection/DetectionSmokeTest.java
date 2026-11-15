@@ -26,6 +26,7 @@ public class DetectionSmokeTest {
         testPerFeatureKswinBhStricterThanRaw();
         testPerFeatureKswinShortOrMissingWindows();
         testPerFeatureKswinRejectsBadInputs();
+        testPerFeatureKswinStatistics();
 
         System.out.println("=".repeat(70));
         System.out.printf("RESULT: %d passed, %d failed%n", passed, failed);
@@ -136,6 +137,16 @@ public class DetectionSmokeTest {
         boolean threw3 = false;
         try { new PerFeatureKSWIN(5, 0.0); } catch (IllegalArgumentException e) { threw3 = true; }
         report("PerFeatureKSWIN rejects bad inputs", threw && threw2 && threw3);
+    }
+
+    private static void testPerFeatureKswinStatistics() {
+        PerFeatureKSWIN det = new PerFeatureKSWIN(2, 0.10);
+        double[][] ref = {{1, 2, 3, 4, 5}, {1, 2, 3, 4, 5}};
+        double[][] cur = {{1, 2, 3, 4, 5}, {11, 12, 13, 14, 15}};
+        det.testWindows(ref, cur);
+        double[] d = det.getLastStatistics();
+        report("PerFeatureKSWIN KS statistic: same window D=0, separated D=1 (got "
+                + d[0] + ", " + d[1] + ")", d[0] == 0.0 && d[1] == 1.0);
     }
 
     private static void testDdmDetectsErrorRateIncrease() {

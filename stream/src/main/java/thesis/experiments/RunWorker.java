@@ -117,7 +117,7 @@ final class RunWorker {
     private void buildComponents() {
         selector = ComponentFactory.buildSelector(wi.v(), numFeatures, numClasses);
         selector.initialize(warmupWindow, warmupLabels);
-        importance = new FeatureImportance(numFeatures, wi.v().w1, wi.v().w2, 1e-6);
+        importance = new FeatureImportance(numFeatures, wi.v().w1, wi.v().w2);
         buildFullFeatureRankerFromWarmup();
         model = ComponentFactory.buildModel(wi.v(), selector, header, numClasses, wi.seed(), importance,
                 wi.ds().persistenceLag);
@@ -246,14 +246,12 @@ final class RunWorker {
         }
     }
 
-    /** On a global alarm: importance from the current IG and the alarm's KS p-values (as 1 - p). */
+    /** On a global alarm: importance from the current IG and the alarm's KS statistics D. */
     private void updateFeatureImportanceFromDetector() {
         if (importance == null || fullRanker == null || !fullRanker.isReady()) return;
         double[] scores = fullRanker.getFeatureScores();
         if (scores == null || scores.length != numFeatures) return;
-        double[] p = detector == null ? null : detector.getLastPValues();
-        double[] ksProxy = invertPValues(p, numFeatures);
-        importance.update(scores, ksProxy);
+        importance.update(scores, finiteOrZero(detector.getLastStatistics()));
     }
 
     private static boolean rowAllFinite(double[] row) {
@@ -322,17 +320,10 @@ final class RunWorker {
         return cfg.defaultMaxInstances;
     }
 
-    /** Level-2 KS p-values mapped to a [0,1] drift-strength proxy (1 - p). */
-    private static double[] invertPValues(double[] pValues, int expectedLength) {
-        double[] out = new double[expectedLength];
-        if (pValues == null || pValues.length != expectedLength) return out;
-        for (int i = 0; i < expectedLength; i++) {
-            double p = pValues[i];
-            if (!Double.isFinite(p)) p = 1.0;
-            if (p < 0.0) p = 0.0;
-            if (p > 1.0) p = 1.0;
-            out[i] = 1.0 - p;
-        }
+    /** Level 2 KS statistics with non-finite entries (e.g. from NaN features) read as "no change". */
+    private static double[] finiteOrZero(double[] statistics) {
+        double[] out = statistics.clone();
+        for (int i = 0; i < out.length; i++) if (!Double.isFinite(out[i])) out[i] = 0.0;
         return out;
     }
 }

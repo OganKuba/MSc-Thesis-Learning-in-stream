@@ -6,7 +6,8 @@ import java.util.Arrays;
 import java.util.Set;
 
 /**
- * Feature importance = w1 * normalised IG + w2 * normalised KS stability, summing to 1.
+ * Feature importance = w1 * normalised IG + w2 * normalised KS stability, summing to 1, where
+ * stability = 1 - D and D in [0, 1] is the feature's two-sample KS statistic at the last alarm.
  * Starts uniform; the runner updates it at each global alarm. DA-*-AB/ABC use it for sampling
  * and voting; for other models it is only logged.
  */
@@ -15,23 +16,20 @@ public class FeatureImportance {
     @Getter private final int numFeatures;
     private final double w1;
     private final double w2;
-    private final double epsilon;
 
     private double[] miScores;
     private double[] importance;
     @Getter private long degenerateUniformFallbacks;
 
-    public FeatureImportance(int numFeatures) { this(numFeatures, 0.7, 0.3, 1e-6); }
+    public FeatureImportance(int numFeatures) { this(numFeatures, 0.7, 0.3); }
 
-    public FeatureImportance(int numFeatures, double w1, double w2, double epsilon) {
+    public FeatureImportance(int numFeatures, double w1, double w2) {
         if (numFeatures < 1) throw new IllegalArgumentException("numFeatures must be >= 1");
         if (w1 < 0.0 || w2 < 0.0) throw new IllegalArgumentException("weights must be non-negative");
         if (w1 + w2 == 0.0) throw new IllegalArgumentException("at least one of w1, w2 must be > 0");
-        if (epsilon <= 0.0) throw new IllegalArgumentException("epsilon must be > 0");
         this.numFeatures = numFeatures;
         this.w1 = w1;
         this.w2 = w2;
-        this.epsilon = epsilon;
         this.miScores = new double[numFeatures];
         this.importance = new double[numFeatures];
         Arrays.fill(this.importance, 1.0 / numFeatures);
@@ -41,8 +39,9 @@ public class FeatureImportance {
      * Recomputes the importance.
      *
      * @param miScores     per-feature IG (any non-negative scale; max-normalised here)
-     * @param ksStatistics per-feature drift strength in [0, 1] (the runner passes 1 - KS p-value of
-     *                     the last alarm, and zeros at warm-up); stability = 1 / (value + epsilon)
+     * @param ksStatistics per-feature KS statistic D of the last alarm (zeros at warm-up), clamped
+     *                     to [0, 1]; stability = 1 - D. D is an effect size, unlike the p-value it
+     *                     does not depend on the window length
      */
     public void update(double[] miScores, double[] ksStatistics) {
         if (miScores == null || miScores.length != numFeatures)
@@ -56,8 +55,8 @@ public class FeatureImportance {
         double[] mi = maxNormalize(miScores);
         double[] stab = new double[numFeatures];
         for (int i = 0; i < numFeatures; i++) {
-            double ks = Math.max(0.0, ksStatistics[i]);
-            stab[i] = 1.0 / (ks + epsilon);
+            double ks = Math.min(1.0, Math.max(0.0, ksStatistics[i]));
+            stab[i] = 1.0 - ks;
         }
         stab = maxNormalize(stab);
 

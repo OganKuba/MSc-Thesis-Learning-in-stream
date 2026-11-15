@@ -16,6 +16,7 @@ public class ImportanceSamplerSmokeTest {
         testFeatureImportanceUpdateAndNormalize();
         testFeatureImportanceBoostNormalizes();
         testFeatureImportanceDegenerateFallback();
+        testFeatureImportanceStabilityIsOneMinusKs();
         testWeightedSamplerNoReplacement();
         testWeightedSamplerHonorsExclude();
         testWeightedSamplerPrefersHighWeight();
@@ -64,6 +65,16 @@ public class ImportanceSamplerSmokeTest {
                         + imp.getDegenerateUniformFallbacks() + ")",
                 Math.abs(sum - 1.0) < 1e-9
                         && imp.getDegenerateUniformFallbacks() >= 0);
+    }
+
+    private static void testFeatureImportanceStabilityIsOneMinusKs() {
+        // Stability only (w1 = 0): 1 - D = [1, 0.5, 0] -> normalised [2/3, 1/3, 0]; no feature
+        // takes the whole term just because its D is the smallest.
+        FeatureImportance imp = new FeatureImportance(3, 0.0, 1.0);
+        imp.update(new double[]{0.0, 0.0, 0.0}, new double[]{0.0, 0.5, 1.0});
+        double[] v = imp.getImportance();
+        boolean ok = Math.abs(v[0] - 2.0 / 3) < 1e-9 && Math.abs(v[1] - 1.0 / 3) < 1e-9 && v[2] == 0.0;
+        report("FeatureImportance stability = 1 - D (got " + Arrays.toString(v) + ")", ok);
     }
 
     private static void testWeightedSamplerNoReplacement() {

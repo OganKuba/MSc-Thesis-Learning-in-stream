@@ -58,6 +58,7 @@ public class TwoLevelDriftDetector {
     private boolean lastGlobalDrift;
     private Set<Integer> lastDriftingFeatures = Collections.emptySet();
     private final double[] lastPValues;
+    private final double[] lastStatistics;
     @Getter private long updateCount;
     @Getter private long globalAlarms;
     @Getter private long localizedAlarms;
@@ -76,6 +77,7 @@ public class TwoLevelDriftDetector {
         this.level2 = new PerFeatureKSWIN(cfg.numFeatures, cfg.bhQ);
         this.lastPValues = new double[cfg.numFeatures];
         Arrays.fill(this.lastPValues, 1.0);
+        this.lastStatistics = new double[cfg.numFeatures];
     }
 
     private static DriftDetector buildLevel1(Config cfg) {
@@ -130,13 +132,18 @@ public class TwoLevelDriftDetector {
 
     /**
      * Runs the per-feature tests on the reference and post windows. If the Level 1 alarm came
-     * before the rolling window was full there is no reference, and no feature is localized.
+     * before the rolling window was full there is no reference: no feature is localized and the
+     * p-values / statistics read as "no change" (1 and 0), not as those of an earlier alarm.
      */
     private void runLevel2Localization(double[][] post) {
-        if (reference == null) return;
+        if (reference == null) {
+            Arrays.fill(lastPValues, 1.0);
+            Arrays.fill(lastStatistics, 0.0);
+            return;
+        }
         Set<Integer> drifting = level2.testWindows(reference, post);
-        double[] p = level2.getLastPValues();
-        System.arraycopy(p, 0, lastPValues, 0, p.length);
+        System.arraycopy(level2.getLastPValues(), 0, lastPValues, 0, lastPValues.length);
+        System.arraycopy(level2.getLastStatistics(), 0, lastStatistics, 0, lastStatistics.length);
         lastDriftingFeatures = drifting;
         if (!drifting.isEmpty()) localizedAlarms++;
     }
@@ -156,11 +163,17 @@ public class TwoLevelDriftDetector {
         return lastPValues.clone();
     }
 
+    /** A copy of the per-feature KS statistics D of the last Level 2 test (0 before any test). */
+    public double[] getLastStatistics() {
+        return lastStatistics.clone();
+    }
+
     /** Clears all windows, counters and the Level 1 detector. */
     public void reset() {
         level1.reset();
         buffers.reset();
         Arrays.fill(lastPValues, 1.0);
+        Arrays.fill(lastStatistics, 0.0);
         lastGlobalDrift = false;
         lastDriftingFeatures = Collections.emptySet();
         updateCount = 0;

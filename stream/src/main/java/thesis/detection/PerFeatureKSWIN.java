@@ -19,6 +19,7 @@ public class PerFeatureKSWIN {
     @Getter private final int numFeatures;
     @Getter private final double fdrQ;
     private final double[] lastPValues;
+    private final double[] lastStatistics;
     private final Integer[] orderBuf;   // feature indices, reused for sorting by p-value
 
     public PerFeatureKSWIN(int numFeatures, double fdrQ) {
@@ -31,6 +32,7 @@ public class PerFeatureKSWIN {
         this.numFeatures = numFeatures;
         this.fdrQ = fdrQ;
         this.lastPValues = new double[numFeatures];
+        this.lastStatistics = new double[numFeatures];
         this.orderBuf = new Integer[numFeatures];
         Arrays.fill(lastPValues, 1.0);
         for (int i = 0; i < numFeatures; i++) orderBuf[i] = i;
@@ -41,10 +43,16 @@ public class PerFeatureKSWIN {
         return Arrays.copyOf(lastPValues, lastPValues.length);
     }
 
+    /** A copy of the KS statistics D in [0, 1] of the last test (0 before any test). */
+    public double[] getLastStatistics() {
+        return Arrays.copyOf(lastStatistics, lastStatistics.length);
+    }
+
     /**
      * Compares two fixed windows, indexed {@code [feature][row]}, feature by feature and returns
      * the features rejected by BH at fdrQ, in order of increasing p-value. A feature with
-     * fewer than 2 values in either window gets p = 1. Returns an empty set if a window is null.
+     * fewer than 2 values in either window gets p = 1 and D = 0. Returns an empty set if a window
+     * is null.
      */
     public Set<Integer> testWindows(double[][] reference, double[][] current) {
         if (reference == null || current == null) return Collections.emptySet();
@@ -55,8 +63,10 @@ public class PerFeatureKSWIN {
         for (int i = 0; i < numFeatures; i++) {
             if (reference[i].length < 2 || current[i].length < 2) {
                 lastPValues[i] = 1.0;
+                lastStatistics[i] = 0.0;
             } else {
                 lastPValues[i] = ks.kolmogorovSmirnovTest(reference[i], current[i]);
+                lastStatistics[i] = ks.kolmogorovSmirnovStatistic(reference[i], current[i]);
             }
             orderBuf[i] = i;
         }
