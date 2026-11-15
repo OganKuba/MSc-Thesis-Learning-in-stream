@@ -94,6 +94,18 @@ public class TwoLevelDriftDetector {
     }
 
     /**
+     * Fills the Level 2 buffer with rows seen before the detector starts (the warm-up), without
+     * feeding Level 1, so that an early Level 1 alarm already has a reference window.
+     */
+    public void prefill(double[][] rows) {
+        for (double[] row : rows) {
+            if (row == null || row.length != config.numFeatures)
+                throw new IllegalArgumentException("prefill rows must have " + config.numFeatures + " features");
+            buffers.push(row);
+        }
+    }
+
+    /**
      * Processes one labelled row. Afterwards {@link #isGlobalDriftDetected} and
      * {@link #getDriftingFeatureIndices} describe this row only.
      *

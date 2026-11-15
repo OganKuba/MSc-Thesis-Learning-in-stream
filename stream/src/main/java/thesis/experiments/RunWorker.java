@@ -122,6 +122,7 @@ final class RunWorker {
         model = ComponentFactory.buildModel(wi.v(), selector, header, numClasses, wi.seed(), importance,
                 wi.ds().persistenceLag);
         detector = ComponentFactory.buildDetector(wi.v(), numFeatures);
+        detector.prefill(warmupWindow);   // so an early alarm already has a Level 2 reference
         metrics = new MetricsCollector(numClasses, cfg.windowSize, cfg.ramSampleEvery, wi.ds().persistenceLag);
         metrics.setModelSizeSupplier(model::modelByteSize);
         selectorDrivesModel = !(model instanceof DriftAwareEnsemble);

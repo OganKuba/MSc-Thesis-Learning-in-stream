@@ -17,6 +17,7 @@ public class TwoLevelDriftSmokeTest {
         testDetectsAbruptDriftAndLocalizesCorrectFeatures();
         testIgnoresNonDriftingFeatures();
         testCooldownLimitsConsecutiveAlarms();
+        testPrefillGivesEarlyAlarmAReference();
         testResetClearsState();
         testRejectsBadInputs();
         testHddmAVariantWorks();
@@ -113,6 +114,24 @@ public class TwoLevelDriftSmokeTest {
         long after = det.getGlobalAlarms();
         report("alarms in burst window are bounded by the post window (delta=" + (after - before) + ")",
                 (after - before) <= 6);
+    }
+
+    private static void testPrefillGivesEarlyAlarmAReference() {
+        // Level 1 fires right away (error 1 after a run of 0s); without a prefill there would be
+        // no reference and nothing could be localized.
+        int F = 3, w = 150;
+        TwoLevelDriftDetector det = build(F, TwoLevelDriftDetector.Level1Type.DDM);
+        Random r = new Random(18);
+        double[][] warm = new double[2 * w][];
+        for (int i = 0; i < warm.length; i++) warm[i] = gauss(r, F, new double[F]);
+        det.prefill(warm);
+        double[] shifted = {0.0, 5.0, 0.0};
+        Set<Integer> got = null;
+        for (int t = 0; t < 2000 && got == null; t++) {
+            det.update(t < 40 ? 0.0 : 1.0, gauss(r, F, t < 40 ? new double[F] : shifted));
+            if (det.isGlobalDriftDetected()) got = det.getDriftingFeatureIndices();
+        }
+        report("prefill: early alarm is localized (got " + got + ")", got != null && got.contains(1));
     }
 
     private static void testResetClearsState() {
