@@ -22,6 +22,7 @@ public class DiscretizationSmokeTest {
         testLayer1HistogramCountsOutOfRangeInEdgeBins();
         testLayer1HistogramRebinPreservesTotal();
         testLayer1HistogramDecayShrinksCounts();
+        testLayer1HistogramDecayKeepsBinAndClassCountsConsistent();
 
         testLayer2MergerReducesToB2();
         testLayer2MergerMonotonicMapping();
@@ -112,6 +113,21 @@ public class DiscretizationSmokeTest {
         long after = h.totalCount();
         report("decay shrinks counts (" + before + " -> " + after + ")",
                 after < before && after > before / 4);
+    }
+
+    private static void testLayer1HistogramDecayKeepsBinAndClassCountsConsistent() {
+        Layer1Histogram h = new Layer1Histogram(4, 3, 0.0, 4.0);
+        h.update(0.5, 0); h.update(0.5, 1); h.update(0.5, 2);          // bin 0: 1/1/1
+        for (int i = 0; i < 9; i++) h.update(1.5, 0);
+        h.update(1.5, 1);                                              // bin 1: 9/1/0
+        h.decay(0.5);
+        boolean ok = true;
+        for (int b = 0; b < 4; b++) {
+            int sum = 0;
+            for (int v : h.getClassCounts()[b]) sum += v;
+            if (sum != h.getBinCounts()[b]) ok = false;
+        }
+        report("decay keeps each bin count equal to the sum of its class counts", ok);
     }
 
     private static void testLayer2MergerReducesToB2() {
