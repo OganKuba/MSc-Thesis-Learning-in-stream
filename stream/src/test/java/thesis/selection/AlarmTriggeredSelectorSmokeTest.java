@@ -327,7 +327,12 @@ public class AlarmTriggeredSelectorSmokeTest {
         int F = 4, K = 2, W = 200, N = 600;
         int[] y = new int[N];
         double[][] win = makeWindow(N, F, 109, -1, y);
-        AlarmTriggeredSelector sel = buildSelector(F, K, W);
+        // Noise IG on W = 200 rows differs by up to ~0.05 bits between features; tieEpsilon = 0.1
+        // makes those scores tie, so the test checks the tie-break and not the noise.
+        AlarmTriggeredSelector sel = new AlarmTriggeredSelector(F, 2, K, W,
+                new PiDDiscretizer(F, 2, 32, 4, 200, 500),
+                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc, 1),
+                AlarmTriggeredSelector.DEFAULT_DRIFT_DECAY, 0.1);
         sel.initialize(win, y);
         int[] before = sel.getSelectedFeatures();
 

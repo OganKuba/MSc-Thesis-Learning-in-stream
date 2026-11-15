@@ -2,8 +2,9 @@ package thesis.discretization;
 
 /**
  * PiD for a single feature. Life cycle: buffer {@code warmupN} values → build the Layer 1
- * histogram from them → update it per value, widening its range when values fall outside it
- * or pile up in the edge bins → merge into {@code b2} Layer 2 bins on request.
+ * histogram from them → update it per value, widening its range on one side when a value
+ * falls outside it or values pile up in an edge bin → merge into {@code b2} Layer 2 bins on
+ * request. The range never shrinks.
  */
 public class FeatureDiscretizer {
 
@@ -12,6 +13,8 @@ public class FeatureDiscretizer {
 
     /** Share of values in the two edge bins that triggers a range expansion. */
     static final double EXPAND_THRESHOLD = 0.20;
+    /** Padding added on the widened side, as a share of the span. */
+    private static final double RANGE_PADDING = 0.20;
 
     private final int b1;
     private final int b2;
@@ -58,21 +61,38 @@ public class FeatureDiscretizer {
             return;
         }
         if (value < l1.getMin() || value >= l1.getMax()) {
-            expandRange(value);
+            expandToInclude(value);
         }
         l1.update(value, classLabel);
         updatesSinceRecompute++;
         if (l1.shouldExpand(EXPAND_THRESHOLD)) {
-            expandRange(value);
+            expandSaturatedEdge();
         }
     }
 
-    /** Widens the range to include the value, plus 20% padding on each side. */
-    private void expandRange(double value) {
-        double mn = Math.min(l1.getMin(), value);
-        double mx = Math.max(l1.getMax(), value);
-        double pad = Math.max((mx - mn) * 0.20, 1e-9);
-        l1.rebin(mn - pad, mx + pad);
+    /**
+     * Widens the range on the side the value fell out of, padded by 20% of the new span. The
+     * other side is kept, so one outlier does not stretch the range where there are no values.
+     */
+    private void expandToInclude(double value) {
+        double mn = l1.getMin();
+        double mx = l1.getMax();
+        double pad = Math.max((Math.max(mx, value) - Math.min(mn, value)) * RANGE_PADDING, 1e-9);
+        if (value < mn) mn = value - pad;
+        else mx = value + pad;
+        l1.rebin(mn, mx);
+        expansions++;
+    }
+
+    /** Widens the range by 20% of its span on the side whose edge bin holds more values. */
+    private void expandSaturatedEdge() {
+        double mn = l1.getMin();
+        double mx = l1.getMax();
+        double pad = Math.max((mx - mn) * RANGE_PADDING, 1e-9);
+        int[] counts = l1.getBinCounts();
+        if (counts[0] >= counts[counts.length - 1]) mn -= pad;
+        else mx += pad;
+        l1.rebin(mn, mx);
         expansions++;
     }
 

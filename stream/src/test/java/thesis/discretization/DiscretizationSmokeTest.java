@@ -35,6 +35,7 @@ public class DiscretizationSmokeTest {
         testFeatureDiscretizerProducesValidBins();
         testFeatureDiscretizerUnknownBinForNanAndNotReady();
         testFeatureDiscretizerExpandsRangeOnDrift();
+        testFeatureDiscretizerExpandsOnlyTheExceededSide();
         testFeatureDiscretizerSoftResetForgetsHistory();
         testFeatureDiscretizerRecomputeResetsCounter();
         testFeatureDiscretizerRejectsBadParams();
@@ -237,6 +238,20 @@ public class DiscretizationSmokeTest {
         report("range expanded on drift (max " + maxBefore + " -> " + maxAfter + ", expansions=" + f.getExpansions() + ")",
                 maxAfter > maxBefore + 5.0 && f.getExpansions() >= 1
                         && Math.abs(f.getLayer1().getMin() - minBefore) < Math.abs(maxAfter));
+    }
+
+    private static void testFeatureDiscretizerExpandsOnlyTheExceededSide() {
+        FeatureDiscretizer f = new FeatureDiscretizer(64, 8, 2, 500);
+        Random r = new Random(5);
+        for (int i = 0; i < 20000; i++) {
+            double v = Math.exp(2.0 * r.nextGaussian());              // positive, heavy right tail
+            f.update(v, v > 1.0 ? 1 : 0);
+        }
+        double min = f.getLayer1().getMin();
+        double max = f.getLayer1().getMax();
+        report("outliers widen only the exceeded side (min=" + String.format("%.2f", min)
+                        + ", max=" + String.format("%.1f", max) + ", expansions=" + f.getExpansions() + ")",
+                f.getExpansions() >= 1 && -min < 0.2 * max);
     }
 
     private static void testFeatureDiscretizerSoftResetForgetsHistory() {
