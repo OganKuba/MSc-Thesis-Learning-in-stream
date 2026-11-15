@@ -9,6 +9,7 @@ import java.util.Set;
 /** S3: every periodN updates, re-ranks the ring buffer and swaps a bounded number of features. */
 public class PeriodicSelector extends AbstractSwapSelector {
 
+    /** Callbacks for the detailed run log. */
     public interface EventListener {
         void onPeriodicTick(long instanceNum, boolean triggered);
         void onReSelection(long instanceNum, int[] oldSelection, int[] newSelection,
@@ -70,6 +71,10 @@ public class PeriodicSelector extends AbstractSwapSelector {
         if (trigger) reselect();
     }
 
+    /**
+     * Re-ranks the ring buffer. Fixed K: swaps the weakest tenured selected features for the
+     * strongest unselected ones. Adaptive: takes the significance set.
+     */
     private void reselect() {
         reSelectionTicks++;
         double[] scores = rankRing().getFeatureScores();

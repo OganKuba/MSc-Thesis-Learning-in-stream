@@ -36,6 +36,10 @@ public abstract class AbstractSwapSelector extends AbstractRankingSelector {
     private int ringPos;
     private int ringCount;
 
+    /**
+     * Rows each feature has been selected since it was swapped in. Features of the initial
+     * selection start at Long.MAX_VALUE / 2, so they can be swapped out at once.
+     */
     protected long[] tenure;
     @Getter protected long updates;
 

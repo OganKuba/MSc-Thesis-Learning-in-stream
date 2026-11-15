@@ -11,6 +11,7 @@ import java.util.Set;
 /** S2: on an accepted alarm, decays the drifting histograms and re-ranks on the next wPostDrift rows. */
 public class AlarmTriggeredSelector extends AbstractRankingSelector {
 
+    /** Callbacks for the detailed run log. */
     public interface EventListener {
         void onAlarm(long alarmIndex, boolean accepted, Set<Integer> driftingFeatures);
         void onCollectingStart(int wPostDrift, int[] currentSelection);
@@ -100,6 +101,7 @@ public class AlarmTriggeredSelector extends AbstractRankingSelector {
         }
         checkInstance(instance, classLabel);
 
+        // 1. An alarm is accepted only when no post-drift collection is running.
         if (driftAlarm) {
             alarmsObserved++;
             if (collecting) {
@@ -118,6 +120,7 @@ public class AlarmTriggeredSelector extends AbstractRankingSelector {
             }
         }
 
+        // 2. The discretiser always learns; the ranker only during collection.
         boolean finite = allFinite(instance);
         if (finite) discretizer.update(instance, classLabel);
         if (!collecting) return;
@@ -126,6 +129,10 @@ public class AlarmTriggeredSelector extends AbstractRankingSelector {
         if (++collected >= wPostDrift) reselect();
     }
 
+    /**
+     * Ends the collection: top-K on the post-drift ranker (ties keep the old features), or in
+     * adaptive mode the significance set.
+     */
     private void reselect() {
         int[] oldSel = selection;
         lastScores = ranker.getFeatureScores();

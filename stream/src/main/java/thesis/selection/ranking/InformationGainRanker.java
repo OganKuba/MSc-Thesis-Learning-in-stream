@@ -1,5 +1,6 @@
 package thesis.selection.ranking;
 
+/** Scores each feature by information gain IG = H(Y) - H(Y | X), in bits, on its bins. */
 public class InformationGainRanker extends AbstractFrequencyRanker {
 
     private static final double LOG2 = Math.log(2.0);
@@ -12,6 +13,7 @@ public class InformationGainRanker extends AbstractFrequencyRanker {
         super(numFeatures, numBins, numClasses, minSamplesReady);
     }
 
+    /** IG of one feature; uses only rows with a known bin for it, and is never negative. */
     @Override
     protected double score(int featureIdx) {
         double n = featureTotal(featureIdx);
@@ -28,6 +30,7 @@ public class InformationGainRanker extends AbstractFrequencyRanker {
             }
         }
 
+        // H(Y | X) = sum over bins b of P(b) * H(Y | b).
         double hYgivenX = 0.0;
         for (int b = 0; b < numBins; b++) {
             double nb = featureBinTotals[featureIdx][b];

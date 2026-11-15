@@ -35,6 +35,7 @@ public final class AdaptiveFeatureCount {
         if (current != null) {
             for (int f : current) if (f >= 0 && f < d && loose[f] && !keep[f]) { keep[f] = true; n++; }
         }
+        // Clamp the size to [kMin, kMax]: add the smallest p-values, drop the largest.
         Integer[] order = ascendingOrder(p);
         int lo = Math.max(1, kMin);
         int hi = Math.min(d, Math.max(lo, kMax));
@@ -69,6 +70,7 @@ public final class AdaptiveFeatureCount {
         int nClasses = binClass[0].length;
         int groups = Math.max(2, Math.min(targetBins, b1));
 
+        // 1. Merge the Layer 1 bins into `groups` equal-size groups (no class information used).
         long[] rowTot = new long[groups];
         long[][] cell = new long[groups][nClasses];
         long n = 0;
@@ -80,6 +82,7 @@ public final class AdaptiveFeatureCount {
         }
         if (n < minSamples) return 1.0;
 
+        // 2. Degrees of freedom from the occupied rows and columns only.
         long[] colTot = new long[nClasses];
         for (int g = 0; g < groups; g++)
             for (int c = 0; c < nClasses; c++) colTot[c] += cell[g][c];
@@ -91,6 +94,7 @@ public final class AdaptiveFeatureCount {
         int df = (occRow - 1) * (occCol - 1);
         if (df < 1) return 1.0;
 
+        // 3. G = 2 * sum O ln(O / E), Williams-corrected, against chi-squared(df).
         double g = 0.0;
         for (int b = 0; b < groups; b++) {
             if (rowTot[b] <= 0) continue;

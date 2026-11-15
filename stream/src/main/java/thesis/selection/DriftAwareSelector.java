@@ -17,6 +17,7 @@ public class DriftAwareSelector extends AbstractSwapSelector {
 
     public enum TriggerType { NONE, PERIODIC, ALARM_WHERE }
 
+    /** Callbacks for the detailed run log. */
     public interface EventListener {
         void onAlarm(long alarmIdx, boolean accepted, Set<Integer> driftingFeatures,
                      Set<Integer> driftingSelected, Set<Integer> stableSelected);
@@ -105,11 +106,13 @@ public class DriftAwareSelector extends AbstractSwapSelector {
             return;
         }
         checkInstance(instance, classLabel);
+        // 1. Alarm channel: maybe start a post-drift collection.
         if (driftAlarm) handleAlarm(driftingFeatures);
 
         int[] bins = observe(instance, classLabel);
         if (bins == null) return;
 
+        // 2. During collection, train the post-drift ranker; swap when wPostDrift rows are in.
         if (collecting) {
             postDriftRanker.update(bins, classLabel);
             if (++collected >= wPostDrift) {
@@ -121,12 +124,16 @@ public class DriftAwareSelector extends AbstractSwapSelector {
             }
         }
 
+        // 3. Periodic channel: runs independently of the alarm channel.
         boolean trigger = updates % periodN == 0;
         if (listener != null) listener.onPeriodicTick(updates, trigger);
         if (trigger) periodicReselect();
     }
 
-    /** Accepts an alarm only if a selected feature drifts; then starts post-drift collection. */
+    /**
+     * Accepts an alarm only if a selected feature drifts; then decays the histograms of all
+     * drifting features and starts post-drift collection. Ignored while a collection is running.
+     */
     private void handleAlarm(Set<Integer> driftingFeatures) {
         alarmsObserved++;
         if (collecting) {
@@ -178,7 +185,10 @@ public class DriftAwareSelector extends AbstractSwapSelector {
         }
     }
 
-    /** Swaps drifting selected features for non-drifting ones, ranked on post-drift data. */
+    /**
+     * Swaps drifting selected features for non-drifting ones, ranked on post-drift data; at most
+     * as many swaps as drifting features. Adaptive mode takes the whole significance set instead.
+     */
     private void alarmSwap() {
         Set<Integer> targets = pendingDriftingFeatures;
         if (targets == null || targets.isEmpty()) return;
@@ -205,6 +215,7 @@ public class DriftAwareSelector extends AbstractSwapSelector {
         emitSwap(TriggerType.ALARM_WHERE, oldSel, r.replacedOut(), r.replacedIn(), scores);
     }
 
+    /** As S3: bounded swaps on the ring buffer ranking. */
     private void periodicReselect() {
         if (adaptive()) {
             commitSignificant(TriggerType.PERIODIC);

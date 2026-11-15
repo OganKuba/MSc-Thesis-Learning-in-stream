@@ -85,6 +85,7 @@ public abstract class AbstractRankingSelector implements FeatureSelector {
         return ranker;
     }
 
+    /** An untrained ranker over the discretiser's Layer 2 bins. */
     protected FilterRanker newRanker() {
         return rankerFactory.create(numFeatures, discretizer.getB2(), numClasses);
     }
@@ -102,7 +103,10 @@ public abstract class AbstractRankingSelector implements FeatureSelector {
         return p;
     }
 
-    /** Significance set with hysteresis around the current selection (S2-S4). */
+    /**
+     * Significance set with hysteresis around the current selection (S2-S4): a new feature
+     * needs BH at q, a selected one stays while it passes BH at 2q.
+     */
     protected int[] significantFeatures() {
         double q = count.fdrQ();
         return AdaptiveFeatureCount.selectByFDRHysteresis(layer1PValues(), q, Math.min(1.0, 2.0 * q),

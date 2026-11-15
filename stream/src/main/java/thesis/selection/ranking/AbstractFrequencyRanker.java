@@ -5,9 +5,14 @@ import org.apache.commons.math3.distribution.ChiSquaredDistribution;
 
 import java.util.Arrays;
 
+/**
+ * Base of count-based rankers: keeps, per feature, the (bin, class) contingency table and its
+ * margins. Counts are doubles so that they can be decayed. Subclasses define {@link #score}.
+ */
 @Getter
 public abstract class  AbstractFrequencyRanker implements FilterRanker {
 
+    /** Bin index of a value the discretiser cannot place yet (it is skipped). */
     public static final int UNKNOWN_BIN = -1;
 
     @Getter protected final int numFeatures;
@@ -15,14 +20,15 @@ public abstract class  AbstractFrequencyRanker implements FilterRanker {
     protected final int numClasses;
     protected final int minSamplesReady;
 
-    protected final double[][][] joint;
-    protected final double[][] featureBinTotals;
-    protected final double[] featureTotals;
-    protected final double[][] featureClassMarginals;
+    protected final double[][][] joint;                  // [feature][bin][class]
+    protected final double[][] featureBinTotals;         // [feature][bin]
+    protected final double[] featureTotals;              // [feature]
+    protected final double[][] featureClassMarginals;    // [feature][class]
 
     @Getter protected long totalSamples;
     @Getter protected long rejectedSamples;
 
+    /** Ready after 50 samples per feature. */
     protected AbstractFrequencyRanker(int numFeatures, int numBins, int numClasses) {
         this(numFeatures, numBins, numClasses, 50);
     }
@@ -75,6 +81,7 @@ public abstract class  AbstractFrequencyRanker implements FilterRanker {
 
     protected abstract double score(int featureIdx);
 
+    /** Non-finite or negative scores rank as 0. */
     private double safeScore(double score) {
         return (Double.isFinite(score) && score >= 0.0) ? score : 0.0;
     }
@@ -169,6 +176,10 @@ public abstract class  AbstractFrequencyRanker implements FilterRanker {
         return true;
     }
 
+    /**
+     * Top-k where scores are first rounded to multiples of tieEpsilon, so near-equal scores tie
+     * and the tie goes to preferredOrder, then to the lower index. tieEpsilon = 0 compares exactly.
+     */
     public int[] selectTopK(int k, int[] preferredOrder, double tieEpsilon) {
         if (k < 1 || k > numFeatures) {
             throw new IllegalArgumentException("k must be in [1, " + numFeatures + "]");

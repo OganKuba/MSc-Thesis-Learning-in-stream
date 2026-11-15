@@ -5,6 +5,7 @@ import lombok.Getter;
 import java.util.Arrays;
 import java.util.Set;
 
+/** The no-selection baseline: every feature is always selected; input is only validated. */
 public class NoFeatureSelection implements FeatureSelector {
 
     @Override
@@ -79,6 +80,7 @@ public class NoFeatureSelection implements FeatureSelector {
         return Arrays.copyOf(fullInstance, fullInstance.length);
     }
 
+    /** All ones: every feature counts equally. */
     @Override
     public double[] getInitialScores() {
         ensureInitialized();

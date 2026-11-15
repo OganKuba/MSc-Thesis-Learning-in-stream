@@ -29,6 +29,7 @@ public class StaticFeatureSelector extends AbstractRankingSelector {
         super(numFeatures, numClasses, 0, discretizer, rankerFactory, count);
     }
 
+    /** Default selection size: ceil(sqrt(d)), at least 1. */
     public static int defaultK(int numFeatures) {
         return Math.max(1, (int) Math.ceil(Math.sqrt(numFeatures)));
     }
@@ -61,6 +62,7 @@ public class StaticFeatureSelector extends AbstractRankingSelector {
         initialized = true;
     }
 
+    /** Top-K by IG, or in adaptive mode the BH-significant features (no hysteresis: no prior set). */
     @Override
     public void initialize(double[][] initialWindow, int[] labels) {
         FilterRanker ranker = trainOnWarmup(initialWindow, labels, null);
@@ -73,6 +75,7 @@ public class StaticFeatureSelector extends AbstractRankingSelector {
         initialized = true;
     }
 
+    /** Only validates the row: S1 never updates its discretiser or selection. */
     @Override
     public void update(double[] instance, int classLabel, boolean driftAlarm, Set<Integer> driftingFeatures) {
         ensureInitialized();
