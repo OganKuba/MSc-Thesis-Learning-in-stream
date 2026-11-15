@@ -21,8 +21,18 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
+/**
+ * Statistical comparison of the variants of one block, per metric:
+ * <ul>
+ *   <li>Friedman (Iman-Davenport) + Nemenyi on the per-dataset means over seeds, with CD diagrams;</li>
+ *   <li>pairwise Wilcoxon signed-rank on (dataset, seed) pairs, Holm-adjusted per metric, with the
+ *       rank-biserial effect size.</li>
+ * </ul>
+ * Problems (too few variants or datasets, failed tests) are written to warnings.txt, not thrown.
+ */
 public final class BlockStatisticalAnalysis {
 
+    /** Compared metrics and their direction. */
     public enum Metric {
         ACCURACY("accuracy", true),
         KAPPA("kappa", true),
@@ -51,6 +61,7 @@ public final class BlockStatisticalAnalysis {
         this.alpha = alpha;
     }
 
+    /** Writes friedman, nemenyi, wilcoxon, ranks and cd_diagram CSVs (plus SVG/TeX) to outDir. */
     public void analyseBlock(String blockId, List<RunArtifacts> runs,
                              Path outDir) throws IOException {
         if (runs == null) runs = Collections.emptyList();
@@ -81,6 +92,10 @@ public final class BlockStatisticalAnalysis {
         }
     }
 
+    /**
+     * One metric: only datasets where every variant has a finite value enter Friedman/Nemenyi;
+     * Wilcoxon uses every (dataset, seed) pair both variants have.
+     */
     private void analyseMetric(String blockId, Metric m,
                                List<RunArtifacts> runs,
                                Path outDir,
@@ -209,6 +224,7 @@ public final class BlockStatisticalAnalysis {
     }
 
 
+    /** The run's value of the metric; NaN (run left out) if the recorder or value is missing. */
     private static double extractMetric(Metric m, RunArtifacts ra) {
         RunResult r = ra.result();
         switch (m) {
@@ -274,6 +290,10 @@ public final class BlockStatisticalAnalysis {
         }
     }
 
+    /**
+     * Holm step-down adjustment of the p-values in column 3 of each test row; NaN p-values stay
+     * NaN and do not count towards the number of tests.
+     */
     private static double[] holmAdjust(List<double[]> tests) {
         int m = tests.size();
         Integer[] order = new Integer[m];

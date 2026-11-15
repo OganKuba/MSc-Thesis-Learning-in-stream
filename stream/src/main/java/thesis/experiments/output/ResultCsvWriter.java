@@ -37,6 +37,11 @@ public final class ResultCsvWriter {
         return Paths.get(cfg.outputDir, blockId);
     }
 
+    /**
+     * Deletes the CSVs and stat_tests of the configured blocks before writing, so files of
+     * variants or datasets that were removed from the config cannot survive. Other blocks' folders
+     * are left alone.
+     */
     private static void purgeGeneratedOutputs(ExperimentConfig cfg) {
         int removed = 0;
         try {
@@ -73,6 +78,7 @@ public final class ResultCsvWriter {
                 removed, cfg.outputDir);
     }
 
+    /** One row per block run (failed runs included, with status FAIL and the error). */
     private static void writeRunsRaw(ExperimentConfig cfg, List<RunArtifacts> sorted) throws Exception {
         Path out = Paths.get(cfg.outputDir, "runs_raw.csv");
         try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
@@ -97,6 +103,10 @@ public final class ResultCsvWriter {
         System.out.println("[Unified] per-run   -> " + out);
     }
 
+    /**
+     * One row per block x dataset x variant, aggregated over the OK seeds: master_summary.csv for
+     * all blocks, and the same rows split into each block's own file.
+     */
     private static void writeMasterAndBlockSummaries(ExperimentConfig cfg, List<RunArtifacts> sorted) throws Exception {
         Map<String, List<RunArtifacts>> agg = new LinkedHashMap<>();
         for (RunArtifacts ra : sorted) {
@@ -164,6 +174,10 @@ public final class ResultCsvWriter {
                 : (double) r.recorder().recoveryOutcomeCount(outcome));
     }
 
+    /**
+     * Mean and sample std over the seeds of one group. Recorder-based columns skip NaN seeds
+     * (meanNan/stdNan); the others use all seeds.
+     */
     private static String summaryRow(List<RunArtifacts> rs) {
         RunResult any = rs.get(0).result();
         double[] inst = doubles(rs, r -> (double) r.result().instances());
@@ -227,6 +241,7 @@ public final class ResultCsvWriter {
                 fmt(meanNan(msel)));
     }
 
+    /** The six event CSVs of each block, from the OK runs' recorders. */
     private static void writeDetailedPerBlockCsvs(ExperimentConfig cfg, List<RunArtifacts> sorted) throws Exception {
         Map<String, List<RunArtifacts>> byBlock = new LinkedHashMap<>();
         for (RunArtifacts ra : sorted) {
@@ -366,6 +381,7 @@ public final class ResultCsvWriter {
         }
     }
 
+    /** DA-SRP and DA-ARF use the count columns differently; see RunDetailedRecorder.onDAARFEvent. */
     private static void writeAdaptationEvents(Path out, List<RunArtifacts> runs) throws Exception {
         try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
             w.println("block,dataset,variant,model,selector,detector,seed,"
@@ -393,6 +409,7 @@ public final class ResultCsvWriter {
         }
     }
 
+    /** Per-block tests (see BlockStatisticalAnalysis); a failing block is logged and skipped. */
     private static void writeStatisticalTests(ExperimentConfig cfg, List<RunArtifacts> sorted) throws Exception {
         Map<String, List<RunArtifacts>> byBlock = new LinkedHashMap<>();
         for (RunArtifacts ra : sorted) {
@@ -438,6 +455,7 @@ public final class ResultCsvWriter {
         return s / x.length;
     }
 
+    /** Sample standard deviation (n - 1); 0 for fewer than 2 values. */
     private static double std(double[] x) {
         if (x.length < 2) return 0.0;
         double m = mean(x), s = 0.0;

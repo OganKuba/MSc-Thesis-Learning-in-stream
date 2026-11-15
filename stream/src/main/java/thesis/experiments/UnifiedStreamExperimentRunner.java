@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class UnifiedStreamExperimentRunner {
 
+    /** Usage: [config.json]; defaults to master_experiments_adaptive.json. */
     public static void main(String[] args) throws Exception {
         Path configPath = args.length > 0
                 ? Paths.get(args[0])
@@ -38,6 +39,7 @@ public final class UnifiedStreamExperimentRunner {
         new UnifiedStreamExperimentRunner().run(cfg);
     }
 
+    /** Computes each unique run once, copies it to every block that uses it, and writes all outputs. */
     public void run(ExperimentConfig cfg) throws Exception {
         Files.createDirectories(Paths.get(cfg.outputDir));
         warnIfModelSizeUnavailable();

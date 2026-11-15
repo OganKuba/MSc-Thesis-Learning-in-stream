@@ -16,17 +16,24 @@ import java.util.Set;
 public final class ExperimentConfig {
 
     public String outputDir = "results";
+    /** Warm-up rows (rounded down to a multiple of label_batch); not evaluated. */
     public int warmup = 1500;
+    /** Rows in the sliding windows of accuracy and kappa. */
     public int windowSize = 1000;
+    /** Rows between memory samples for RAM-Hours. */
     public int ramSampleEvery = 200;
     public int numThreads = 12;
+    /** Row cap for synthetic datasets without max_instances. */
     public long defaultMaxInstances = Long.MAX_VALUE;
     public boolean skipMissingArff = true;
+    /** ARFF datasets without max_instances are read to the end. */
     public boolean realDatasetsReadAll = true;
     public double statisticalAlpha = 0.05;
+    /** Run seeds; every block run is repeated once per seed (default 1..5). */
     public List<Integer> seeds = new ArrayList<>();
     public List<Block> blocks = new ArrayList<>();
 
+    /** One experiment block: every dataset is run with every variant and seed. */
     public static final class Block {
         public String id;
         public String description = "";
@@ -35,19 +42,29 @@ public final class ExperimentConfig {
         public List<VariantSpec> variants = new ArrayList<>();
     }
 
+    /** A dataset: an ARFF file or a synthetic generator with its settings. */
     public static final class DatasetSpec {
         public String name;
+        /** "arff" or "synthetic". */
         public String type = "synthetic";
+        /** Generator name; defaults to the dataset name. */
         public String generator;
         public String path;
+        /** Rows generated (synthetic only). */
         public int n = 100_000;
+        /** Irrelevant uniform features appended to the stream (synthetic only). */
         public int noiseFeatures = 0;
+        /** SEA/STAGGER/LED: number of equally spaced drifts (0 = the fixed or stationary stream). */
         public int numDrifts = 0;
         // SEA/STAGGER/LED with num_drifts > 0: width of each drift in instances (1 = abrupt, larger = gradual).
         public int driftWidth = 1;
+        /** Hyperplane: drift magnitude per row. */
         public double sigma = 0.01;
+        /** RandomRBF: centroid speed per row. */
         public double speed = 0.001;
+        /** Drifting features (CustomFeatureDrift) or swapped LED segments. */
         public int driftFeatures = 5;
+        /** Row cap for this dataset; -1 = use the config default. */
         public long maxInstances = -1;
         // Rows per time step whose labels are revealed together after all of them are predicted (1 = test-then-train per row).
         public int labelBatch = 1;
@@ -57,11 +74,16 @@ public final class ExperimentConfig {
         public boolean isArff() { return "arff".equalsIgnoreCase(type); }
     }
 
+    /** A method under test: model, selector, detector and their hyper-parameters. */
     public static final class VariantSpec {
         public String name;
+        /** HT, ARF, SRP, MAJORITY, NOCHANGE, DA-SRP-A/AB/ABC or DA-ARF-A/AB/ABC. */
         public String model;
+        /** NONE, S1, S2, S3 or S4. */
         public String selector = "S1";
+        /** Level 1 detector: ADWIN, HDDM_A, HDDM_W or DDM. */
         public String detector = "ADWIN";
+        /** PiD Layer 2 bins per feature. */
         public int pidB2 = 8;
 
         // selectors S2-S4
@@ -107,12 +129,14 @@ public final class ExperimentConfig {
         @JsonProperty("daarf_tree_split_confidence") public double daArfTreeSplitConfidence = 0.01;
     }
 
+    /** Reads and validates a config; invalid settings fail here, before any run starts. */
     public static ExperimentConfig load(Path path) throws IOException {
         ExperimentConfig c = mapper().readValue(path.toFile(), ExperimentConfig.class);
         c.validate();
         return c;
     }
 
+    /** Jackson mapper with snake_case names; unknown keys are an error, so typos cannot pass silently. */
     public static ObjectMapper mapper() {
         return new ObjectMapper()
                 .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)

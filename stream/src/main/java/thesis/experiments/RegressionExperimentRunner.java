@@ -38,6 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class RegressionExperimentRunner {
 
+    /** An ARFF file ("arff") or the synthetic drifting hyperplane ("synth_hyperplane_reg"). */
     public static final class DatasetSpec {
         public String name;
         public String type = "arff";
@@ -52,6 +53,7 @@ public final class RegressionExperimentRunner {
         public int labelBatch = 1;
     }
 
+    /** Model FIMTDD, ARF_REG, SRP_REG or MEAN_REG; selector NONE or S1. */
     public static final class VariantSpec {
         public String name;
         public String model;
@@ -63,6 +65,7 @@ public final class RegressionExperimentRunner {
 
     private record WorkItem(DatasetSpec ds, VariantSpec v, int seed) {}
 
+    /** E6 config, bound like ExperimentConfig (snake_case, unknown keys rejected). */
     public static final class Cfg {
         public String outputDir = "results_regression";
         public String blockId = "E6";
@@ -83,6 +86,7 @@ public final class RegressionExperimentRunner {
         }
     }
 
+    /** Result of one run; rmse/mae/r2 are from the last complete window, *Cum over the whole run. */
     static final class Res {
         String block, dataset, variant, model, selector; int seed; long instances;
         double rmse, mae, r2, rmseCum, maeCum, r2Cum, rrseCum;
@@ -90,6 +94,7 @@ public final class RegressionExperimentRunner {
         String status = "OK", error = "";
     }
 
+    /** Minimal stream interface shared by ARFF files and the synthetic generator. */
     interface RegStream { boolean hasNext(); Instance next(); InstancesHeader header(); }
 
     static final class ArffRegStream implements RegStream {
@@ -150,6 +155,7 @@ public final class RegressionExperimentRunner {
         throw new IllegalArgumentException("unknown dataset type: " + ds.type);
     }
 
+    /** MOA regressor from its CLI string (MEAN_REG and SRP_REG are built elsewhere). */
     private static Classifier buildRegressor(VariantSpec v, int seed) throws Exception {
         String cli;
         switch (v.model.toUpperCase(Locale.ROOT)) {
@@ -230,6 +236,10 @@ public final class RegressionExperimentRunner {
         return k - 1;
     }
 
+    /**
+     * One run: warm-up, optional S1 selection on the warm-up, then a prequential loop with the
+     * same delayed-target rule as E1-E5. Failures become a FAIL result.
+     */
     static Res runOne(Cfg cfg, DatasetSpec ds, VariantSpec v, int seed) {
         Res res = new Res();
         res.block = cfg.blockId; res.dataset = ds.name; res.variant = v.name;
@@ -252,6 +262,7 @@ public final class RegressionExperimentRunner {
                 collected++;
             }
 
+            // Feature selection (S1 only) and model.
             boolean useS1 = "S1".equalsIgnoreCase(v.selector);
             int[] selection = null; InstancesHeader header = fullHeader;
             if (useS1) {
@@ -287,6 +298,7 @@ public final class RegressionExperimentRunner {
             List<Instance> pendingInst = new ArrayList<>(batch);
 
             while (stream.hasNext() && m < maxN) {
+                // 1. Predict before the target is known.
                 Instance x = stream.next();
                 double yTrue = x.classValue();
                 Instance inst = useS1
@@ -303,10 +315,12 @@ public final class RegressionExperimentRunner {
                 }
                 if (!Double.isFinite(pred)) pred = meanCnt > 0 ? meanSum / meanCnt : 0.0;
 
+                // 2. Errors into the cumulative and the current-window accumulators.
                 double e = pred - yTrue;
                 seCum += e * e; aeCum += Math.abs(e); sy += yTrue; syy += yTrue * yTrue; m++;
                 seW += e * e; aeW += Math.abs(e); syW += yTrue; syyW += yTrue * yTrue; mw++;
 
+                // 3. Train on a time step once all its rows are predicted.
                 pendingFull.add(x);
                 pendingInst.add(inst);
                 if ((collected + m) % batch == 0) {  // aligned to the absolute row index, warm-up included
@@ -319,6 +333,7 @@ public final class RegressionExperimentRunner {
                     pendingInst.clear();
                 }
 
+                // 4. Close the window; R^2 = 1 - SSE / SST within the window.
                 if (mw >= cfg.windowSize) {
                     double denom = syyW - syW * syW / mw;
                     lastRmse = Math.sqrt(seW / mw);
@@ -344,6 +359,7 @@ public final class RegressionExperimentRunner {
             res.rrseCum = denomCum > 0 ? Math.sqrt(seCum / denomCum) : Double.NaN;
             res.wallMs = System.currentTimeMillis() - t0;
             double wallH = res.wallMs / 3_600_000.0;
+            // Mean sampled model size x wall hours, in decimal MB/GB (unlike RAMHours in E1-E5).
             res.peakMB = peakBytes / 1e6;
             res.ramHoursGB = byteCnt > 0 ? (byteSum / byteCnt) / 1e9 * wallH : 0.0;
             res.throughput = res.wallMs > 0 ? m / (res.wallMs / 1000.0) : 0.0;
@@ -400,6 +416,7 @@ public final class RegressionExperimentRunner {
         return b;
     }
 
+    /** Runs every dataset x variant x seed on a thread pool and writes one CSV, sorted by run. */
     public static void main(String[] args) throws Exception {
         Path configPath = args.length > 0 ? Paths.get(args[0])
                 : Paths.get("src/main/java/thesis/experiments/master_experiments_regression.json");

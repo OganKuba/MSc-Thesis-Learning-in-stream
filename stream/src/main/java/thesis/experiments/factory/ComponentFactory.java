@@ -37,7 +37,10 @@ public final class ComponentFactory {
     /** Rows a new selection must stay before S3/S4 may replace it. */
     private static final int MIN_TENURE = 100;
 
-    /** The returned stream is already prepared for use; preparing it again would reopen the file. */
+    /**
+     * The dataset's stream for one run seed, with noise features appended if configured.
+     * The returned stream is already prepared for use; preparing it again would reopen the file.
+     */
     public static InstanceStream buildStream(DatasetSpec ds, int seed) {
         if (ds.isArff()) {
             ArffFileStream s = new ArffFileStream(ds.path, -1);
@@ -66,6 +69,10 @@ public final class ComponentFactory {
                 : base;
     }
 
+    /**
+     * S1-S4 or no selection, with fixed K = ceil(sqrt(d)) or the adaptive count. Each selector
+     * gets its own PiD discretiser; rankers are made fresh through the IG factory.
+     */
     public static FeatureSelector buildSelector(VariantSpec v, int d, int numClasses) {
         int k = StaticFeatureSelector.defaultK(d);
         AdaptiveCount count = v.adaptiveCount ? new AdaptiveCount(v.countFdrQ, v.countMinSamples, v.countKMin) : null;
@@ -95,6 +102,7 @@ public final class ComponentFactory {
         };
     }
 
+    /** PiD with b1 = 64, warm-up 500 and Layer 2 recomputed every 1000 updates. */
     public static PiDDiscretizer newPid(int d, int numClasses, int b2) {
         return new PiDDiscretizer(d, numClasses, 64, b2, 500, 1000);
     }
@@ -118,6 +126,10 @@ public final class ComponentFactory {
         return new TwoLevelDriftDetector(c);
     }
 
+    /**
+     * The variant's model. Baselines use the selector as a hard filter (except with no
+     * selection); DA models ignore it and use {@code importance} from AB on.
+     */
     public static ModelWrapper buildModel(VariantSpec v, FeatureSelector selector,
                                           InstancesHeader header, int numClasses,
                                           int seed, FeatureImportance importance, int persistenceLag) {
@@ -135,7 +147,7 @@ public final class ComponentFactory {
             case "DA-ARF-A" -> newDAARF(v, selector, header, numClasses, seed, null, 1.0);
             case "DA-ARF-AB" -> newDAARF(v, selector, header, numClasses, seed, importance, 1.0);
             case "DA-ARF-ABC" -> newDAARF(v, selector, header, numClasses, seed, importance, v.topKFraction);
-            case "DA-ARF" -> newDAARF(v, selector, header, numClasses, seed, importance, v.topKFraction);
+            case "DA-ARF" -> newDAARF(v, selector, header, numClasses, seed, importance, v.topKFraction); // old name of DA-ARF-ABC
             default -> throw new IllegalArgumentException("Unknown model: " + v.model);
         };
     }

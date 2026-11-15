@@ -55,6 +55,7 @@ final class RunWorker {
     private TwoLevelDriftDetector detector;
     private MetricsCollector metrics;
     private RunDetailedRecorder recorder;
+    /** False for DA ensembles, which ignore the selector and pick their own subspaces. */
     private boolean selectorDrivesModel = true;
 
     RunWorker(ExperimentConfig cfg, WorkItem wi) {
@@ -63,6 +64,7 @@ final class RunWorker {
         this.t0 = System.currentTimeMillis();
     }
 
+    /** Runs to the end of the stream; any exception becomes a FAIL result instead of propagating. */
     RunArtifacts call() {
         try {
             openStream();
@@ -88,6 +90,7 @@ final class RunWorker {
         space = new FeatureSpace(header);
     }
 
+    /** Reads the warm-up rows; they train the selector and rankers but are never predicted. */
     private void collectWarmup() {
         int size = warmupSize(cfg.warmup, wi.ds().labelBatch);
         int collected = 0;
@@ -107,6 +110,10 @@ final class RunWorker {
         this.warmupCollected = collected;
     }
 
+    /**
+     * Builds the selector (trained on the warm-up), the importance, the model, the detector and
+     * the metrics. The importance is built for every model; only DA-*-AB/ABC read it.
+     */
     private void buildComponents() {
         selector = ComponentFactory.buildSelector(wi.v(), numFeatures, numClasses);
         selector.initialize(warmupWindow, warmupLabels);
@@ -120,7 +127,10 @@ final class RunWorker {
         selectorDrivesModel = !(model instanceof DriftAwareEnsemble);
     }
 
-    /** Full-feature IG ranker feeding FeatureImportance (independent of the selector). */
+    /**
+     * Full-feature IG ranker feeding FeatureImportance (independent of the selector). It sees
+     * every labelled row and is never reset, so IG covers the whole stream so far.
+     */
     private void buildFullFeatureRankerFromWarmup() {
         fullRankingPid = ComponentFactory.newPid(numFeatures, numClasses, wi.v().pidB2);
         fullRanker = new InformationGainRanker(numFeatures, fullRankingPid.getB2(), numClasses);
@@ -192,6 +202,7 @@ final class RunWorker {
     private void learnFromLabel(Pending p) {
         updateFullFeatureRanker(p.feats(), p.yTrue());
 
+        // 1. Detector, importance, selector and model see the row in this order (timed as a step).
         long stepStart = System.nanoTime();
         double err = (p.yHat() == p.yTrue()) ? 0.0 : 1.0;
         detector.update(err, p.feats());
@@ -202,6 +213,7 @@ final class RunWorker {
         model.train(p.x(), p.yTrue(), alarm, drifting);
         long stepNanos = p.predictNanos() + (System.nanoTime() - stepStart);
 
+        // 2. Metrics and the detailed log.
         metrics.update(p.yTrue(), p.yHat(), p.predictNanos(), stepNanos);
         if (alarm) metrics.onDriftAlarm();
         labeled++;
@@ -224,6 +236,7 @@ final class RunWorker {
         }
     }
 
+    /** Adds a labelled row to the full-feature ranker; rows with non-finite values are skipped. */
     private void updateFullFeatureRanker(double[] feats, int classLabel) {
         if (fullRankingPid == null || fullRanker == null) return;
         if (feats == null || feats.length != numFeatures || !rowAllFinite(feats)) return;
@@ -233,6 +246,7 @@ final class RunWorker {
         }
     }
 
+    /** On a global alarm: importance from the current IG and the alarm's KS p-values (as 1 - p). */
     private void updateFeatureImportanceFromDetector() {
         if (importance == null || fullRanker == null || !fullRanker.isReady()) return;
         double[] scores = fullRanker.getFeatureScores();
@@ -248,6 +262,7 @@ final class RunWorker {
         return true;
     }
 
+    /** Final metrics; throughput counts all rows, warm-up included, over the run's wall time. */
     private RunResult buildSuccessResult(long n) {
         MetricsCollector.Snapshot snap = metrics.snapshot();
         long wall = System.currentTimeMillis() - t0;
@@ -300,6 +315,7 @@ final class RunWorker {
         return Math.max(batch, warmup - warmup % batch);
     }
 
+    /** Row cap: the dataset's max_instances, else all rows for ARFF files, else the config default. */
     private static long effectiveMaxInstances(ExperimentConfig cfg, DatasetSpec ds) {
         if (ds.maxInstances > 0) return ds.maxInstances;
         if (ds.isArff() && cfg.realDatasetsReadAll) return Long.MAX_VALUE;

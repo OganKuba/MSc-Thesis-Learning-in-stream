@@ -23,8 +23,10 @@ final class RunPlan {
 
     private RunPlan() {}
 
+    /** One block run: a dataset and a variant of a block, with one seed. */
     record WorkItem(Block block, DatasetSpec ds, VariantSpec v, int seed) {}
 
+    /** All block runs in config order; missing ARFF files are skipped or fatal (skip_missing_arff). */
     static List<WorkItem> expandWork(ExperimentConfig cfg) {
         List<WorkItem> work = new ArrayList<>();
         for (Block b : cfg.blocks) {
@@ -45,6 +47,10 @@ final class RunPlan {
         return work;
     }
 
+    /**
+     * Identity of a run: every variant and dataset setting except the names, plus the seed. Two
+     * block runs with the same key produce the same result, so it is computed once.
+     */
     static String runKey(DatasetSpec ds, VariantSpec v, int seed) {
         ObjectMapper m = ExperimentConfig.mapper();
         ObjectNode vn = m.valueToTree(v);
@@ -55,6 +61,7 @@ final class RunPlan {
         return vn + "|" + dn + "|" + seed;
     }
 
+    /** Groups block runs by run key, keeping config order. */
     static Map<String, List<WorkItem>> groupByRunKey(List<WorkItem> work) {
         Map<String, List<WorkItem>> byKey = new LinkedHashMap<>();
         for (WorkItem wi : work) {

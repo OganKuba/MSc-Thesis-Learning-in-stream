@@ -12,6 +12,12 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * Per-run event log behind the detailed CSVs: metric windows, drift alarms, selection changes,
+ * importance snapshots, recovery after each alarm, and DA adaptation events. The runner calls
+ * {@link #onInstance} once per labelled row; instance indices count rows from the stream start,
+ * warm-up included.
+ */
 public final class RunDetailedRecorder {
 
     // No run names here: a shared run's recorder serves several blocks; names come from RunResult.
@@ -36,6 +42,11 @@ public final class RunDetailedRecorder {
     private long lastSelectionChangeInstance = -1;
     private final List<long[]> pendingDriftAfter = new ArrayList<>();
 
+    /**
+     * RECOVERED: accuracy fell below the threshold and came back. UNRECOVERED: it fell and did
+     * not come back within the budget (or before the end). NO_DROP: it never fell within the
+     * grace period. CANCELLED: a new alarm came first.
+     */
     public enum RecoveryOutcome {
         RECOVERED,
         UNRECOVERED,
@@ -43,9 +54,15 @@ public final class RunDetailedRecorder {
         CANCELLED
     }
 
+    /** Accuracy below baseline - 0.05 counts as a drop; back above it counts as recovered. */
     private final double recoveryTolerance = 0.05;
+    /** Rows after the alarm within which a drop must recover. */
     private final int recoveryBudgetInstances = 10_000;
+    /** Rows after the alarm within which a drop must start (2 windows). */
     private final int dropGraceInstances;
+
+    // Ring of the last windowSize window-accuracy values: the baseline is the accuracy one
+    // window before the alarm, so it is not yet affected by the drift being detected.
 
     private final double[] accHistory;
     private int accHistoryIdx;
@@ -69,6 +86,7 @@ public final class RunDetailedRecorder {
         this.dropGraceInstances = 2 * this.windowSize;
     }
 
+    /** Records the selection after the warm-up and starts the first metric window there. */
     public void onInitialSelection(long instanceIndex, int[] selection) {
         stability.update(selection == null ? new int[0] : selection);
         recordSelection(instanceIndex, "initial", selection, null);
@@ -94,6 +112,12 @@ public final class RunDetailedRecorder {
                 driftingFeatures, metrics, selectionTrigger, true);
     }
 
+    /**
+     * Logs one labelled row; {@code metrics} must already include it.
+     *
+     * @param selectionTrigger    the selector's last trigger, used to label a selection change
+     * @param selectorDrivesModel false for DA ensembles: their changes are logged as "subspace_change"
+     */
     public void onInstance(long instanceIndex, int yTrue, int yPred,
                            int[] currentSelection, boolean driftAlarm,
                            Set<Integer> driftingFeatures,
@@ -102,6 +126,7 @@ public final class RunDetailedRecorder {
                            boolean selectorDrivesModel) {
         double windowAcc = metrics.getAccuracy().getAccuracy();
 
+        // 1. Alarm row and recovery tracking (a new alarm cancels the running one).
         if (driftAlarm) {
             windowDriftCount++;
             totalDriftCount++;
@@ -112,6 +137,7 @@ public final class RunDetailedRecorder {
         }
         pushAccHistory(windowAcc);
 
+        // 2. Fill in the accuracy one window after each earlier alarm.
         if (!pendingDriftAfter.isEmpty()) {
             Iterator<long[]> it = pendingDriftAfter.iterator();
             while (it.hasNext()) {
@@ -123,6 +149,7 @@ public final class RunDetailedRecorder {
             }
         }
 
+        // 3. Selection change row.
         if (currentSelection != null && !sameSelection(currentSelection, lastSelection)) {
             stability.update(currentSelection);
             String trigger;
@@ -140,6 +167,7 @@ public final class RunDetailedRecorder {
             lastSelectionChangeInstance = instanceIndex;
         }
 
+        // 4. Metric window row every windowSize rows.
         if (instanceIndex - lastWindowEnd >= windowSize) {
             MetricsCollector.Snapshot snap = metrics.snapshot();
             double throughput = snap.avgStepMicros() > 0.0
@@ -220,6 +248,7 @@ public final class RunDetailedRecorder {
         selections.add(r);
     }
 
+    /** One row per feature: importance, its rank (0 = most important), selected and drifting flags. */
     public void onImportanceSnapshot(long instanceIndex, double[] importance,
                                      int[] selection, Set<Integer> drifting) {
         if (importance == null) return;
@@ -244,6 +273,7 @@ public final class RunDetailedRecorder {
         }
     }
 
+    /** One DA-SRP external reaction, with the action, overlap and subspace size per learner. */
     public void onDASRPEvent(long instanceIndex, DriftActionSummary summary) {
         AdaptationRow r = new AdaptationRow();
         r.instanceIndex = instanceIndex;
@@ -260,6 +290,7 @@ public final class RunDetailedRecorder {
         adaptations.add(r);
     }
 
+    /** Per-learner actions as "K|S|F|N..." (keep, surgical, full, no replacement). */
     private static String encodeActions(DriftActionSummary s) {
         if (s == null) return "";
         DriftActionSummary.Action[] actions = s.getPerLearner();
@@ -286,6 +317,11 @@ public final class RunDetailedRecorder {
         return sb.toString();
     }
 
+    /**
+     * DA-ARF counter changes since the previous event. The DA-SRP columns are reused:
+     * kept = background promotions and full_replacement = intrinsic resets (both internal, per
+     * learner ADWIN); ext_keep / ext_full / surgical / no_replacement are external reactions.
+     */
     public void onDAARFEvent(long instanceIndex, DAARFWrapper.Counters delta) {
         AdaptationRow r = new AdaptationRow();
         r.instanceIndex = instanceIndex;
@@ -305,6 +341,7 @@ public final class RunDetailedRecorder {
         if (accHistoryCount < accHistory.length) accHistoryCount++;
     }
 
+    /** Window accuracy windowSize rows ago (the oldest in the ring), or fallback if none yet. */
     private double laggedAccuracy(double fallback) {
         if (accHistoryCount == 0) return fallback;
         double v = (accHistoryCount < accHistory.length)
@@ -330,6 +367,10 @@ public final class RunDetailedRecorder {
         recoveryTracking = true;
     }
 
+    /**
+     * Per row after an alarm: accumulate the drop below baseline (max and area), then wait first
+     * for the drop to start, then for accuracy to return above the threshold.
+     */
     private void trackRecovery(long instanceIndex, double currentAcc) {
         if (!recoveryTracking) return;
         if (Double.isFinite(currentAcc)) {
@@ -378,6 +419,7 @@ public final class RunDetailedRecorder {
         recoveryTracking = false;
     }
 
+    /** Closes the open recovery, the last partial window and alarms still waiting for "after". */
     public void finalizeAtEnd(long lastInstance, MetricsCollector metrics) {
         double windowAcc = metrics.getAccuracy().getAccuracy();
         if (recoveryTracking) {
@@ -411,6 +453,7 @@ public final class RunDetailedRecorder {
         return out;
     }
 
+    /** Features added or removed (symmetric difference), ascending. */
     private static int[] diff(int[] prev, int[] curr) {
         BitSet pa = new BitSet();
         BitSet pb = new BitSet();
@@ -442,6 +485,7 @@ public final class RunDetailedRecorder {
         return s / selections.size();
     }
 
+    /** Mean rows from alarm to recovery, over RECOVERED drifts only. */
     public double meanRecoveryLength() {
         long n = 0; double s = 0.0;
         for (RecoveryRow r : recoveries) {
@@ -465,6 +509,7 @@ public final class RunDetailedRecorder {
         return n;
     }
 
+    /** Selection changes after the initial selection. */
     public long selectionChangeCount() {
         long c = 0;
         for (SelectionRow r : selections) if (!"initial".equals(r.triggerType)) c++;
@@ -484,6 +529,7 @@ public final class RunDetailedRecorder {
         return Double.isNaN(v) ? 1.0 : v;
     }
 
+    /** Metrics at the end of one window of windowSize rows; accuracy and kappa are windowed. */
     public static final class WindowRow {
         public long windowId;
         public long startInstance;
@@ -493,12 +539,14 @@ public final class RunDetailedRecorder {
         public double kappaTemporal;
         public double ramHoursGB;
         public double peakMB;
+        /** Rows per second of step time (predict + learn), averaged over the run so far. */
         public double throughput;
         public double predictLatencyMicros;
         public long driftCountInWindow;
         public long totalDriftCount;
     }
 
+    /** One global alarm; accuracies are windowed, "after" is taken windowSize rows later. */
     public static final class DriftAlarmRow {
         public long instanceIndex;
         public boolean globalAlarm;
@@ -509,6 +557,7 @@ public final class RunDetailedRecorder {
         public double windowAccuracyAfter;
     }
 
+    /** One selection change; stabilityRatio is the run average so far. */
     public static final class SelectionRow {
         public long instanceIndex;
         public String triggerType;
@@ -528,6 +577,7 @@ public final class RunDetailedRecorder {
         public boolean isDrifting;
     }
 
+    /** Recovery after one alarm; -1 marks values that do not apply to the outcome. */
     public static final class RecoveryRow {
         public long driftId;
         public long driftInstance;
@@ -539,9 +589,11 @@ public final class RunDetailedRecorder {
         public double baselineAccuracyBeforeDrift;
         public double thresholdAccuracy;
         public double maxDrop;
+        /** Sum over rows of max(0, baseline - window accuracy) until the outcome. */
         public double areaUnderRecoveryCurve;
     }
 
+    /** One adaptation event of a DA ensemble (see onDASRPEvent / onDAARFEvent for the columns). */
     public static final class AdaptationRow {
         public long instanceIndex;
         public String eventType;
