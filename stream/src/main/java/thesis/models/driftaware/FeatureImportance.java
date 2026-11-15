@@ -41,7 +41,8 @@ public class FeatureImportance {
      * Recomputes the importance.
      *
      * @param miScores     per-feature IG (any non-negative scale; max-normalised here)
-     * @param ksStatistics per-feature KS statistic of the last alarm; stability = 1 / (KS + epsilon)
+     * @param ksStatistics per-feature drift strength in [0, 1] (the runner passes 1 - KS p-value of
+     *                     the last alarm, and zeros at warm-up); stability = 1 / (value + epsilon)
      */
     public void update(double[] miScores, double[] ksStatistics) {
         if (miScores == null || miScores.length != numFeatures)
