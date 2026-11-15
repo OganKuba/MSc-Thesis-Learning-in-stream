@@ -27,6 +27,7 @@ public class DetectionSmokeTest {
         testPerFeatureKswinShortOrMissingWindows();
         testPerFeatureKswinRejectsBadInputs();
         testPerFeatureKswinStatistics();
+        testFeatureBuffersReferenceEndsOneWindowBeforeAlarm();
 
         System.out.println("=".repeat(70));
         System.out.printf("RESULT: %d passed, %d failed%n", passed, failed);
@@ -147,6 +148,19 @@ public class DetectionSmokeTest {
         double[] d = det.getLastStatistics();
         report("PerFeatureKSWIN KS statistic: same window D=0, separated D=1 (got "
                 + d[0] + ", " + d[1] + ")", d[0] == 0.0 && d[1] == 1.0);
+    }
+
+    private static void testFeatureBuffersReferenceEndsOneWindowBeforeAlarm() {
+        int w = 10;
+        FeatureBuffers b = new FeatureBuffers(1, w);
+        for (int i = 0; i < w - 1; i++) b.push(new double[]{i});
+        boolean tooFew = b.referenceWindow() == null && b.latestWindow() == null;
+        for (int i = w - 1; i < w + 4; i++) b.push(new double[]{i});            // 14 rows: gap 4
+        boolean shrunk = b.referenceWindow()[0][0] == 0 && b.referenceWindow()[0][w - 1] == w - 1;
+        for (int i = w + 4; i < 3 * w; i++) b.push(new double[]{i});            // 30 rows, keeps 20
+        double[] ref = b.referenceWindow()[0], last = b.latestWindow()[0];
+        boolean full = ref[0] == w && ref[w - 1] == 2 * w - 1 && last[0] == 2 * w && last[w - 1] == 3 * w - 1;
+        report("FeatureBuffers reference ends one window before the newest row", tooFew && shrunk && full);
     }
 
     private static void testDdmDetectsErrorRateIncrease() {

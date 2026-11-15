@@ -12,9 +12,12 @@ import java.util.Set;
  * <ul>
  *   <li><b>Level 1</b> (ADWIN, HDDM_A, HDDM_W or DDM) watches the 0/1 prediction error and
  *       raises a candidate drift.</li>
- *   <li><b>Level 2</b> then collects {@code kswinWindowSize} more rows and compares, feature by
- *       feature, the window before the candidate with the window after it (KS test + BH).</li>
+ *   <li><b>Level 2</b> then collects {@code kswinWindowSize} (W) more rows and compares, feature
+ *       by feature, a reference window with the window after the candidate (KS test + BH).</li>
  * </ul>
+ * The reference is the W rows that end W rows before the Level 1 alarm. Level 1 reacts with a
+ * delay, so the W rows right before the alarm may already be post-drift; the gap keeps a
+ * detection delay of up to W rows out of the reference.
  * The global alarm is raised when Level 2 finishes, i.e. kswinWindowSize rows after the
  * Level 1 detection, together with the set of drifting features (possibly empty). Level 1
  * alarms while the post window is being collected are ignored.
@@ -53,7 +56,7 @@ public class TwoLevelDriftDetector {
 
     private boolean collectingPost;
     private int postCount;
-    private double[][] reference;   // frozen at the Level 1 alarm; null if the window was not full
+    private double[][] reference;   // frozen at the Level 1 alarm; null if too few rows were seen
 
     private boolean lastGlobalDrift;
     private Set<Integer> lastDriftingFeatures = Collections.emptySet();
@@ -123,7 +126,7 @@ public class TwoLevelDriftDetector {
         // Monitoring: a Level 1 alarm freezes the reference and starts the post window.
         level1.update(predictionError);
         if (level1.isChangeDetected()) {
-            reference = buffers.latestWindow();
+            reference = buffers.referenceWindow();
             collectingPost = true;
             postCount = 0;
             level1.reset();
