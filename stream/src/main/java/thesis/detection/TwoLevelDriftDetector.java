@@ -34,8 +34,6 @@ public class TwoLevelDriftDetector {
         /** HDDM_W weight of the newest value. */
         public double level1Lambda = 0.05;
         public int numFeatures;
-        /** Must lie in (0, 1); the window test itself uses only bhQ. */
-        public double kswinAlpha = 0.005;
         /** Rows in the pre- and post-drift windows; also the alarm delay after Level 1. */
         public int kswinWindowSize = 200;
         /** BH false discovery rate across features. */
@@ -71,8 +69,6 @@ public class TwoLevelDriftDetector {
     public TwoLevelDriftDetector(Config cfg) {
         if (cfg == null) throw new IllegalArgumentException("cfg must not be null");
         if (cfg.numFeatures < 1) throw new IllegalArgumentException("numFeatures must be >= 1");
-        if (!(cfg.kswinAlpha > 0.0 && cfg.kswinAlpha < 1.0))
-            throw new IllegalArgumentException("kswinAlpha must be in (0,1)");
         if (!(cfg.bhQ > 0.0 && cfg.bhQ < 1.0))
             throw new IllegalArgumentException("bhQ must be in (0,1)");
         if (cfg.kswinWindowSize < 10)
@@ -83,8 +79,7 @@ public class TwoLevelDriftDetector {
         this.config = cfg;
         this.level1 = buildLevel1(cfg);
         this.buffers = new FeatureBuffers(cfg.numFeatures, cfg.kswinWindowSize);
-        this.level2 = new PerFeatureKSWIN(cfg.numFeatures, cfg.kswinAlpha,
-                cfg.kswinWindowSize, cfg.bhQ);
+        this.level2 = new PerFeatureKSWIN(cfg.numFeatures, cfg.bhQ);
         this.lastPValues = new double[cfg.numFeatures];
         java.util.Arrays.fill(this.lastPValues, 1.0);
         this.phase = Phase.COLLECT_REF;

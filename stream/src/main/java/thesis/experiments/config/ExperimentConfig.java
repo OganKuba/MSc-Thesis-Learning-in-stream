@@ -98,7 +98,6 @@ public final class ExperimentConfig {
 
         // drift detector
         public double detectorDelta = 0.002;
-        public double kswinAlpha = 0.005;
         public int kswinWindow = 200;
 
         // ensembles

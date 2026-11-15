@@ -114,7 +114,6 @@ public final class ComponentFactory {
     public static TwoLevelDriftDetector buildDetector(VariantSpec v, int numFeatures) {
         TwoLevelDriftDetector.Config c = new TwoLevelDriftDetector.Config(numFeatures);
         c.level1Delta = v.detectorDelta;
-        c.kswinAlpha = v.kswinAlpha;
         c.kswinWindowSize = v.kswinWindow;
         c.level1Type = switch (v.detector.toUpperCase(Locale.ROOT)) {
             case "ADWIN" -> TwoLevelDriftDetector.Level1Type.ADWIN;

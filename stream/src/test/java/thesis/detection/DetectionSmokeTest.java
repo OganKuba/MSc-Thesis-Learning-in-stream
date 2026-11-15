@@ -21,17 +21,11 @@ public class DetectionSmokeTest {
         testDdmDetectsErrorRateIncrease();
         testDdmLevel1InTwoLevelDetector();
 
-        testKswinSingleDetectsDistributionShift();
-        testKswinSingleNoDriftOnStationary();
-        testKswinSingleNotReadyBeforeFill();
-        testKswinSingleRejectsBadParams();
-        testKswinSinglePromoteCurrentToReference();
-
         testPerFeatureKswinFlagsOnlyDriftingFeatures();
         testPerFeatureKswinNoFlagsOnStationary();
-        testPerFeatureKswinFdrControlsFalsePositives();
-        testPerFeatureKswinResetFeature();
-        testPerFeatureKswinRejectsWrongVectorLength();
+        testPerFeatureKswinBhStricterThanRaw();
+        testPerFeatureKswinShortOrMissingWindows();
+        testPerFeatureKswinRejectsBadInputs();
 
         System.out.println("=".repeat(70));
         System.out.printf("RESULT: %d passed, %d failed%n", passed, failed);
@@ -78,75 +72,22 @@ public class DetectionSmokeTest {
         report("ADWIN rejects invalid delta", threw && threw2);
     }
 
-    private static void testKswinSingleDetectsDistributionShift() {
-        KSWINSingleFeature k = new KSWINSingleFeature(100, 0.005);
-        Random r = new Random(3);
-        for (int i = 0; i < 100; i++) k.update(r.nextGaussian());
-        for (int i = 0; i < 100; i++) k.update(r.nextGaussian());
-        boolean before = k.testDrift();
-        for (int i = 0; i < 100; i++) k.update(r.nextGaussian() + 3.0);
-        boolean after = k.testDrift();
-        report("KSWINSingle drift after shift (before=" + before + ", after=" + after + ")",
-                !before && after);
-    }
-
-    private static void testKswinSingleNoDriftOnStationary() {
-        KSWINSingleFeature k = new KSWINSingleFeature(100, 0.001);
-        Random r = new Random(4);
-        for (int i = 0; i < 100; i++) k.update(r.nextGaussian());
-        int flags = 0;
-        for (int i = 0; i < 1000; i++) {
-            k.update(r.nextGaussian());
-            if (k.testDrift()) flags++;
+    /** Windows {@code [feature][row]} of N(0,1), with {@code shift} added to the given features. */
+    private static double[][] window(Random r, int F, int n, double shift, int... shifted) {
+        double[][] w = new double[F][n];
+        for (int f = 0; f < F; f++) {
+            boolean s = false;
+            for (int x : shifted) if (x == f) s = true;
+            for (int i = 0; i < n; i++) w[f][i] = r.nextGaussian() + (s ? shift : 0.0);
         }
-        report("KSWINSingle few false alarms on stationary (got " + flags + ")", flags <= 5);
-    }
-
-    private static void testKswinSingleNotReadyBeforeFill() {
-        KSWINSingleFeature k = new KSWINSingleFeature(50, 0.05);
-        for (int i = 0; i < 30; i++) k.update(i);
-        boolean notReady = !k.isReady() && !k.testDrift();
-        for (int i = 0; i < 70; i++) k.update(i);
-        boolean ready = k.isReady();
-        report("KSWINSingle isReady transitions correctly", notReady && ready);
-    }
-
-    private static void testKswinSingleRejectsBadParams() {
-        boolean t1 = false, t2 = false, t3 = false;
-        try { new KSWINSingleFeature(5, 0.05); } catch (IllegalArgumentException e) { t1 = true; }
-        try { new KSWINSingleFeature(100, 0.0); } catch (IllegalArgumentException e) { t2 = true; }
-        try { new KSWINSingleFeature(100, 1.0); } catch (IllegalArgumentException e) { t3 = true; }
-        report("KSWINSingle rejects invalid params", t1 && t2 && t3);
-    }
-
-    private static void testKswinSinglePromoteCurrentToReference() {
-        KSWINSingleFeature k = new KSWINSingleFeature(50, 0.05);
-        Random r = new Random(5);
-        for (int i = 0; i < 50; i++) k.update(r.nextGaussian());
-        for (int i = 0; i < 50; i++) k.update(r.nextGaussian() + 5.0);
-        k.testDrift();
-        k.promoteCurrentToReference();
-        boolean cleared = !k.isDrift() && k.getPValue() == 1.0 && !k.isReady();
-        report("KSWINSingle promoteCurrentToReference resets state", cleared);
+        return w;
     }
 
     private static void testPerFeatureKswinFlagsOnlyDriftingFeatures() {
         int F = 10;
-        PerFeatureKSWIN det = new PerFeatureKSWIN(F, 0.001, 100, 0.05);
+        PerFeatureKSWIN det = new PerFeatureKSWIN(F, 0.05);
         Random r = new Random(6);
-        for (int t = 0; t < 200; t++) {
-            double[] v = new double[F];
-            for (int i = 0; i < F; i++) v[i] = r.nextGaussian();
-            det.update(v);
-        }
-        for (int t = 0; t < 200; t++) {
-            double[] v = new double[F];
-            for (int i = 0; i < F; i++) {
-                v[i] = (i == 2 || i == 7) ? r.nextGaussian() + 4.0 : r.nextGaussian();
-            }
-            det.update(v);
-        }
-        Set<Integer> flagged = det.getDriftingFeatures();
+        Set<Integer> flagged = det.testWindows(window(r, F, 200, 0.0), window(r, F, 200, 4.0, 2, 7));
         boolean hits = flagged.contains(2) && flagged.contains(7);
         long fp = flagged.stream().filter(i -> i != 2 && i != 7).count();
         report("PerFeatureKSWIN flags drifting features (flagged=" + flagged + ")",
@@ -155,55 +96,45 @@ public class DetectionSmokeTest {
 
     private static void testPerFeatureKswinNoFlagsOnStationary() {
         int F = 8;
-        PerFeatureKSWIN det = new PerFeatureKSWIN(F, 0.001, 100, 0.05);
+        PerFeatureKSWIN det = new PerFeatureKSWIN(F, 0.05);
         Random r = new Random(7);
-        for (int t = 0; t < 1000; t++) {
-            double[] v = new double[F];
-            for (int i = 0; i < F; i++) v[i] = r.nextGaussian();
-            det.update(v);
-        }
-        Set<Integer> flagged = det.getDriftingFeatures();
+        Set<Integer> flagged = det.testWindows(window(r, F, 200, 0.0), window(r, F, 200, 0.0));
         report("PerFeatureKSWIN no flags on stationary (flagged=" + flagged + ")",
                 flagged.isEmpty());
     }
 
-    private static void testPerFeatureKswinFdrControlsFalsePositives() {
+    private static void testPerFeatureKswinBhStricterThanRaw() {
         int F = 20;
-        PerFeatureKSWIN det = new PerFeatureKSWIN(F, 0.05, 100, 0.05);
+        double q = 0.05;
+        PerFeatureKSWIN det = new PerFeatureKSWIN(F, q);
         Random r = new Random(8);
-        for (int t = 0; t < 400; t++) {
-            double[] v = new double[F];
-            for (int i = 0; i < F; i++) v[i] = r.nextGaussian();
-            det.update(v);
-        }
-        Set<Integer> raw = det.getRawDriftingFeatures();
-        Set<Integer> bh  = det.getDriftingFeatures();
-        report("PerFeatureKSWIN BH-FDR <= raw (raw=" + raw.size() + ", bh=" + bh.size() + ")",
-                bh.size() <= raw.size());
+        Set<Integer> bh = det.testWindows(window(r, F, 100, 0.0), window(r, F, 100, 0.3, 0, 1, 2));
+        double[] p = det.getLastPValues();
+        int raw = 0;
+        for (double v : p) if (v <= q) raw++;
+        boolean subset = true;
+        for (int f : bh) if (p[f] > q) subset = false;
+        report("PerFeatureKSWIN BH-FDR <= raw (raw=" + raw + ", bh=" + bh.size() + ")",
+                bh.size() <= raw && subset);
     }
 
-    private static void testPerFeatureKswinResetFeature() {
-        int F = 4;
-        PerFeatureKSWIN det = new PerFeatureKSWIN(F, 0.05, 50, 0.1);
-        Random r = new Random(9);
-        for (int t = 0; t < 200; t++) {
-            double[] v = new double[F];
-            for (int i = 0; i < F; i++) v[i] = r.nextGaussian();
-            det.update(v);
-        }
-        det.resetFeature(1);
-        boolean ok = !det.getDetectors()[1].isReady() && det.getDetectors()[0].isReady();
-        report("PerFeatureKSWIN resetFeature only resets one", ok);
+    private static void testPerFeatureKswinShortOrMissingWindows() {
+        PerFeatureKSWIN det = new PerFeatureKSWIN(2, 0.10);
+        boolean nullEmpty = det.testWindows(null, new double[2][5]).isEmpty();
+        Set<Integer> flagged = det.testWindows(new double[][]{{1.0}, {0, 0, 0}}, new double[][]{{9.0}, {5, 5, 5}});
+        double[] p = det.getLastPValues();
+        report("PerFeatureKSWIN null window -> none, short window -> p = 1",
+                nullEmpty && p[0] == 1.0 && !flagged.contains(0));
     }
 
-    private static void testPerFeatureKswinRejectsWrongVectorLength() {
-        PerFeatureKSWIN det = new PerFeatureKSWIN(5, 0.05, 50);
+    private static void testPerFeatureKswinRejectsBadInputs() {
+        PerFeatureKSWIN det = new PerFeatureKSWIN(5, 0.05);
         boolean threw = false;
-        try { det.update(new double[3]); } catch (IllegalArgumentException e) { threw = true; }
+        try { det.testWindows(new double[3][10], new double[3][10]); } catch (IllegalArgumentException e) { threw = true; }
         boolean threw2 = false;
-        try { new PerFeatureKSWIN(0, 0.05, 50); } catch (IllegalArgumentException e) { threw2 = true; }
+        try { new PerFeatureKSWIN(0, 0.05); } catch (IllegalArgumentException e) { threw2 = true; }
         boolean threw3 = false;
-        try { new PerFeatureKSWIN(5, 0.05, 50, 0.0); } catch (IllegalArgumentException e) { threw3 = true; }
+        try { new PerFeatureKSWIN(5, 0.0); } catch (IllegalArgumentException e) { threw3 = true; }
         report("PerFeatureKSWIN rejects bad inputs", threw && threw2 && threw3);
     }
 

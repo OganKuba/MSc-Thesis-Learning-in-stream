@@ -34,7 +34,6 @@ public class TwoLevelDriftSmokeTest {
         cfg.level1Type = type;
         cfg.level1Delta = 0.002;
         cfg.level1AlphaW = 0.01;
-        cfg.kswinAlpha = 0.005;
         cfg.kswinWindowSize = 150;
         cfg.bhQ = 0.10;
         cfg.postDriftCooldown = 50;
