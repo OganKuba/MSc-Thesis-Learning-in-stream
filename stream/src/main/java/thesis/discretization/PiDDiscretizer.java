@@ -2,6 +2,14 @@ package thesis.discretization;
 
 import lombok.Getter;
 
+/**
+ * Partition Incremental Discretization (PiD; Gama and Pinto, 2006) for all features of a stream:
+ * one {@link FeatureDiscretizer} per feature. The bins feed the information-gain rankers.
+ * <p>
+ * Each feature first buffers {@code warmupN} values, then keeps a fine equal-width histogram
+ * (Layer 1, {@code b1} bins) and merges it into {@code b2} class-aware bins (Layer 2) every
+ * {@code recomputeEvery} updates.
+ */
 @Getter
 public class PiDDiscretizer {
 
@@ -14,6 +22,7 @@ public class PiDDiscretizer {
     private final double expandThreshold;
     private final FeatureDiscretizer[] features;
 
+    /** Defaults: b1 = 64, b2 = 8, warm-up 500, recompute every 1000 updates. */
     public PiDDiscretizer(int numFeatures, int numClasses) {
         this(numFeatures, numClasses, 64, 8, 500, 1000, 0.20);
     }
@@ -23,6 +32,13 @@ public class PiDDiscretizer {
         this(numFeatures, numClasses, b1, b2, warmupN, recomputeEvery, 0.20);
     }
 
+    /**
+     * @param b1              Layer 1 (fine) bins per feature
+     * @param b2              Layer 2 (merged) bins per feature, 2 <= b2 <= b1
+     * @param warmupN         values buffered before a feature's histogram is built
+     * @param recomputeEvery  updates between Layer 2 merges
+     * @param expandThreshold share of values in the two edge bins that triggers a range expansion
+     */
     public PiDDiscretizer(int numFeatures, int numClasses,
                           int b1, int b2, int warmupN, int recomputeEvery,
                           double expandThreshold) {
@@ -42,6 +58,7 @@ public class PiDDiscretizer {
         }
     }
 
+    /** Adds one labelled row to every feature. */
     public void update(double[] featureValues, int classLabel) {
         if (featureValues.length != numFeatures) {
             throw new IllegalArgumentException("expected " + numFeatures + " features");
@@ -70,6 +87,7 @@ public class PiDDiscretizer {
         }
     }
 
+    /** Layer 2 bin of the value, or {@link FeatureDiscretizer#UNKNOWN_BIN} during warm-up. */
     public int discretize(int featureIndex, double value) {
         return features[featureIndex].discretize(value);
     }
@@ -90,6 +108,10 @@ public class PiDDiscretizer {
         features[featureIndex].softReset(decay);
     }
 
+    /**
+     * Shrinks the counts of the drifting features by {@code decay}, so new data reshapes their
+     * bins quickly; other features keep their counts.
+     */
     public void onDriftAlarm(java.util.Set<Integer> driftingFeatures, double decay) {
         for (int idx : driftingFeatures) {
             if (idx < 0 || idx >= numFeatures) continue;

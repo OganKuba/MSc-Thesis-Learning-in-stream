@@ -2,9 +2,15 @@ package thesis.discretization;
 
 import lombok.Getter;
 
+/**
+ * PiD for a single feature. Life cycle: buffer {@code warmupN} values → build the Layer 1
+ * histogram from them → update it per value, widening its range when values fall outside it
+ * or pile up in the edge bins → merge into {@code b2} Layer 2 bins on request.
+ */
 @Getter
 public class FeatureDiscretizer {
 
+    /** Returned by {@link #discretize} during warm-up and for non-finite values. */
     public static final int UNKNOWN_BIN = -1;
 
     private final int b1;
@@ -56,6 +62,10 @@ public class FeatureDiscretizer {
         expansions = 0;
     }
 
+    /**
+     * Adds one labelled value. Does not merge Layer 2 by itself; the caller decides when
+     * (see {@link PiDDiscretizer}). Non-finite values are ignored.
+     */
     public void update(double value, int classLabel) {
         if (classLabel < 0 || classLabel >= numClasses) {
             throw new IllegalArgumentException("classLabel out of range: " + classLabel);
@@ -79,6 +89,7 @@ public class FeatureDiscretizer {
         }
     }
 
+    /** Widens the range to include the value, plus 20% padding on each side. */
     private void expandRange(double value) {
         double mn = Math.min(l1.getMin(), value);
         double mx = Math.max(l1.getMax(), value);
@@ -97,6 +108,7 @@ public class FeatureDiscretizer {
         recomputeLayer2();
     }
 
+    /** Equal-size Layer 2 groups, used until the first class-aware merge. */
     private static int[] uniformMapping(int b1, int b2) {
         int[] m = new int[b1];
         for (int i = 0; i < b1; i++) {
@@ -113,12 +125,17 @@ public class FeatureDiscretizer {
         return l1ToL2[l1.bin(value)];
     }
 
+    /** Re-merges Layer 1 into b2 class-aware bins (see {@link Layer2Merger}). */
     public void recomputeLayer2() {
         if (!ready) return;
         l1ToL2 = Layer2Merger.merge(l1.getBinCounts(), l1.getClassCounts(), b2, numClasses);
         updatesSinceRecompute = 0;
     }
 
+    /**
+     * Multiplies the Layer 1 counts by {@code decay} and re-merges, keeping the range. Used on a
+     * drift alarm so that post-drift values outweigh the old ones sooner.
+     */
     public void softReset(double decay) {
         if (!ready) return;
         if (!(decay > 0.0 && decay < 1.0)) throw new IllegalArgumentException("decay in (0,1)");
@@ -126,6 +143,7 @@ public class FeatureDiscretizer {
         recomputeLayer2();
     }
 
+    /** Value counts per Layer 2 bin (all zero during warm-up). */
     public int[] l2Counts() {
         int[] out = new int[b2];
         if (!ready) return out;
@@ -134,6 +152,7 @@ public class FeatureDiscretizer {
         return out;
     }
 
+    /** Value counts per Layer 2 bin and class, {@code [bin][class]}. */
     public int[][] l2ClassCounts() {
         int[][] out = new int[b2][numClasses];
         if (!ready) return out;

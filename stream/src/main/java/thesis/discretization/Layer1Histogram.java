@@ -2,6 +2,10 @@ package thesis.discretization;
 
 import lombok.Getter;
 
+/**
+ * Layer 1 of PiD: an equal-width histogram over [min, max) with {@code b1} bins and class
+ * counts per bin. Values outside the range are counted in the edge bins.
+ */
 @Getter
 public class Layer1Histogram {
 
@@ -14,6 +18,7 @@ public class Layer1Histogram {
     private int[] binCounts;
     private int[][] classCounts;
 
+    /** Values below min / at or above max, counted into the first / last bin. */
     @Getter private long underflow;
     @Getter private long overflow;
 
@@ -30,6 +35,10 @@ public class Layer1Histogram {
         this.classCounts = new int[b1][numClasses];
     }
 
+    /**
+     * Builds the histogram over the warm-up range plus a 10% margin on each side and fills it
+     * with the warm-up values. A constant warm-up gets the range value ± 0.5.
+     */
     public static Layer1Histogram fromWarmup(double[] values, int[] classes,
                                              int b1, int numClasses) {
         double mn = Double.POSITIVE_INFINITY;
@@ -58,6 +67,7 @@ public class Layer1Histogram {
         classCounts[idx][classLabel]++;
     }
 
+    /** Bin index of the value, clamped to 0..b1-1. */
     public int bin(double value) {
         if (width <= 0.0) return 0;
         int idx = (int) Math.floor((value - min) / width);
@@ -66,6 +76,7 @@ public class Layer1Histogram {
         return idx;
     }
 
+    /** True if, after at least 50 values, the two edge bins hold more than the given share. */
     public boolean shouldExpand(double saturationThreshold) {
         long total = totalCount();
         if (total < 50) return false;
@@ -79,6 +90,10 @@ public class Layer1Histogram {
         return s;
     }
 
+    /**
+     * Moves to a new range, keeping b1 bins. Each old bin's counts go to the new bin that
+     * contains the old bin's centre, so the result is approximate.
+     */
     public void rebin(double newMin, double newMax) {
         if (!(newMax > newMin)) throw new IllegalArgumentException("newMax must be > newMin");
         double newWidth = (newMax - newMin) / b1;
@@ -100,6 +115,7 @@ public class Layer1Histogram {
         this.classCounts = nc;
     }
 
+    /** Multiplies every count by {@code factor} and rounds to the nearest integer. */
     public void decay(double factor) {
         if (!(factor > 0.0 && factor <= 1.0)) throw new IllegalArgumentException("factor in (0,1]");
         for (int i = 0; i < b1; i++) {
