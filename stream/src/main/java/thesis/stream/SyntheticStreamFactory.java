@@ -58,21 +58,27 @@ public final class SyntheticStreamFactory {
 
     // ---- cyclic drift chains (num_drifts equally spaced drifts) ----
 
+    /** Abrupt variant of {@link #createMultiDriftSEA(int, int, int, int)}. */
     public static InstanceStream createMultiDriftSEA(int seed, int numInstances, int numDrifts) {
         return createMultiDriftSEA(seed, numInstances, numDrifts, 1);
     }
 
-    /** SEA with {@code numDrifts} equally spaced drifts; {@code driftWidth > 1} makes them gradual. */
+    /**
+     * SEA with {@code numDrifts} equally spaced drifts cycling through functions 1..4;
+     * {@code driftWidth > 1} makes them gradual (rows over which the two concepts mix).
+     */
     public static InstanceStream createMultiDriftSEA(int seed, int numInstances, int numDrifts, int driftWidth) {
         return buildCyclicStream(seed, numInstances, numDrifts, driftWidth,
                 /*numFunctions=*/4, /*tag=*/"SEA",
                 (s, fn) -> newSEA(s, fn));
     }
 
+    /** Abrupt variant of {@link #createMultiDriftSTAGGER(int, int, int, int)}. */
     public static InstanceStream createMultiDriftSTAGGER(int seed, int numInstances, int numDrifts) {
         return createMultiDriftSTAGGER(seed, numInstances, numDrifts, 1);
     }
 
+    /** STAGGER with {@code numDrifts} equally spaced drifts cycling through functions 1..3. */
     public static InstanceStream createMultiDriftSTAGGER(int seed, int numInstances, int numDrifts, int driftWidth) {
         return buildCyclicStream(seed, numInstances, numDrifts, driftWidth,
                 /*numFunctions=*/3, /*tag=*/"STAGGER",
@@ -102,6 +108,7 @@ public final class SyntheticStreamFactory {
         return out;
     }
 
+    /** Builds the generator of one segment from its seed and 1-based concept index. */
     @FunctionalInterface
     private interface GeneratorBuilder {
         InstanceStream build(int seed, int functionIndex);
@@ -148,6 +155,10 @@ public final class SyntheticStreamFactory {
 
     // ---- single generators, no change points (Hyperplane/RBF drift incrementally; LED is stationary) ----
 
+    /**
+     * Rotating hyperplane: 15 attributes, 5 of them drifting by {@code sigma} per instance,
+     * 5% label noise, 10% chance per instance of reversing the drift direction.
+     */
     public static InstanceStream createHyperplane(int seed, double sigma, int numInstances) {
         HyperplaneGenerator g = new HyperplaneGenerator();
         g.instanceRandomSeedOption.setValue(seed);
@@ -160,6 +171,10 @@ public final class SyntheticStreamFactory {
         return limit(g, numInstances);
     }
 
+    /**
+     * Random RBF: 15 attributes, 2 classes, 20 centroids of which 5 move by {@code speed} per
+     * instance. The centroid model uses {@code seed}, the instance sampling its own sub-seed.
+     */
     public static InstanceStream createRandomRBF(int seed, double speed, int numInstances) {
         RandomRBFGeneratorDrift g = new RandomRBFGeneratorDrift();
         g.modelRandomSeedOption.setValue(seed);
@@ -173,6 +188,7 @@ public final class SyntheticStreamFactory {
         return limit(g, numInstances);
     }
 
+    /** A single LED generator (stationary; see {@link #newLED}), used when num_drifts is 0. */
     public static InstanceStream createLEDDrift(int seed, int numDriftAttrs, int numInstances) {
         if (numDriftAttrs < 0 || numDriftAttrs > 7) {
             throw new IllegalArgumentException("numDriftAttrs must be in [0,7] (LED has 7 relevant attributes)");
@@ -180,6 +196,7 @@ public final class SyntheticStreamFactory {
         return limit(newLED(seed, numDriftAttrs), numInstances);
     }
 
+    /** Hyperplane with 20 attributes, of which {@code numDriftFeatures} drift (localized drift). */
     public static InstanceStream createCustomFeatureDrift(int seed,
                                                           int numDriftFeatures,
                                                           double sigma,
@@ -200,13 +217,14 @@ public final class SyntheticStreamFactory {
 
     // ---- wrappers and helpers ----
 
+    /** Roles of the random sources of a run, for {@link #subSeed}. */
     private static final int SEGMENT = 1, TRANSITION = 2, NOISE = 3, INSTANCES = 4;
 
     /**
-     * Seed of one random source of a run (SplitMix64 of run seed, role, index). Plain offsets such as
-     * {@code seed + k} made run seed 1's segment 2 the same stream as run seed 2's segment 1, and the
-     * noise features reuse the generator's own random sequence; mixed seeds are distinct for every
-     * run seed and role.
+     * Seed of one random source of a run (SplitMix64 of run seed, role, index), so that no two
+     * sources share a random sequence, within a run or across run seeds. Plain offsets would not
+     * do: with {@code seed + k}, run seed 1's segment 2 would be run seed 2's segment 1.
+     * Changing this function changes every synthetic stream.
      */
     static int subSeed(int seed, int role, int index) {
         long z = seed * 0x9E3779B97F4A7C15L + role * 0xD1B54A32D192ED03L + index * 0x94D049BB133111EBL;
@@ -216,6 +234,7 @@ public final class SyntheticStreamFactory {
         return (int) (z >>> 33); // non-negative, as MOA seed options expect
     }
 
+    /** Appends {@code nNoise} irrelevant uniform features, drawn from their own sub-seed. */
     public static InstanceStream addNoiseFeatures(InstanceStream stream, int nNoise, int seed) {
         if (nNoise < 0 || nNoise > 1000) {
             throw new IllegalArgumentException("nNoise must be in [0, 1000]");
@@ -224,6 +243,7 @@ public final class SyntheticStreamFactory {
         return new NoiseAugmentedStream(stream, nNoise, subSeed(seed, NOISE, 0));
     }
 
+    /** SEA concept {@code function} (1..4) with 10% label noise and unbalanced classes. */
     private static SEAGenerator newSEA(int seed, int function) {
         SEAGenerator g = new SEAGenerator();
         g.instanceRandomSeedOption.setValue(seed);
@@ -256,6 +276,10 @@ public final class SyntheticStreamFactory {
         return s;
     }
 
+    /**
+     * Drift from {@code a} to {@code b} centred at {@code position} (counted in rows drawn from this
+     * stream); {@code width} 1 is abrupt. The seed drives the choice between a and b in the mix.
+     */
     private static ConceptDriftStream newDrift(InstanceStream a, InstanceStream b,
                                                int position, int width, int seed) {
         ConceptDriftStream d = new ConceptDriftStream();
@@ -267,6 +291,7 @@ public final class SyntheticStreamFactory {
         return d;
     }
 
+    /** Caps the stream at numInstances rows; numInstances <= 0 means no cap. */
     private static InstanceStream limit(InstanceStream s, int numInstances) {
         if (numInstances <= 0) return s;
         return new LimitedStream(s, numInstances);
