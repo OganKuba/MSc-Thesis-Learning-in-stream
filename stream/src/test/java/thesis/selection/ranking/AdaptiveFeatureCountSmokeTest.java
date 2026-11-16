@@ -13,7 +13,7 @@ public class AdaptiveFeatureCountSmokeTest {
 
     public static void main(String[] args) {
         int d = 6, bins = 8, classes = 2, n = 4000;
-        InformationGainRanker r = new InformationGainRanker(d, bins, classes);
+        int[][][] cnt = new int[d][bins][classes];
         Random rng = new Random(1);
         for (int i = 0; i < n; i++) {
             int y = rng.nextInt(2);
@@ -26,16 +26,16 @@ public class AdaptiveFeatureCountSmokeTest {
                     : (rng.nextDouble() < 0.8 ? 4 + rng.nextInt(4) : rng.nextInt(4));
             // features 2..5: pure noise, independent of class
             for (int f = 2; f < d; f++) x[f] = rng.nextInt(bins);
-            r.update(x, y);
+            for (int f = 0; f < d; f++) cnt[f][x[f]][y]++;
         }
 
-        double[] p = new double[d];   // the G-test on the same table, unmerged
+        double[] p = new double[d];   // the G-test on each feature's table, unmerged
+        InformationGainRanker r = new InformationGainRanker(d, bins, classes);
         for (int f = 0; f < d; f++) {
             int[] tot = new int[bins];
-            int[][] cell = new int[bins][classes];
-            for (int b = 0; b < bins; b++)
-                for (int c = 0; c < classes; c++) { cell[b][c] = (int) r.joint[f][b][c]; tot[b] += cell[b][c]; }
-            p[f] = AdaptiveFeatureCount.gTestPValue(tot, cell, bins, 200);
+            for (int b = 0; b < bins; b++) for (int c = 0; c < classes; c++) tot[b] += cnt[f][b][c];
+            p[f] = AdaptiveFeatureCount.gTestPValue(tot, cnt[f], bins, 200);
+            r.setFeatureCounts(f, cnt[f]);
         }
         double[] ig = r.getFeatureScores();
         System.out.println("IG scores : " + fmt(ig));

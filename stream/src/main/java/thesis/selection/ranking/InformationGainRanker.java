@@ -1,20 +1,81 @@
 package thesis.selection.ranking;
 
-/** Scores each feature by information gain IG = H(Y) - H(Y | X), in bits, on its bins. */
-public class InformationGainRanker extends AbstractFrequencyRanker {
+import java.util.Arrays;
 
+/**
+ * Information gain IG = H(Y) - H(Y | X), in bits, of each feature from its (bin, class) counts,
+ * e.g. the counts the PiD discretiser keeps under its current bins. Used as component A of the
+ * DA importance; the S1-S4 selection itself uses the G-test ({@link AdaptiveFeatureCount}).
+ */
+public class InformationGainRanker {
+
+    /** Samples per feature before {@link #isReady} holds. */
+    private static final int MIN_SAMPLES_READY = 50;
     private static final double LOG2 = Math.log(2.0);
 
+    private final int numFeatures;
+    private final int numBins;
+    private final int numClasses;
+
+    private final double[][][] joint;                  // [feature][bin][class]
+    private final double[][] featureBinTotals;         // [feature][bin]
+    private final double[] featureTotals;              // [feature]
+    private final double[][] featureClassMarginals;    // [feature][class]
+
     public InformationGainRanker(int numFeatures, int numBins, int numClasses) {
-        super(numFeatures, numBins, numClasses);
+        if (numFeatures < 1) throw new IllegalArgumentException("numFeatures must be >= 1");
+        if (numBins < 2) throw new IllegalArgumentException("numBins must be >= 2");
+        if (numClasses < 2) throw new IllegalArgumentException("numClasses must be >= 2");
+        this.numFeatures = numFeatures;
+        this.numBins = numBins;
+        this.numClasses = numClasses;
+        this.joint = new double[numFeatures][numBins][numClasses];
+        this.featureBinTotals = new double[numFeatures][numBins];
+        this.featureTotals = new double[numFeatures];
+        this.featureClassMarginals = new double[numFeatures][numClasses];
     }
 
-    /** IG of one feature; uses only rows with a known bin for it, and is never negative. */
-    @Override
-    protected double score(int featureIdx) {
-        double n = featureTotal(featureIdx);
+    /** Replaces one feature's table with {@code binClassCounts[bin][class]}. */
+    public void setFeatureCounts(int featureIdx, int[][] binClassCounts) {
+        if (binClassCounts == null || binClassCounts.length != numBins)
+            throw new IllegalArgumentException("expected " + numBins + " bins");
+        for (int b = 0; b < numBins; b++) Arrays.fill(joint[featureIdx][b], 0.0);
+        Arrays.fill(featureBinTotals[featureIdx], 0.0);
+        featureTotals[featureIdx] = 0.0;
+        Arrays.fill(featureClassMarginals[featureIdx], 0.0);
+        for (int b = 0; b < numBins; b++) {
+            if (binClassCounts[b].length != numClasses)
+                throw new IllegalArgumentException("expected " + numClasses + " classes in bin " + b);
+            for (int c = 0; c < numClasses; c++) {
+                double v = binClassCounts[b][c];
+                joint[featureIdx][b][c] = v;
+                featureBinTotals[featureIdx][b] += v;
+                featureClassMarginals[featureIdx][c] += v;
+                featureTotals[featureIdx] += v;
+            }
+        }
+    }
+
+    /** True once every feature has at least 50 samples. */
+    public boolean isReady() {
+        for (int f = 0; f < numFeatures; f++) {
+            if (featureTotals[f] < MIN_SAMPLES_READY) return false;
+        }
+        return true;
+    }
+
+    /** One IG score per feature, in bits; higher means more informative about the class. */
+    public double[] getFeatureScores() {
+        double[] scores = new double[numFeatures];
+        for (int f = 0; f < numFeatures; f++) scores[f] = score(f);
+        return scores;
+    }
+
+    /** IG of one feature; 0 without samples, never negative. */
+    private double score(int featureIdx) {
+        double n = featureTotals[featureIdx];
         if (n <= 0.0) return 0.0;
-        double[] cm = classMarginal(featureIdx);
+        double[] cm = featureClassMarginals[featureIdx];
 
         double hY = 0.0;
         double invN = 1.0 / n;

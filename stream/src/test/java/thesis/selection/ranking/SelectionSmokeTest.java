@@ -3,6 +3,7 @@ package thesis.selection.ranking;
 import java.util.Arrays;
 import java.util.Random;
 
+/** InformationGainRanker: IG from (bin, class) counts. */
 public class SelectionSmokeTest {
 
     private static int passed = 0;
@@ -10,28 +11,15 @@ public class SelectionSmokeTest {
 
     public static void main(String[] args) {
         System.out.println("=".repeat(70));
-        System.out.println("SELECTION (FILTER RANKER) SMOKE TESTS");
+        System.out.println("INFORMATION GAIN RANKER SMOKE TESTS");
         System.out.println("=".repeat(70));
 
-        testUpdateAccumulatesCounts();
-        testUpdateRejectsBadShape();
-        testUpdateRejectsBadClassLabel();
-        testUpdateSkipsUnknownBinPerFeature();
-        testUpdateSkipsOutOfRangeBinPerFeature();
-        testIsReadyTransitions();
-
-        testIgZeroForUninformativeFeature();
-        testIgHigherForInformativeFeature();
-        testIgRanksInformativeFirst();
-
-        testSelectTopKDeterministicOnTies();
-        testSelectTopKHonorsPreferredOrder();
-        testSelectTopKRejectsBadK();
-
-
-        testRareClassDoesNotBreakRanker();
+        testKnownValues();
+        testNoiseNearZeroInformativeHigh();
         testEmptyBinsDoNotInflateScore();
-        testSetFeatureCountsMatchesRowUpdates();
+        testRareClassStaysFinite();
+        testIsReadyAtFiftySamples();
+        testSetFeatureCountsReplacesAndValidates();
 
         System.out.println("=".repeat(70));
         System.out.printf("RESULT: %d passed, %d failed%n", passed, failed);
@@ -39,182 +27,75 @@ public class SelectionSmokeTest {
         if (failed > 0) System.exit(1);
     }
 
-    private static FilterRanker[] allRankers(int F, int B, int K) {
-        return new FilterRanker[]{
-                new InformationGainRanker(F, B, K)
-        };
-    }
+    /** Counts [bin][class] of n samples drawn by {@code binOf(class, rnd)}. */
+    interface BinOf { int bin(int cls, Random r); }
 
-    private static int binFromGaussian(double v, int B) {
-        int b = (int) Math.floor((v + 3.0) * B / 6.0);
-        if (b < 0) b = 0; if (b >= B) b = B - 1; return b;
-    }
-
-    private static void testUpdateAccumulatesCounts() {
-        InformationGainRanker r = new InformationGainRanker(3, 4, 2);
-        r.update(new int[]{0, 1, 2}, 0);
-        r.update(new int[]{0, 1, 3}, 1);
-        boolean ok = r.featureTotals[0] == 2.0
-                && r.featureBinTotals[0][0] == 2.0
-                && r.featureClassMarginals[0][0] == 1.0
-                && r.featureClassMarginals[0][1] == 1.0;
-        report("update accumulates counts", ok);
-    }
-
-    private static void testUpdateRejectsBadShape() {
-        InformationGainRanker r = new InformationGainRanker(3, 4, 2);
-        boolean threw = false;
-        try { r.update(new int[]{0, 1}, 0); } catch (IllegalArgumentException e) { threw = true; }
-        report("update rejects bad shape", threw);
-    }
-
-    private static void testUpdateRejectsBadClassLabel() {
-        InformationGainRanker r = new InformationGainRanker(3, 4, 2);
-        r.update(new int[]{0, 1, 2}, 5);
-        report("update skips a row with a bad classLabel", r.featureTotals[0] == 0.0);
-    }
-
-    private static void testUpdateSkipsUnknownBinPerFeature() {
-        InformationGainRanker r = new InformationGainRanker(3, 4, 2);
-        r.update(new int[]{0, AbstractFrequencyRanker.UNKNOWN_BIN, 2}, 0);
-        boolean ok = r.featureTotals[0] == 1.0
-                && r.featureTotals[1] == 0.0
-                && r.featureTotals[2] == 1.0;
-        report("UNKNOWN_BIN is skipped per-feature, others still updated", ok);
-    }
-
-    private static void testUpdateSkipsOutOfRangeBinPerFeature() {
-        InformationGainRanker r = new InformationGainRanker(3, 4, 2);
-        r.update(new int[]{0, 99, 2}, 0);
-        boolean ok = r.featureTotals[0] == 1.0
-                && r.featureTotals[1] == 0.0
-                && r.featureTotals[2] == 1.0;
-        report("out-of-range bin skipped per-feature", ok);
-    }
-
-    private static void testIsReadyTransitions() {
-        InformationGainRanker r = new InformationGainRanker(2, 4, 2);   // ready at 50 per feature
-        for (int i = 0; i < 49; i++) r.update(new int[]{i % 4, i % 4}, i % 2);
-        boolean notReady = !r.isReady();
-        for (int i = 0; i < 1; i++) r.update(new int[]{i % 4, i % 4}, i % 2);
-        report("isReady transitions at 50 samples per feature", notReady && r.isReady());
-    }
-
-    private static int[] makeInstance(int B, int F, int cls, int informativeIdx, Random r) {
-        int[] x = new int[F];
-        for (int i = 0; i < F; i++) x[i] = r.nextInt(B);
-        x[informativeIdx] = (cls == 0) ? r.nextInt(B / 2) : (B / 2 + r.nextInt(B - B / 2));
-        return x;
-    }
-
-    private static void testIgZeroForUninformativeFeature() {
-        InformationGainRanker r = new InformationGainRanker(2, 4, 2);
-        Random rnd = new Random(1);
-        for (int i = 0; i < 5000; i++) {
-            int cls = rnd.nextInt(2);
-            r.update(new int[]{rnd.nextInt(4), rnd.nextInt(4)}, cls);
+    private static int[][] counts(int bins, int classes, int n, long seed, BinOf binOf, double[] classP) {
+        Random r = new Random(seed);
+        int[][] c = new int[bins][classes];
+        for (int i = 0; i < n; i++) {
+            double u = r.nextDouble();
+            int cls = 0;
+            double acc = classP[0];
+            while (u > acc && cls < classes - 1) acc += classP[++cls];
+            c[binOf.bin(cls, r)][cls]++;
         }
+        return c;
+    }
+
+    private static void testKnownValues() {
+        InformationGainRanker r = new InformationGainRanker(2, 2, 2);
+        r.setFeatureCounts(0, new int[][]{{50, 0}, {0, 50}});    // the bin decides the class: 1 bit
+        r.setFeatureCounts(1, new int[][]{{25, 25}, {25, 25}});  // independent: 0 bits
         double[] s = r.getFeatureScores();
-        report("IG ~ 0 for both noise features (s=" + Arrays.toString(s) + ")",
-                s[0] < 0.02 && s[1] < 0.02);
+        report("IG = 1 bit for a perfect split, 0 for independence (s=" + Arrays.toString(s) + ")",
+                Math.abs(s[0] - 1.0) < 1e-12 && s[1] == 0.0);
     }
 
-    private static void testIgHigherForInformativeFeature() {
+    private static void testNoiseNearZeroInformativeHigh() {
         InformationGainRanker r = new InformationGainRanker(2, 4, 2);
-        Random rnd = new Random(2);
-        for (int i = 0; i < 5000; i++) {
-            int cls = rnd.nextInt(2);
-            int informative = (cls == 0) ? rnd.nextInt(2) : 2 + rnd.nextInt(2);
-            r.update(new int[]{informative, rnd.nextInt(4)}, cls);
-        }
+        double[] half = {0.5, 0.5};
+        r.setFeatureCounts(0, counts(4, 2, 5000, 1, (c, rnd) -> c == 0 ? rnd.nextInt(2) : 2 + rnd.nextInt(2), half));
+        r.setFeatureCounts(1, counts(4, 2, 5000, 2, (c, rnd) -> rnd.nextInt(4), half));
         double[] s = r.getFeatureScores();
-        report("IG higher for informative feature (s=" + Arrays.toString(s) + ")",
-                s[0] > s[1] + 0.3);
-    }
-
-    private static void testIgRanksInformativeFirst() {
-        int F = 5;
-        InformationGainRanker r = new InformationGainRanker(F, 6, 2);
-        Random rnd = new Random(3);
-        for (int i = 0; i < 5000; i++) {
-            int cls = rnd.nextInt(2);
-            r.update(makeInstance(6, F, cls, 3, rnd), cls);
-        }
-        int[] top = r.selectTopK(1);
-        report("IG selects feature 3 as top-1 (got=" + top[0] + ")", top[0] == 3);
-    }
-
-    private static void testSelectTopKDeterministicOnTies() {
-        InformationGainRanker r = new InformationGainRanker(5, 4, 2);
-        int[] a = r.selectTopK(3);
-        int[] b = r.selectTopK(3);
-        report("selectTopK deterministic on all-zero scores (a=" + Arrays.toString(a) +
-                ", b=" + Arrays.toString(b) + ")", Arrays.equals(a, b));
-    }
-
-    private static void testSelectTopKHonorsPreferredOrder() {
-        InformationGainRanker r = new InformationGainRanker(5, 4, 2);
-        int[] preferred = new int[]{4, 3, 2, 1, 0};
-        int[] sel = r.selectTopK(3, preferred, 0.0);
-        report("selectTopK honors preferredOrder on ties (got=" + Arrays.toString(sel) + ")",
-                sel[0] == 4 && sel[1] == 3 && sel[2] == 2);
-    }
-
-    private static void testSelectTopKRejectsBadK() {
-        InformationGainRanker r = new InformationGainRanker(3, 4, 2);
-        boolean t1 = false, t2 = false;
-        try { r.selectTopK(0); } catch (IllegalArgumentException e) { t1 = true; }
-        try { r.selectTopK(4); } catch (IllegalArgumentException e) { t2 = true; }
-        report("selectTopK rejects bad k", t1 && t2);
-    }
-
-
-    private static void testRareClassDoesNotBreakRanker() {
-        for (FilterRanker r : allRankers(3, 4, 3)) {
-            Random rnd = new Random(13);
-            for (int i = 0; i < 5000; i++) {
-                int cls = (rnd.nextInt(100) < 1) ? 2 : rnd.nextInt(2);
-                int[] x = new int[]{rnd.nextInt(4), rnd.nextInt(4), rnd.nextInt(4)};
-                x[0] = (cls == 0) ? 0 : (cls == 1 ? 3 : 1);
-                r.update(x, cls);
-            }
-            double[] s = r.getFeatureScores();
-            boolean finite = true;
-            for (double v : s) if (Double.isNaN(v) || Double.isInfinite(v) || v < 0.0) finite = false;
-            report("IG handles rare class without NaN/Inf (s=" + Arrays.toString(s) + ")", finite);
-        }
+        report("IG high for an informative feature, ~0 for noise (s=" + Arrays.toString(s) + ")",
+                s[0] > 0.9 && s[1] < 0.02);
     }
 
     private static void testEmptyBinsDoNotInflateScore() {
-        for (FilterRanker r : allRankers(2, 8, 2)) {
-            Random rnd = new Random(14);
-            for (int i = 0; i < 2000; i++) {
-                int cls = rnd.nextInt(2);
-                int[] x = new int[]{cls == 0 ? 0 : 7, rnd.nextInt(2)};
-                r.update(x, cls);
-            }
-            double[] s = r.getFeatureScores();
-            report("IG informative > noise even with many empty bins (s=" + Arrays.toString(s) + ")",
-                    s[0] > s[1] + 0.05);
-        }
+        InformationGainRanker r = new InformationGainRanker(2, 8, 2);
+        double[] half = {0.5, 0.5};
+        r.setFeatureCounts(0, counts(8, 2, 2000, 3, (c, rnd) -> c == 0 ? 0 : 7, half));
+        r.setFeatureCounts(1, counts(8, 2, 2000, 4, (c, rnd) -> rnd.nextInt(2), half));
+        double[] s = r.getFeatureScores();
+        report("empty bins do not inflate IG (s=" + Arrays.toString(s) + ")", s[0] > s[1] + 0.05);
     }
 
-    private static void testSetFeatureCountsMatchesRowUpdates() {
-        int F = 2, B = 4, K = 2;
-        InformationGainRanker rows = new InformationGainRanker(F, B, K);
-        int[][][] counts = new int[F][B][K];
-        Random r = new Random(41);
-        for (int i = 0; i < 500; i++) {
-            int y = r.nextInt(K);
-            int[] bins = {y == 0 ? r.nextInt(2) : 2 + r.nextInt(2), r.nextInt(B)};
-            rows.update(bins, y);
-            for (int f = 0; f < F; f++) counts[f][bins[f]][y]++;
-        }
-        InformationGainRanker table = new InformationGainRanker(F, B, K);
-        for (int f = 0; f < F; f++) table.setFeatureCounts(f, counts[f]);
-        double[] a = rows.getFeatureScores(), b = table.getFeatureScores();
-        report("setFeatureCounts gives the same IG as row updates",
-                table.isReady() && Math.abs(a[0] - b[0]) < 1e-12 && Math.abs(a[1] - b[1]) < 1e-12);
+    private static void testRareClassStaysFinite() {
+        InformationGainRanker r = new InformationGainRanker(1, 4, 3);
+        r.setFeatureCounts(0, counts(4, 3, 5000, 5, (c, rnd) -> c == 0 ? 0 : (c == 1 ? 3 : 1), new double[]{0.495, 0.495, 0.01}));
+        double v = r.getFeatureScores()[0];
+        report("a rare class gives a finite, non-negative IG (s=" + v + ")", Double.isFinite(v) && v >= 0.0);
+    }
+
+    private static void testIsReadyAtFiftySamples() {
+        InformationGainRanker r = new InformationGainRanker(2, 2, 2);
+        r.setFeatureCounts(0, new int[][]{{25, 25}, {0, 0}});
+        r.setFeatureCounts(1, new int[][]{{24, 25}, {0, 0}});
+        boolean before = r.isReady();
+        r.setFeatureCounts(1, new int[][]{{25, 25}, {0, 0}});
+        report("isReady once every feature has 50 samples", !before && r.isReady());
+    }
+
+    private static void testSetFeatureCountsReplacesAndValidates() {
+        InformationGainRanker r = new InformationGainRanker(1, 2, 2);
+        r.setFeatureCounts(0, new int[][]{{50, 0}, {0, 50}});
+        r.setFeatureCounts(0, new int[][]{{25, 25}, {25, 25}});   // replaces, does not add
+        boolean replaced = r.getFeatureScores()[0] == 0.0;
+        boolean t1 = false, t2 = false;
+        try { r.setFeatureCounts(0, new int[3][2]); } catch (IllegalArgumentException e) { t1 = true; }
+        try { r.setFeatureCounts(0, new int[2][3]); } catch (IllegalArgumentException e) { t2 = true; }
+        report("setFeatureCounts replaces the table and checks its shape", replaced && t1 && t2);
     }
 
     private static void report(String name, boolean ok) {

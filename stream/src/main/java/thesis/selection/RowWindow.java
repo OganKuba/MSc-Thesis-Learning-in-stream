@@ -21,6 +21,4 @@ final class RowWindow {
         pos = (pos + 1) % rows.length;
         if (count < rows.length) count++;
     }
-
-    int size() { return count; }
 }
