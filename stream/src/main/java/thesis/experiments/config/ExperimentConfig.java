@@ -190,6 +190,12 @@ public final class ExperimentConfig {
                     throw new IllegalArgumentException("variant " + v.name + ": kswin_window must be >= 10");
                 if (!(v.bhQ > 0.0 && v.bhQ < 1.0))
                     throw new IllegalArgumentException("variant " + v.name + ": bh_q must be in (0,1)");
+                if (!(v.countFdrQ > 0.0 && v.countFdrQ < 1.0))
+                    throw new IllegalArgumentException("variant " + v.name + ": count_fdr_q must be in (0,1)");
+                if (v.countMinSamples < 1)
+                    throw new IllegalArgumentException("variant " + v.name + ": count_min_samples must be >= 1");
+                if (v.countKMin < 1)
+                    throw new IllegalArgumentException("variant " + v.name + ": count_k_min must be >= 1");
                 validateDetector(v);
             }
         }
