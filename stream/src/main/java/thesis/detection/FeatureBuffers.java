@@ -59,9 +59,4 @@ public class FeatureBuffers {
         }
         return out;
     }
-
-    public void reset() {
-        head = 0;
-        size = 0;
-    }
 }

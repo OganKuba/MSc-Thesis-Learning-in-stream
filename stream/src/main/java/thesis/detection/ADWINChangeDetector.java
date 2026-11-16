@@ -1,23 +1,14 @@
 package thesis.detection;
 
-import lombok.Getter;
 import moa.classifiers.core.driftdetection.ADWIN;
 
-import java.util.Locale;
-
-/** MOA's ADWIN (Bifet and Gavaldà, 2007) as a {@link DriftDetector}; it has no warning zone. */
+/** MOA's ADWIN (Bifet and Gavaldà, 2007) as a {@link DriftDetector}. */
 public class ADWINChangeDetector implements DriftDetector {
 
-    @Getter
     private final double delta;
 
     private ADWIN adwin;
     private boolean changeDetected;
-
-    /** ADWIN with MOA's default confidence delta = 0.002. */
-    public ADWINChangeDetector() {
-        this(0.002);
-    }
 
     /** @param delta confidence of the cut test, in (0, 1); smaller means fewer, later alarms */
     public ADWINChangeDetector(double delta) {
@@ -41,27 +32,8 @@ public class ADWINChangeDetector implements DriftDetector {
     }
 
     @Override
-    public boolean isWarningDetected() {
-        return false;
-    }
-
-    @Override
-    public double getEstimation() {
-        return adwin.getEstimation();
-    }
-
-    @Override
     public void reset() {
         this.adwin = new ADWIN(delta);
         this.changeDetected = false;
-    }
-
-    public long getWindowLength() {
-        return (long) adwin.getWidth();
-    }
-
-    @Override
-    public String name() {
-        return String.format(Locale.ROOT, "ADWIN(delta=%.6f)", delta);
     }
 }

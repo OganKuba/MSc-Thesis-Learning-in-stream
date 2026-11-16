@@ -28,16 +28,14 @@ public class TwoLevelDriftDetector {
 
     /** HDDM warning confidence; the drift confidence (level1Delta) must not exceed it. */
     public static final double HDDM_WARNING_CONFIDENCE = 0.01;
+    /** HDDM_W weight of the newest value (MOA's default). */
+    public static final double HDDM_W_LAMBDA = 0.05;
 
     /** Detector settings; fields are set directly before construction. */
     public static final class Config {
         public Level1Type level1Type = Level1Type.ADWIN;
         /** ADWIN delta or HDDM drift confidence; DDM uses MOA's defaults and ignores it. */
         public double level1Delta = 0.002;
-        /** HDDM warning confidence. */
-        public double level1AlphaW = HDDM_WARNING_CONFIDENCE;
-        /** HDDM_W weight of the newest value. */
-        public double level1Lambda = 0.05;
         public int numFeatures;
         /** Rows in the pre- and post-drift windows; also the alarm delay after Level 1. */
         public int kswinWindowSize = 200;
@@ -49,7 +47,7 @@ public class TwoLevelDriftDetector {
         }
     }
 
-    @Getter private final Config config;
+    private final Config config;
     private final DriftDetector level1;
     private final FeatureBuffers buffers;
     private final PerFeatureKSWIN level2;
@@ -60,11 +58,8 @@ public class TwoLevelDriftDetector {
 
     private boolean lastGlobalDrift;
     private Set<Integer> lastDriftingFeatures = Collections.emptySet();
-    private final double[] lastPValues;
     private final double[] lastStatistics;
-    @Getter private long updateCount;
     @Getter private long globalAlarms;
-    @Getter private long localizedAlarms;
 
     public TwoLevelDriftDetector(Config cfg) {
         if (cfg == null) throw new IllegalArgumentException("cfg must not be null");
@@ -78,16 +73,14 @@ public class TwoLevelDriftDetector {
         this.level1 = buildLevel1(cfg);
         this.buffers = new FeatureBuffers(cfg.numFeatures, cfg.kswinWindowSize);
         this.level2 = new PerFeatureKSWIN(cfg.numFeatures, cfg.bhQ);
-        this.lastPValues = new double[cfg.numFeatures];
-        Arrays.fill(this.lastPValues, 1.0);
         this.lastStatistics = new double[cfg.numFeatures];
     }
 
     private static DriftDetector buildLevel1(Config cfg) {
         switch (cfg.level1Type) {
             case ADWIN:  return new ADWINChangeDetector(cfg.level1Delta);
-            case HDDM_A: return HDDMChangeDetector.ofA(cfg.level1Delta, cfg.level1AlphaW);
-            case HDDM_W: return HDDMChangeDetector.ofW(cfg.level1Delta, cfg.level1AlphaW, cfg.level1Lambda);
+            case HDDM_A: return HDDMChangeDetector.ofA(cfg.level1Delta, HDDM_WARNING_CONFIDENCE);
+            case HDDM_W: return HDDMChangeDetector.ofW(cfg.level1Delta, HDDM_WARNING_CONFIDENCE, HDDM_W_LAMBDA);
             case DDM:    return new DDMChangeDetector();
             default: throw new IllegalStateException("unknown Level1Type: " + cfg.level1Type);
         }
@@ -118,7 +111,6 @@ public class TwoLevelDriftDetector {
                     "expected " + config.numFeatures + " features, got " +
                             (featureValues == null ? "null" : featureValues.length));
         }
-        updateCount++;
         buffers.push(featureValues);
         lastGlobalDrift = false;
         lastDriftingFeatures = Collections.emptySet();
@@ -148,19 +140,15 @@ public class TwoLevelDriftDetector {
     /**
      * Runs the per-feature tests on the reference and post windows. If the Level 1 alarm came
      * before the rolling window was full there is no reference: no feature is localized and the
-     * p-values / statistics read as "no change" (1 and 0), not as those of an earlier alarm.
+     * statistics read as "no change" (0), not as those of an earlier alarm.
      */
     private void runLevel2Localization(double[][] post) {
         if (reference == null) {
-            Arrays.fill(lastPValues, 1.0);
             Arrays.fill(lastStatistics, 0.0);
             return;
         }
-        Set<Integer> drifting = level2.testWindows(reference, post);
-        System.arraycopy(level2.getLastPValues(), 0, lastPValues, 0, lastPValues.length);
+        lastDriftingFeatures = level2.testWindows(reference, post);
         System.arraycopy(level2.getLastStatistics(), 0, lastStatistics, 0, lastStatistics.length);
-        lastDriftingFeatures = drifting;
-        if (!drifting.isEmpty()) localizedAlarms++;
     }
 
     /** True if the last {@link #update} raised a global (Level 2 confirmed) alarm. */
@@ -173,29 +161,8 @@ public class TwoLevelDriftDetector {
                 : new LinkedHashSet<>(lastDriftingFeatures);
     }
 
-    /** A copy of the per-feature KS p-values of the last Level 2 test (1.0 before any test). */
-    public double[] getLastPValues() {
-        return lastPValues.clone();
-    }
-
     /** A copy of the per-feature KS statistics D of the last Level 2 test (0 before any test). */
     public double[] getLastStatistics() {
         return lastStatistics.clone();
-    }
-
-    /** Clears all windows, counters and the Level 1 detector. */
-    public void reset() {
-        level1.reset();
-        buffers.reset();
-        Arrays.fill(lastPValues, 1.0);
-        Arrays.fill(lastStatistics, 0.0);
-        lastGlobalDrift = false;
-        lastDriftingFeatures = Collections.emptySet();
-        updateCount = 0;
-        globalAlarms = 0;
-        localizedAlarms = 0;
-        collectingPost = false;
-        postCount = 0;
-        reference = null;
     }
 }

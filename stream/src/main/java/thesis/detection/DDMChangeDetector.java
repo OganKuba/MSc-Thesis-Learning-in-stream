@@ -2,8 +2,6 @@ package thesis.detection;
 
 import moa.classifiers.core.driftdetection.DDM;
 
-import java.util.Locale;
-
 /** MOA's DDM (Gama et al., 2004) on the 0/1 prediction-error stream, with MOA's default levels. */
 public class DDMChangeDetector implements DriftDetector {
 
@@ -12,7 +10,6 @@ public class DDMChangeDetector implements DriftDetector {
     private final double driftLevel;
 
     private DDM detector;
-    private long inputs;
 
     /** MOA defaults: at least 30 values, warning at 2 sigma, drift at 3 sigma. */
     public DDMChangeDetector() {
@@ -47,23 +44,13 @@ public class DDMChangeDetector implements DriftDetector {
     public void update(double value) {
         if (!Double.isFinite(value)) return;
         detector.input(value);
-        inputs++;
     }
 
-    @Override public boolean isChangeDetected()  { return detector.getChange(); }
-    @Override public boolean isWarningDetected() { return detector.getWarningZone(); }
-    @Override public double  getEstimation()     { return detector.getEstimation(); }
-    @Override public long    getInputCount()     { return inputs; }
+    @Override public boolean isChangeDetected() { return detector.getChange(); }
 
-    /** Rebuilds the MOA detector; the input count is kept. */
+    /** Rebuilds the MOA detector. */
     @Override
     public void reset() {
         this.detector = build();
-    }
-
-    @Override
-    public String name() {
-        return String.format(Locale.ROOT, "DDM(min=%d, warning=%.1f, drift=%.1f)",
-                minInstances, warningLevel, driftLevel);
     }
 }

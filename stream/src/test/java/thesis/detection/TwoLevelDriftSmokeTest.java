@@ -18,7 +18,6 @@ public class TwoLevelDriftSmokeTest {
         testIgnoresNonDriftingFeatures();
         testCooldownLimitsConsecutiveAlarms();
         testPrefillGivesEarlyAlarmAReference();
-        testResetClearsState();
         testRejectsBadInputs();
         testHddmAVariantWorks();
         testRepeatedDriftsAreLocalizedConsistently();
@@ -34,7 +33,6 @@ public class TwoLevelDriftSmokeTest {
         TwoLevelDriftDetector.Config cfg = new TwoLevelDriftDetector.Config(F);
         cfg.level1Type = type;
         cfg.level1Delta = 0.002;
-        cfg.level1AlphaW = 0.01;
         cfg.kswinWindowSize = 150;
         cfg.bhQ = 0.10;
         return new TwoLevelDriftDetector(cfg);
@@ -134,20 +132,6 @@ public class TwoLevelDriftSmokeTest {
         report("prefill: early alarm is localized (got " + got + ")", got != null && got.contains(1));
     }
 
-    private static void testResetClearsState() {
-        int F = 4;
-        TwoLevelDriftDetector det = build(F, TwoLevelDriftDetector.Level1Type.ADWIN);
-        Random r = new Random(14);
-        double[] means = new double[F];
-        for (int t = 0; t < 500; t++) det.update(0.0, gauss(r, F, means));
-        det.reset();
-        boolean ok = det.getUpdateCount() == 0
-                && det.getGlobalAlarms() == 0
-                && det.getDriftingFeatureIndices().isEmpty()
-                && !det.isGlobalDriftDetected();
-        report("reset clears state", ok);
-    }
-
     private static void testRejectsBadInputs() {
         boolean t1 = false, t2 = false, t3 = false;
         try { new TwoLevelDriftDetector(null); } catch (IllegalArgumentException e) { t1 = true; }
@@ -196,9 +180,12 @@ public class TwoLevelDriftSmokeTest {
         double[] means = new double[F];
         for (int t = 0; t < 1500; t++) det.update(r.nextDouble() < 0.10 ? 1.0 : 0.0, gauss(r, F, means));
         means[0] = 5.0;
-        for (int t = 0; t < 3000; t++) det.update(r.nextDouble() < 0.55 ? 1.0 : 0.0, gauss(r, F, means));
-        long g = det.getGlobalAlarms();
-        long l = det.getLocalizedAlarms();
+        long g = 0, l = 0;
+        for (int t = 0; t < 3000; t++) {
+            det.update(r.nextDouble() < 0.55 ? 1.0 : 0.0, gauss(r, F, means));
+            if (det.isGlobalDriftDetected()) g++;
+            if (!det.getDriftingFeatureIndices().isEmpty()) l++;
+        }
         report("localized <= global alarms (g=" + g + ", l=" + l + ")", l <= g && g >= 1);
     }
 

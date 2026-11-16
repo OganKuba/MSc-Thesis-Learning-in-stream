@@ -60,10 +60,14 @@ public class DetectionSmokeTest {
 
     private static void testAdwinResetClearsState() {
         ADWINChangeDetector d = new ADWINChangeDetector(0.002);
-        for (int i = 0; i < 500; i++) d.update(1.0);
+        for (int i = 0; i < 500; i++) d.update(0.0);
         d.reset();
-        boolean ok = !d.isChangeDetected() && d.getWindowLength() == 0;
-        report("ADWIN reset clears state", ok);
+        int detections = 0;   // without the reset the jump 0 -> 1 would be detected
+        for (int i = 0; i < 500; i++) {
+            d.update(1.0);
+            if (d.isChangeDetected()) detections++;
+        }
+        report("ADWIN reset clears state (detections after reset " + detections + ")", detections == 0);
     }
 
     private static void testAdwinRejectsBadDelta() {
