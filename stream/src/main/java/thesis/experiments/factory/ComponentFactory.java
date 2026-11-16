@@ -75,8 +75,7 @@ public final class ComponentFactory {
         return switch (v.selector.toUpperCase(Locale.ROOT)) {
             case "NONE", "NO_FS", "ALL" -> new NoFeatureSelection(d);
             case "S1" -> new StaticFeatureSelector(d, numClasses, pid, count);
-            case "S2" -> new AlarmTriggeredSelector(d, numClasses, v.wPostDrift, pid,
-                    AlarmTriggeredSelector.DEFAULT_DRIFT_DECAY, count);
+            case "S2" -> new AlarmTriggeredSelector(d, numClasses, v.wPostDrift, pid, count);
             case "S3" -> new PeriodicSelector(d, numClasses, v.periodicInterval, pid, count);
             case "S4" -> new DriftAwareSelector(d, numClasses, v.periodicInterval, v.wPostDrift, pid,
                     DriftAwareSelector.DEFAULT_DRIFT_DECAY, count);

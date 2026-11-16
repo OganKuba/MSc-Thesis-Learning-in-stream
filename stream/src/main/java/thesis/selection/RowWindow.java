@@ -25,6 +25,13 @@ final class RowWindow {
         if (count < rows.length) count++;
     }
 
+    void clear() {
+        pos = 0;
+        count = 0;
+    }
+
+    int size() { return count; }
+
     /**
      * Counts the stored rows of one feature in the discretiser's current Layer-1 grid:
      * {@code [bin][class]}, non-finite values skipped; null while the feature is in warm-up.

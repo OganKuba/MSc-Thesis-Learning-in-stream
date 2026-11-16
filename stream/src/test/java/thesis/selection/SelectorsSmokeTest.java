@@ -68,7 +68,7 @@ public class SelectorsSmokeTest {
 
     static StaticFeatureSelector s1() { return new StaticFeatureSelector(D, C, pid(), count()); }
     static AlarmTriggeredSelector s2() {
-        return new AlarmTriggeredSelector(D, C, W_POST, pid(), AlarmTriggeredSelector.DEFAULT_DRIFT_DECAY, count());
+        return new AlarmTriggeredSelector(D, C, W_POST, pid(), count());
     }
     static PeriodicSelector s3() { return new PeriodicSelector(D, C, PERIOD, pid(), count()); }
     static DriftAwareSelector s4() {
@@ -110,6 +110,12 @@ public class SelectorsSmokeTest {
         return true;
     }
 
+    static int overlap(int[] sel, int[] other) {
+        int n = 0;
+        for (int o : other) if (Arrays.stream(sel).anyMatch(s -> s == o)) n++;
+        return n;
+    }
+
     static boolean throwsAny(Runnable r) {
         try { r.run(); return false; } catch (RuntimeException e) { return true; }
     }
@@ -131,8 +137,7 @@ public class SelectorsSmokeTest {
                 && throwsAny(() -> new StaticFeatureSelector(D, C, null, count()))
                 && throwsAny(() -> new StaticFeatureSelector(D, C, pid(), null))
                 && throwsAny(() -> new StaticFeatureSelector(D + 1, C, pid(), count()))
-                && throwsAny(() -> new AlarmTriggeredSelector(D, C, 10, pid(), 0.05, count()))
-                && throwsAny(() -> new AlarmTriggeredSelector(D, C, W_POST, pid(), 0.0, count()))
+                && throwsAny(() -> new AlarmTriggeredSelector(D, C, 10, pid(), count()))
                 && throwsAny(() -> new PeriodicSelector(D, C, 50, pid(), count()))
                 && throwsAny(() -> new DriftAwareSelector(D, C, PERIOD, 10, pid(), 0.05, count()));
         report("constructors reject bad arguments", ok);
@@ -198,9 +203,10 @@ public class SelectorsSmokeTest {
         AlarmTriggeredSelector s = initialized(s2(), 8);
         List<Integer> changes = run(s, 9, Set.of());
         int[ ] fin = s.getSelectedFeatures();
-        report("S2 re-selects once, W rows after the alarm, and takes the new features (changes "
+        // Hysteresis may keep one old (now noise) feature that passes BH at 2q by chance.
+        report("S2 re-selects once, on the W rows after the alarm: new features in, old ones out (changes "
                         + changes + ", final " + Arrays.toString(fin) + ")",
-                changes.equals(List.of(DRIFT_AT + W_POST - 1)) && containsAll(fin, AFTER));
+                changes.equals(List.of(DRIFT_AT + W_POST - 1)) && containsAll(fin, AFTER) && overlap(fin, BEFORE) <= 1);
     }
 
     private static void testS3ChangesOnlyAtPeriodBoundaries() {
