@@ -69,11 +69,6 @@ public class PiDDiscretizer {
         return out;
     }
 
-    /** Decays one feature's counts (see {@link FeatureDiscretizer#softReset}). */
-    public void softResetFeature(int featureIndex, double decay) {
-        features[featureIndex].softReset(decay);
-    }
-
     /** True once every feature has finished its warm-up. */
     public boolean isReady() {
         for (FeatureDiscretizer f : features) if (!f.isReady()) return false;

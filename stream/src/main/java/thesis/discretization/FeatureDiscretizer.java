@@ -118,19 +118,6 @@ public class FeatureDiscretizer {
         updatesSinceRecompute = 0;
     }
 
-    /**
-     * Multiplies the Layer 1 counts by {@code decay}, keeping the range, and re-merges Layer 2
-     * at once from the decayed counts. The next merge, which also sees post-alarm rows, comes
-     * {@code recomputeEvery} updates later. Used on a drift alarm so that post-drift values
-     * outweigh the old ones in the counts.
-     */
-    public void softReset(double decay) {
-        if (!ready) return;
-        if (!(decay > 0.0 && decay < 1.0)) throw new IllegalArgumentException("decay in (0,1)");
-        l1.decay(decay);
-        recomputeLayer2();
-    }
-
     /** Value counts per Layer 2 bin and class, {@code [bin][class]} (all zero during warm-up). */
     public int[][] l2ClassCounts() {
         int[][] out = new int[b2][numClasses];

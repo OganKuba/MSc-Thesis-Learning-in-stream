@@ -21,8 +21,6 @@ public class DiscretizationSmokeTest {
         testLayer1HistogramRejectsBadParams();
         testLayer1HistogramCountsOutOfRangeInEdgeBins();
         testLayer1HistogramRebinPreservesTotal();
-        testLayer1HistogramDecayShrinksCounts();
-        testLayer1HistogramDecayKeepsBinAndClassCountsConsistent();
 
         testLayer2MergerReducesToB2();
         testLayer2MergerMonotonicMapping();
@@ -36,7 +34,6 @@ public class DiscretizationSmokeTest {
         testFeatureDiscretizerUnknownBinForNanAndNotReady();
         testFeatureDiscretizerExpandsRangeOnDrift();
         testFeatureDiscretizerExpandsOnlyTheExceededSide();
-        testFeatureDiscretizerSoftResetForgetsHistory();
         testFeatureDiscretizerRecomputeResetsCounter();
         testFeatureDiscretizerRejectsBadParams();
 
@@ -45,9 +42,7 @@ public class DiscretizationSmokeTest {
         testPiDDiscretizerAutoRecomputeFiresAfterInterval();
         testPiDDiscretizerSeparatesClassesOnInformativeFeature();
         testPiDDiscretizerRejectsBadInputs();
-        testPiDRankingChangesAfterDriftWhenSoftReset();
         testPiDDoesNotDegenerateUnderTrend();
-        testPiDSoftResetAppliesOnlyToThatFeature();
 
         System.out.println("=".repeat(70));
         System.out.printf("RESULT: %d passed, %d failed%n", passed, failed);
@@ -104,31 +99,6 @@ public class DiscretizationSmokeTest {
         h.rebin(-2.0, 12.0);
         long after = h.totalCount();
         report("rebin preserves total count (" + before + " -> " + after + ")", before == after);
-    }
-
-    private static void testLayer1HistogramDecayShrinksCounts() {
-        Layer1Histogram h = new Layer1Histogram(8, 2, 0.0, 8.0);
-        for (int i = 0; i < 1000; i++) h.update(i % 8, i % 2);
-        long before = h.totalCount();
-        h.decay(0.5);
-        long after = h.totalCount();
-        report("decay shrinks counts (" + before + " -> " + after + ")",
-                after < before && after > before / 4);
-    }
-
-    private static void testLayer1HistogramDecayKeepsBinAndClassCountsConsistent() {
-        Layer1Histogram h = new Layer1Histogram(4, 3, 0.0, 4.0);
-        h.update(0.5, 0); h.update(0.5, 1); h.update(0.5, 2);          // bin 0: 1/1/1
-        for (int i = 0; i < 9; i++) h.update(1.5, 0);
-        h.update(1.5, 1);                                              // bin 1: 9/1/0
-        h.decay(0.5);
-        boolean ok = true;
-        for (int b = 0; b < 4; b++) {
-            int sum = 0;
-            for (int v : h.getClassCounts()[b]) sum += v;
-            if (sum != h.getBinCounts()[b]) ok = false;
-        }
-        report("decay keeps each bin count equal to the sum of its class counts", ok);
     }
 
     private static void testLayer2MergerReducesToB2() {
@@ -254,17 +224,6 @@ public class DiscretizationSmokeTest {
                 f.getExpansions() >= 1 && -min < 0.2 * max);
     }
 
-    private static void testFeatureDiscretizerSoftResetForgetsHistory() {
-        FeatureDiscretizer f = new FeatureDiscretizer(16, 5, 2, 200);
-        Random r = new Random(78);
-        for (int i = 0; i < 1000; i++) f.update(r.nextGaussian(), r.nextInt(2));
-        long before = f.getLayer1().totalCount();
-        f.softReset(0.1);
-        long after = f.getLayer1().totalCount();
-        report("softReset shrinks counts but keeps ready (" + before + " -> " + after + ")",
-                f.isReady() && after < before / 5);
-    }
-
     private static void testFeatureDiscretizerRecomputeResetsCounter() {
         FeatureDiscretizer f = new FeatureDiscretizer(10, 4, 2, 100);
         Random r = new Random(16);
@@ -364,53 +323,6 @@ public class DiscretizationSmokeTest {
         int best = 0; for (int i = 1; i < a.length; i++) if (a[i] > a[best]) best = i; return best;
     }
 
-    private static void testPiDRankingChangesAfterDriftWhenSoftReset() {
-        int F = 4;
-        PiDDiscretizer p = new PiDDiscretizer(F, 2, 32, 8, 300, 200);
-        Random r = new Random(123);
-        for (int t = 0; t < 3000; t++) {
-            int cls = r.nextInt(2);
-            double[] v = new double[F];
-            v[0] = (cls == 0 ? -2 : 2) + r.nextGaussian();
-            for (int i = 1; i < F; i++) v[i] = r.nextGaussian();
-            p.update(v, cls);
-        }
-        double[] miBefore = new double[F];
-        for (int i = 0; i < F; i++) miBefore[i] = mutualInfo(p.getL2ClassCounts(i), 2);
-        int bestBefore = argmax(miBefore);
-
-        for (int t = 0; t < 3000; t++) {
-            int cls = r.nextInt(2);
-            double[] v = new double[F];
-            v[0] = r.nextGaussian();
-            v[2] = (cls == 0 ? -2 : 2) + r.nextGaussian();
-            v[1] = r.nextGaussian(); v[3] = r.nextGaussian();
-            p.update(v, cls);
-        }
-        double[] miNoReset = new double[F];
-        for (int i = 0; i < F; i++) miNoReset[i] = mutualInfo(p.getL2ClassCounts(i), 2);
-        int bestNoReset = argmax(miNoReset);
-
-        p.softResetFeature(0, 0.05);
-        p.softResetFeature(2, 0.05);
-        for (int t = 0; t < 1500; t++) {
-            int cls = r.nextInt(2);
-            double[] v = new double[F];
-            v[0] = r.nextGaussian();
-            v[2] = (cls == 0 ? -2 : 2) + r.nextGaussian();
-            v[1] = r.nextGaussian(); v[3] = r.nextGaussian();
-            p.update(v, cls);
-        }
-        for (int i = 0; i < F; i++) p.getFeature(i).recomputeLayer2();
-        double[] miAfter = new double[F];
-        for (int i = 0; i < F; i++) miAfter[i] = mutualInfo(p.getL2ClassCounts(i), 2);
-        int bestAfter = argmax(miAfter);
-
-        boolean ok = bestBefore == 0 && bestAfter == 2;
-        report("MI ranking adapts after drift+softReset (before=" + bestBefore +
-                ", noReset=" + bestNoReset + ", afterReset=" + bestAfter + ")", ok);
-    }
-
     private static void testPiDDoesNotDegenerateUnderTrend() {
         PiDDiscretizer p = new PiDDiscretizer(1, 2, 32, 6, 300, 500);
         Random r = new Random(321);
@@ -430,24 +342,6 @@ public class DiscretizationSmokeTest {
                         ", maxFrac=" + String.format("%.2f", maxFrac) + ", expansions=" +
                         p.getFeature(0).getExpansions() + ")",
                 nonEmpty >= 4 && maxFrac < 0.6);
-    }
-
-    private static void testPiDSoftResetAppliesOnlyToThatFeature() {
-        int F = 3;
-        PiDDiscretizer p = new PiDDiscretizer(F, 2, 16, 4, 100, 500);
-        Random r = new Random(7);
-        for (int t = 0; t < 1000; t++) {
-            double[] v = new double[F]; for (int i = 0; i < F; i++) v[i] = r.nextGaussian();
-            p.update(v, r.nextInt(2));
-        }
-        long t1Before = p.getFeature(1).getLayer1().totalCount();
-        long t0Before = p.getFeature(0).getLayer1().totalCount();
-        p.softResetFeature(1, 0.1);
-        long t1After = p.getFeature(1).getLayer1().totalCount();
-        long t0After = p.getFeature(0).getLayer1().totalCount();
-        report("softResetFeature only affects that feature (f0: " + t0Before + "->" + t0After +
-                        ", f1: " + t1Before + "->" + t1After + ")",
-                t0After == t0Before && t1After < t1Before / 5);
     }
 
     private static void report(String name, boolean ok) {

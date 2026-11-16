@@ -104,22 +104,6 @@ public class Layer1Histogram {
         this.classCounts = nc;
     }
 
-    /**
-     * Multiplies every class count by {@code factor} and rounds to the nearest integer; each bin
-     * count is then the sum of its rounded class counts, so the two stay consistent.
-     */
-    public void decay(double factor) {
-        if (!(factor > 0.0 && factor <= 1.0)) throw new IllegalArgumentException("factor in (0,1]");
-        for (int i = 0; i < b1; i++) {
-            int sum = 0;
-            for (int c = 0; c < numClasses; c++) {
-                classCounts[i][c] = (int) Math.round(classCounts[i][c] * factor);
-                sum += classCounts[i][c];
-            }
-            binCounts[i] = sum;
-        }
-    }
-
     public double getMin()          { return min; }
     public double getMax()          { return max; }
     /** Counts per bin (the live array; callers must not modify it). */
