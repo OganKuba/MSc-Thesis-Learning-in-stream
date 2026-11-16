@@ -49,11 +49,11 @@ public class DriftAwareSelector extends AbstractPeriodicSelector {
         if (collecting && ++collected >= wPostDrift) {
             collecting = false;
             collected = 0;
-            reselectSignificant("drift_alarm");
+            reselect(significantFeatures(), "drift_alarm");
         }
 
         // 3. Periodic channel: runs independently of the alarm channel.
-        if (periodicTick()) reselectSignificant("periodic");
+        if (periodicTick()) reselectPeriodic();
     }
 
     /** True while the rows after an accepted alarm are being collected. */

@@ -214,8 +214,8 @@ public class SelectorsSmokeTest {
         PeriodicSelector s = initialized(s3(), 12);
         run(s, 13, Set.of());
         int[] fin = s.getSelectedFeatures();
-        report("S3 picks up the new features after the drift (final " + Arrays.toString(fin) + ")",
-                containsAll(fin, AFTER));
+        report("S3 tests the last " + PERIOD + " rows: takes the new features and drops the old ones (final "
+                + Arrays.toString(fin) + ")", containsAll(fin, AFTER) && containsNone(fin, BEFORE));
     }
 
     private static void testS4AlarmGates() {

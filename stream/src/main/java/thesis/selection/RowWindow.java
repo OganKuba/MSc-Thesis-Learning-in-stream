@@ -1,5 +1,8 @@
 package thesis.selection;
 
+import thesis.discretization.FeatureDiscretizer;
+import thesis.discretization.PiDDiscretizer;
+
 /** Ring buffer of the last {@code capacity} raw labelled rows. */
 final class RowWindow {
 
@@ -20,5 +23,20 @@ final class RowWindow {
         labels[pos] = label;
         pos = (pos + 1) % rows.length;
         if (count < rows.length) count++;
+    }
+
+    /**
+     * Counts the stored rows of one feature in the discretiser's current Layer-1 grid:
+     * {@code [bin][class]}, non-finite values skipped; null while the feature is in warm-up.
+     */
+    int[][] layer1Counts(PiDDiscretizer discretizer, int feature, int numClasses) {
+        FeatureDiscretizer fd = discretizer.getFeature(feature);
+        if (fd.getLayer1() == null) return null;
+        int[][] out = new int[fd.getLayer1().getBinCounts().length][numClasses];
+        for (int i = 0; i < count; i++) {
+            double v = rows[i][feature];
+            if (Double.isFinite(v)) out[fd.getLayer1().bin(v)][labels[i]]++;
+        }
+        return out;
     }
 }

@@ -81,12 +81,35 @@ public abstract class AbstractSignificanceSelector implements FeatureSelector {
     }
 
     /**
+     * As {@link #layer1PValues}, but counting only the rows of {@code window}, binned in each
+     * feature's current Layer-1 grid. The test then sees recent data only, with a fixed n.
+     */
+    protected double[] windowPValues(RowWindow window) {
+        double[] p = new double[numFeatures];
+        int targetBins = discretizer.getB2();
+        for (int f = 0; f < numFeatures; f++) {
+            int[][] binClass = window.layer1Counts(discretizer, f, numClasses);
+            if (binClass == null) { p[f] = Double.NaN; continue; }
+            int[] binTotals = new int[binClass.length];
+            for (int b = 0; b < binClass.length; b++)
+                for (int c = 0; c < numClasses; c++) binTotals[b] += binClass[b][c];
+            p[f] = AdaptiveFeatureCount.gTestPValue(binTotals, binClass, targetBins, count.minSamples());
+        }
+        return p;
+    }
+
+    /** Significance set of the cumulative Layer-1 histograms, see {@link #significantFeatures(double[])}. */
+    protected int[] significantFeatures() {
+        return significantFeatures(layer1PValues());
+    }
+
+    /**
      * Significance set with hysteresis around the current selection (S2-S4): a new feature
      * needs BH at q, a selected one stays while it passes BH at 2q.
      */
-    protected int[] significantFeatures() {
+    protected int[] significantFeatures(double[] p) {
         double q = count.fdrQ();
-        return AdaptiveFeatureCount.selectByFDRHysteresis(layer1PValues(), q, Math.min(1.0, 2.0 * q),
+        return AdaptiveFeatureCount.selectByFDRHysteresis(p, q, Math.min(1.0, 2.0 * q),
                 selection, count.kMin(), numFeatures);
     }
 

@@ -7,7 +7,8 @@ import java.util.Arrays;
 
 /**
  * Common part of S3 and S4: the discretiser keeps learning from every row, and every
- * {@code periodN} rows the selection is replaced by the current significance set.
+ * {@code periodN} rows the selection is replaced by the significance set of the last periodN
+ * rows (the ring), so the periodic test sees recent data only and always the same n.
  */
 public abstract class AbstractPeriodicSelector extends AbstractSignificanceSelector {
 
@@ -47,9 +48,13 @@ public abstract class AbstractPeriodicSelector extends AbstractSignificanceSelec
         return updates % periodN == 0;
     }
 
-    /** Replaces the selection with the current significance set; the trigger is kept if it changed. */
-    protected void reselectSignificant(String trigger) {
-        int[] newSel = significantFeatures();
+    /** Periodic re-selection: the significance set of the rows in the ring. */
+    protected void reselectPeriodic() {
+        reselect(significantFeatures(windowPValues(ring)), "periodic");
+    }
+
+    /** Replaces the selection; the trigger is recorded if the selection changed. */
+    protected void reselect(int[] newSel, String trigger) {
         if (!Arrays.equals(selection, newSel)) lastSelectionTrigger = trigger;
         selection = newSel;
     }

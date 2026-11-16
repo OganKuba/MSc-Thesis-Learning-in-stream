@@ -4,7 +4,7 @@ import thesis.discretization.PiDDiscretizer;
 
 import java.util.Set;
 
-/** S3: every periodN rows, replaces the selection with the current significance set. */
+/** S3: every periodN rows, replaces the selection with the significance set of the last periodN rows. */
 public class PeriodicSelector extends AbstractPeriodicSelector {
 
     public PeriodicSelector(int numFeatures, int numClasses, int periodN,
@@ -22,6 +22,6 @@ public class PeriodicSelector extends AbstractPeriodicSelector {
         ensureInitialized();
         checkInstance(instance, classLabel);
         if (!observe(instance, classLabel)) return;
-        if (periodicTick()) reselectSignificant("periodic");
+        if (periodicTick()) reselectPeriodic();
     }
 }
