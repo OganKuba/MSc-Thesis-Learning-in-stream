@@ -2,7 +2,11 @@ package thesis.detection;
 
 import moa.classifiers.core.driftdetection.ADWIN;
 
-/** MOA's ADWIN (Bifet and Gavaldà, 2007) as a {@link DriftDetector}. */
+/**
+ * MOA's ADWIN (Bifet and Gavaldà, 2007) as a {@link DriftDetector}. ADWIN cuts its window when
+ * the mean changes in either direction; only cuts after which the mean is higher are reported.
+ * Cuts on a falling mean still shrink the window, so the estimate stays current.
+ */
 public class ADWINChangeDetector implements DriftDetector {
 
     private final double delta;
@@ -23,7 +27,9 @@ public class ADWINChangeDetector implements DriftDetector {
     @Override
     public void update(double value) {
         if (!Double.isFinite(value)) return;
-        this.changeDetected = this.adwin.setInput(value);
+        double before = adwin.getEstimation();
+        boolean cut = adwin.setInput(value);
+        this.changeDetected = cut && adwin.getEstimation() > before;
     }
 
     @Override

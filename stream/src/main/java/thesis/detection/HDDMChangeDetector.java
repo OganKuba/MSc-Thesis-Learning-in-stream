@@ -6,7 +6,8 @@ import moa.classifiers.core.driftdetection.HDDM_W_Test;
 
 /**
  * MOA's HDDM (Frías-Blanco et al., 2015): variant A compares moving averages, variant W
- * uses an exponentially weighted average with factor lambda.
+ * uses an exponentially weighted average with factor lambda. Both run the one-sided test
+ * (rises of the mean only); MOA's default is two-sided for A and one-sided for W.
  * <p>
  * MOA's HDDM_W_Test keeps its counters in static fields, so HDDM_W detectors must not run
  * concurrently; the runner serialises those runs.
@@ -57,11 +58,14 @@ public class HDDMChangeDetector implements DriftDetector {
         this.detector = build();
     }
 
+    private static final int ONE_SIDED = 0;   // index of "One-sided" in MOA's typeOfTest option
+
     private AbstractChangeDetector build() {
         if (variant == Variant.A) {
             HDDM_A_Test d = new HDDM_A_Test();
             d.driftConfidenceOption.setValue(alphaD);
             d.warningConfidenceOption.setValue(alphaW);
+            d.oneSidedTestOption.setChosenIndex(ONE_SIDED);
             d.prepareForUse();
             return d;
         } else {
@@ -69,6 +73,7 @@ public class HDDMChangeDetector implements DriftDetector {
             d.driftConfidenceOption.setValue(alphaD);
             d.warningConfidenceOption.setValue(alphaW);
             d.lambdaOption.setValue(lambda);
+            d.oneSidedTestOption.setChosenIndex(ONE_SIDED);
             d.prepareForUse();
             return d;
         }

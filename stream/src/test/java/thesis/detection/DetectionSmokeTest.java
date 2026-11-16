@@ -1,7 +1,9 @@
 package thesis.detection;
 
+import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Supplier;
 
 public class DetectionSmokeTest {
 
@@ -17,6 +19,7 @@ public class DetectionSmokeTest {
         testAdwinNoDriftOnStationary();
         testAdwinResetClearsState();
         testAdwinRejectsBadDelta();
+        testLevel1DetectorsIgnoreFallingError();
 
         testDdmDetectsErrorRateIncrease();
         testDdmLevel1InTwoLevelDetector();
@@ -76,6 +79,37 @@ public class DetectionSmokeTest {
         boolean threw2 = false;
         try { new ADWINChangeDetector(1.0); } catch (IllegalArgumentException e) { threw2 = true; }
         report("ADWIN rejects invalid delta", threw && threw2);
+    }
+
+    /** Error rate 0.5 then 0.1: every detector catches the rise in the mirrored stream, none the fall. */
+    private static void testLevel1DetectorsIgnoreFallingError() {
+        // Built one at a time: MOA's HDDM_W keeps its state in static fields.
+        List<Supplier<DriftDetector>> makers = List.of(
+                () -> new ADWINChangeDetector(0.002),
+                () -> HDDMChangeDetector.ofA(0.002, 0.01),
+                () -> HDDMChangeDetector.ofW(0.002, 0.01, 0.05),
+                DDMChangeDetector::new);
+        String[] names = {"ADWIN", "HDDM_A", "HDDM_W", "DDM"};
+        StringBuilder got = new StringBuilder();
+        boolean ok = true;
+        for (int k = 0; k < names.length; k++) {
+            int falls = feed(makers.get(k).get(), new Random(5), 0.5, 0.1);
+            int rises = feed(makers.get(k).get(), new Random(5), 0.1, 0.5);
+            got.append(names[k]).append(' ').append(falls).append('/').append(rises).append("  ");
+            ok &= falls == 0 && rises > 0;
+        }
+        report("Level 1 detectors alarm on a rising error only (fall/rise alarms: " + got.toString().trim() + ")", ok);
+    }
+
+    /** Alarms in the second half of 3000 + 3000 values with error rates {@code p1} then {@code p2}. */
+    private static int feed(DriftDetector d, Random r, double p1, double p2) {
+        for (int i = 0; i < 3000; i++) d.update(r.nextDouble() < p1 ? 1.0 : 0.0);
+        int alarms = 0;
+        for (int i = 0; i < 3000; i++) {
+            d.update(r.nextDouble() < p2 ? 1.0 : 0.0);
+            if (d.isChangeDetected()) alarms++;
+        }
+        return alarms;
     }
 
     /** Windows {@code [feature][row]} of N(0,1), with {@code shift} added to the given features. */

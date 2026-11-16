@@ -2,7 +2,8 @@ package thesis.detection;
 
 /**
  * A univariate change detector fed one value per row. In the Level 1 role the value is the
- * 0/1 prediction error of the model.
+ * 0/1 prediction error of the model, and all implementations signal only a rise of its mean:
+ * a falling error (e.g. the model recovering after a drift) is not a drift to react to.
  */
 public interface DriftDetector {
 
