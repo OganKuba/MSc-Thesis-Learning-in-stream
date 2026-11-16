@@ -11,8 +11,6 @@ import java.util.Set;
 /** S1: selects once on the warm-up window and never changes. */
 public class StaticFeatureSelector extends AbstractRankingSelector {
 
-    private double[] initialScores;
-
     public StaticFeatureSelector(int numFeatures, int numClasses) {
         this(numFeatures, numClasses, defaultK(numFeatures),
                 new PiDDiscretizer(numFeatures, numClasses), InformationGainRanker::new);
@@ -40,7 +38,6 @@ public class StaticFeatureSelector extends AbstractRankingSelector {
         int[] sel = new int[k];
         for (int i = 0; i < k; i++) sel[i] = i;
         selection = sel;
-        initialScores = new double[numFeatures];
         initialized = true;
     }
 
@@ -58,7 +55,6 @@ public class StaticFeatureSelector extends AbstractRankingSelector {
         }
         selection = explicitSelection.clone();
         Arrays.sort(selection);
-        initialScores = new double[numFeatures];
         initialized = true;
     }
 
@@ -66,7 +62,6 @@ public class StaticFeatureSelector extends AbstractRankingSelector {
     @Override
     public void initialize(double[][] initialWindow, int[] labels) {
         FilterRanker ranker = trainOnWarmup(initialWindow, labels, null);
-        initialScores = ranker.getFeatureScores();
         int[] top = adaptive()
                 ? AdaptiveFeatureCount.selectByFDR(layer1PValues(), count.fdrQ(), count.kMin(), numFeatures)
                 : ranker.selectTopK(k);
@@ -80,12 +75,6 @@ public class StaticFeatureSelector extends AbstractRankingSelector {
     public void update(double[] instance, int classLabel, boolean driftAlarm, Set<Integer> driftingFeatures) {
         ensureInitialized();
         checkInstance(instance, classLabel);
-    }
-
-    @Override
-    public double[] getInitialScores() {
-        ensureInitialized();
-        return initialScores == null ? null : Arrays.copyOf(initialScores, initialScores.length);
     }
 
     @Override

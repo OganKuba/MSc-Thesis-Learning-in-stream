@@ -19,7 +19,7 @@ public abstract class AbstractRankingSelector implements FeatureSelector {
 
     @Getter protected final int numFeatures;
     @Getter protected final int numClasses;
-    @Getter protected final int k;
+    protected final int k;
     protected final PiDDiscretizer discretizer;
     protected final RankerFactory rankerFactory;
     /** Null for fixed top-K selection. */
@@ -28,8 +28,6 @@ public abstract class AbstractRankingSelector implements FeatureSelector {
     protected int[] selection;
     protected String lastSelectionTrigger = "initial";
     @Getter protected boolean initialized;
-    @Getter protected long updatesBeforeInit;
-    @Getter protected long ignoredNonFiniteRows;
 
     protected AbstractRankingSelector(int numFeatures, int numClasses, int k,
                                       PiDDiscretizer discretizer, RankerFactory rankerFactory,
@@ -68,7 +66,6 @@ public abstract class AbstractRankingSelector implements FeatureSelector {
             if (labels[i] < 0 || labels[i] >= numClasses)
                 throw new IllegalArgumentException("label[" + i + "]=" + labels[i] + " out of [0," + numClasses + ")");
             if (allFinite(window[i])) discretizer.update(window[i], labels[i]);
-            else ignoredNonFiniteRows++;
         }
         if (!discretizer.isReady())
             throw new IllegalStateException("discretizer not ready after initial window of " + window.length + " rows");
@@ -125,19 +122,6 @@ public abstract class AbstractRankingSelector implements FeatureSelector {
     public int[] getSelectedFeatures() {
         ensureInitialized();
         return Arrays.copyOf(selection, selection.length);
-    }
-
-    @Override
-    public int[] getCurrentSelection() { return getSelectedFeatures(); }
-
-    @Override
-    public double[] filterInstance(double[] fullInstance) {
-        ensureInitialized();
-        if (fullInstance == null || fullInstance.length != numFeatures)
-            throw new IllegalArgumentException("expected " + numFeatures + " features");
-        double[] out = new double[selection.length];
-        for (int i = 0; i < selection.length; i++) out[i] = fullInstance[selection[i]];
-        return out;
     }
 
     protected void checkInstance(double[] instance, int classLabel) {

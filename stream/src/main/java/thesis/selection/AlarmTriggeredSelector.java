@@ -98,10 +98,7 @@ public class AlarmTriggeredSelector extends AbstractRankingSelector {
 
     @Override
     public void update(double[] instance, int classLabel, boolean driftAlarm, Set<Integer> driftingFeatures) {
-        if (!initialized) {
-            updatesBeforeInit++;
-            return;
-        }
+        ensureInitialized();
         checkInstance(instance, classLabel);
 
         // 1. An alarm is accepted only when no post-drift collection is running.

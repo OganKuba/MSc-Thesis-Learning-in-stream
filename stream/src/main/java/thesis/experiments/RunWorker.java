@@ -228,7 +228,7 @@ final class RunWorker {
         if (alarm) {
             // DA ensembles ignore the selector; their selection is the union of member subspaces.
             recorder.onImportanceSnapshot(labeled, importance.getImportance(),
-                    selectorDrivesModel ? selector.getCurrentSelection() : model.getCurrentSelection(),
+                    selectorDrivesModel ? selector.getSelectedFeatures() : model.getCurrentSelection(),
                     drifting);
         }
         if (daArf != null) {

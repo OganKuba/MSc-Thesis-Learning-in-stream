@@ -25,7 +25,6 @@ public class DriftAwareSelectorSmokeTest {
         testThrowsBeforeInit();
         testRejectsBadConstructor();
         testRejectsBadInitialWindow();
-        testFilterInstanceShapeAndValidation();
         testNoSwapsOnStationaryNoAlarm();
         testPeriodicReSelectionMigratesAfterDriftWithoutAlarm();
         testAlarmDrivenSwapAfterWPostDrift();
@@ -39,7 +38,7 @@ public class DriftAwareSelectorSmokeTest {
         testStabilityRatioInRange();
         testTieEpsilonPreventsTrivialAlarmSwap();
         testS4PreservesStableMoreThanS2();
-        testUpdateBeforeInitIncrementsCounter();
+        testUpdateBeforeInitThrows();
         testDoubleInitializeRejected();
         testRejectsBadInstanceInUpdate();
 
@@ -91,7 +90,7 @@ public class DriftAwareSelectorSmokeTest {
         int[] s = sel.getSelectedFeatures();
         boolean ok = sel.isInitialized()
                 && s.length == K
-                && Arrays.equals(s, sel.getCurrentSelection())
+                && Arrays.equals(s, sel.getSelectedFeatures())
                 && sel.getPeriodicSwapEvents() == 0
                 && sel.getAlarmSwapEvents() == 0
                 && !sel.isCollecting()
@@ -104,9 +103,7 @@ public class DriftAwareSelectorSmokeTest {
         DriftAwareSelector sel = buildSelector(4, 2, 200, 50, 100);
         boolean t1=false,t2=false,t3=false;
         try { sel.getSelectedFeatures(); } catch (IllegalStateException e) { t1 = true; }
-        try { sel.getCurrentSelection(); } catch (IllegalStateException e) { t2 = true; }
-        try { sel.filterInstance(new double[]{0,0,0,0}); } catch (IllegalStateException e) { t3 = true; }
-        report("throws before initialize()", t1 && t2 && t3 && !sel.isInitialized());
+        report("throws before initialize()", t1 && !sel.isInitialized());
     }
 
     private static void testRejectsBadConstructor() {
@@ -156,19 +153,6 @@ public class DriftAwareSelectorSmokeTest {
         try { sel.initialize(new double[][]{{0,0,0}}, new int[]{0}); }
         catch (IllegalArgumentException e) { t3 = true; }
         report("rejects bad initial window", t1 && t2 && t3);
-    }
-
-    private static void testFilterInstanceShapeAndValidation() {
-        int F = 5, N = 600, K = 3;
-        int[] y = new int[N];
-        double[][] win = makeWindow(N, F, 902, new HashSet<>(Arrays.asList(2)), y);
-        DriftAwareSelector sel = buildSelector(F, K, 200, 50, 100);
-        sel.initialize(win, y);
-        double[] out = sel.filterInstance(win[0]);
-        boolean shapeOk = out.length == K;
-        boolean threw = false;
-        try { sel.filterInstance(new double[]{0,0}); } catch (IllegalArgumentException e) { threw = true; }
-        report("filterInstance shape + length validation", shapeOk && threw);
     }
 
     private static void testNoSwapsOnStationaryNoAlarm() {
@@ -592,12 +576,11 @@ public class DriftAwareSelectorSmokeTest {
         return (double) kept / oldS.length;
     }
 
-    private static void testUpdateBeforeInitIncrementsCounter() {
+    private static void testUpdateBeforeInitThrows() {
         DriftAwareSelector sel = buildSelector(4, 2, 200, 50, 100);
-        sel.update(new double[]{0,0,0,0}, 0, true, new HashSet<>(Arrays.asList(0)));
-        sel.update(new double[]{0,0,0,0}, 0, false, Collections.emptySet());
-        report("update() before init counted but no-op (count=" + sel.getUpdatesBeforeInit() + ")",
-                !sel.isInitialized() && sel.getUpdatesBeforeInit() == 2);
+        boolean threw = false;
+        try { sel.update(new double[]{0,0,0,0}, 0, true, new HashSet<>(Arrays.asList(0))); } catch (IllegalStateException e) { threw = true; }
+        report("update() before init throws", threw && !sel.isInitialized());
     }
 
     private static void testDoubleInitializeRejected() {

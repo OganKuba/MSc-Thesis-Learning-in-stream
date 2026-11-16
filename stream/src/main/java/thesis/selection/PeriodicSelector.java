@@ -60,10 +60,7 @@ public class PeriodicSelector extends AbstractSwapSelector {
 
     @Override
     public void update(double[] instance, int classLabel, boolean driftAlarm, Set<Integer> driftingFeatures) {
-        if (!initialized) {
-            updatesBeforeInit++;
-            return;
-        }
+        ensureInitialized();
         checkInstance(instance, classLabel);
         if (!observe(instance, classLabel)) return;
         boolean trigger = updates % periodN == 0;

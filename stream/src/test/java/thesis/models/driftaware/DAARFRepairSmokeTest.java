@@ -121,11 +121,8 @@ public class DAARFRepairSmokeTest {
         private final int[] sel;
         IdentitySelector() { sel = new int[F]; for (int i = 0; i < F; i++) sel[i] = i; }
         @Override public boolean isInitialized() { return true; }
-        @Override public int[] getCurrentSelection() { return sel.clone(); }
         @Override public int[] getSelectedFeatures() { return sel.clone(); }
         @Override public int getNumFeatures() { return F; }
-        @Override public int getK() { return sel.length; }
-        @Override public double[] filterInstance(double[] full) { return full.clone(); }
         @Override public void initialize(double[][] win, int[] y) { }
         @Override public void update(double[] f, int l, boolean a, Set<Integer> df) { }
         @Override public String name() { return "Identity"; }

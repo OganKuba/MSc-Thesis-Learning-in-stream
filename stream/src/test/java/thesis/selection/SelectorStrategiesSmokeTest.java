@@ -49,14 +49,14 @@ public class SelectorStrategiesSmokeTest {
             sel.update(row, y, alarm, alarm ? toSet(truthAfter) : Set.of());
 
             if (chkIdx < checkpoints.length && t == checkpoints[chkIdx]) {
-                int[] s = sel.getCurrentSelection();
+                int[] s = sel.getSelectedFeatures();
                 int[] currentTruth = (t < driftAt) ? truthBefore : truthAfter;
                 System.out.printf("  t=%5d  selection=%s  overlap_with_truth=%d/%d%n",
                         t, Arrays.toString(s), overlap(s, currentTruth), currentTruth.length);
                 chkIdx++;
             }
         }
-        System.out.println("  final selection: " + Arrays.toString(sel.getCurrentSelection()) +
+        System.out.println("  final selection: " + Arrays.toString(sel.getSelectedFeatures()) +
                 "   (truth post-drift = " + Arrays.toString(truthAfter) + ")");
     }
 

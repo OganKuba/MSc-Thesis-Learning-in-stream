@@ -101,10 +101,7 @@ public class DriftAwareSelector extends AbstractSwapSelector {
 
     @Override
     public void update(double[] instance, int classLabel, boolean driftAlarm, Set<Integer> driftingFeatures) {
-        if (!initialized) {
-            updatesBeforeInit++;
-            return;
-        }
+        ensureInitialized();
         checkInstance(instance, classLabel);
         // 1. Alarm channel: maybe start a post-drift collection.
         if (driftAlarm) handleAlarm(driftingFeatures);

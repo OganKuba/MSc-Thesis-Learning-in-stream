@@ -60,7 +60,7 @@ public class MajorityClassWrapper implements ModelWrapper {
     }
 
     @Override
-    public int[] getCurrentSelection() { return selector.getCurrentSelection(); }
+    public int[] getCurrentSelection() { return selector.getSelectedFeatures(); }
 
     @Override
     public void reset() {

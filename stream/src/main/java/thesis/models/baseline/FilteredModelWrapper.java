@@ -49,7 +49,7 @@ public abstract class FilteredModelWrapper implements ModelWrapper {
     }
 
     private void rebuild() {
-        cachedSelection = selector.getCurrentSelection().clone();
+        cachedSelection = selector.getSelectedFeatures().clone();
         model = modelFactory.get();
         reducedHeader = useHardFilter
                 ? FilteredHeaderBuilder.build(space, cachedSelection, headerSuffix)
@@ -62,7 +62,7 @@ public abstract class FilteredModelWrapper implements ModelWrapper {
      * its learned state and its attribute positions now carry the newly selected features.
      */
     private void syncSelection() {
-        int[] curr = selector.getCurrentSelection();
+        int[] curr = selector.getSelectedFeatures();
         if (Arrays.equals(curr, cachedSelection)) return;
         boolean widthChanged = curr.length != cachedSelection.length;
         cachedSelection = curr.clone();

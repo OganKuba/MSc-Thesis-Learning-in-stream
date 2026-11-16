@@ -28,8 +28,7 @@ public class AlarmTriggeredSelectorSmokeTest {
         testAlarmTriggersReSelectionAfterExactlyW();
         testReSelectionAdaptsToNewInformativeFeature();
         testSecondAlarmDuringCollectionIsIgnored();
-        testFilterInstanceShapeAndValidation();
-        testUpdateBeforeInitIncrementsCounter();
+        testUpdateBeforeInitThrows();
         testListenerEmitsAlarmAndReSelectionEvents();
         testNoOpIfWindowFedFullyButNoChangeInData();
         testTieBreakPreservesPreviousSelectionOnEqualScores();
@@ -76,7 +75,7 @@ public class AlarmTriggeredSelectorSmokeTest {
         int[] s = sel.getSelectedFeatures();
         boolean ok = sel.isInitialized()
                 && s.length == K
-                && Arrays.equals(s, sel.getCurrentSelection())
+                && Arrays.equals(s, sel.getSelectedFeatures())
                 && sel.getReSelections() == 0
                 && contains(s, 1);
         report("initialize sets selection containing informative feature 1 (got=" +
@@ -87,9 +86,7 @@ public class AlarmTriggeredSelectorSmokeTest {
         AlarmTriggeredSelector sel = buildSelector(4, 2, 100);
         boolean t1 = false, t2 = false, t3 = false;
         try { sel.getSelectedFeatures(); } catch (IllegalStateException e) { t1 = true; }
-        try { sel.getCurrentSelection(); } catch (IllegalStateException e) { t2 = true; }
-        try { sel.filterInstance(new double[]{0, 0, 0, 0}); } catch (IllegalStateException e) { t3 = true; }
-        report("throws before initialize()", t1 && t2 && t3 && !sel.isInitialized());
+        report("throws before initialize()", t1 && !sel.isInitialized());
     }
 
     private static void testRejectsBadConstructor() {
@@ -233,26 +230,11 @@ public class AlarmTriggeredSelectorSmokeTest {
                 stillCollecting && sel.getReSelections() == 1);
     }
 
-    private static void testFilterInstanceShapeAndValidation() {
-        int F = 5, N = 600, K = 3;
-        int[] y = new int[N];
-        double[][] win = makeWindow(N, F, 106, 2, y);
-        AlarmTriggeredSelector sel = buildSelector(F, K, 200);
-        sel.initialize(win, y);
-        double[] out = sel.filterInstance(win[0]);
-        boolean shapeOk = out.length == K;
-        boolean threw = false;
-        try { sel.filterInstance(new double[]{0, 0}); }
-        catch (IllegalArgumentException e) { threw = true; }
-        report("filterInstance shape + length validation", shapeOk && threw);
-    }
-
-    private static void testUpdateBeforeInitIncrementsCounter() {
+    private static void testUpdateBeforeInitThrows() {
         AlarmTriggeredSelector sel = buildSelector(4, 2, 100);
-        sel.update(new double[]{0, 0, 0, 0}, 0, true, Collections.emptySet());
-        sel.update(new double[]{0, 0, 0, 0}, 0, false, Collections.emptySet());
-        report("update() before init increments updatesBeforeInit and is silent no-op",
-                !sel.isInitialized() && sel.getUpdatesBeforeInit() == 2);
+        boolean threw = false;
+        try { sel.update(new double[]{0, 0, 0, 0}, 0, true, Collections.emptySet()); } catch (IllegalStateException e) { threw = true; }
+        report("update() before init throws", threw && !sel.isInitialized());
     }
 
     private static void testListenerEmitsAlarmAndReSelectionEvents() {

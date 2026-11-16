@@ -30,13 +30,10 @@ public class StaticFeatureSelectorSmokeTest {
         testSelectionFrozenAfterInitialize();
         testUpdateDoesNotChangeSelection();
         testUpdateValidatesShapeAndLabel();
-        testFilterInstancePreservesOrderOfSelection();
-        testFilterInstanceRejectsBadShape();
         testInitializeRejectsEmptyAndShapeMismatches();
         testInitializeIgnoresNonFiniteRows();
         testInitializeRefusesIfDiscretizerNotReady();
         testInitializeRefusesDoubleInit();
-        testInitialScoresAreReturned();
         testGetSelectedFeaturesReturnsCopy();
         testRankerFactoryGetsCorrectNumFeatures();
         testWorksWithIGRanker();
@@ -211,24 +208,6 @@ public class StaticFeatureSelectorSmokeTest {
         report("update validates shape and label", t1 && t2 && t3);
     }
 
-    private static void testFilterInstancePreservesOrderOfSelection() {
-        StaticFeatureSelector s = buildSelector(6, 3, 4);
-        s.initializeWith(new int[]{4, 0, 2});
-        double[] x = new double[]{10, 11, 12, 13, 14, 15};
-        double[] f = s.filterInstance(x);
-        report("filterInstance applies sorted selection (got=" + Arrays.toString(f) + ")",
-                Arrays.equals(f, new double[]{10, 12, 14}));
-    }
-
-    private static void testFilterInstanceRejectsBadShape() {
-        StaticFeatureSelector s = buildSelector(4, 2, 4);
-        s.initializeIdentity();
-        boolean t1 = false, t2 = false;
-        try { s.filterInstance(new double[]{1, 2}); } catch (IllegalArgumentException e) { t1 = true; }
-        try { s.filterInstance(null); } catch (IllegalArgumentException e) { t2 = true; }
-        report("filterInstance rejects bad shape", t1 && t2);
-    }
-
     private static void testInitializeRejectsEmptyAndShapeMismatches() {
         StaticFeatureSelector s = buildSelector(4, 2, 4);
         boolean t1 = false, t2 = false, t3 = false, t4 = false;
@@ -247,8 +226,7 @@ public class StaticFeatureSelectorSmokeTest {
         win[10][1] = Double.NaN;
         win[20][2] = Double.POSITIVE_INFINITY;
         s.initialize(win, labels);
-        report("initialize ignores non-finite rows (ignored=" + s.getIgnoredNonFiniteRows() + ")",
-                s.isInitialized() && s.getIgnoredNonFiniteRows() == 2);
+        report("initialize ignores non-finite rows", s.isInitialized());
     }
 
     private static void testInitializeRefusesIfDiscretizerNotReady() {
@@ -271,22 +249,6 @@ public class StaticFeatureSelectorSmokeTest {
         boolean threw2 = false;
         try { s.initialize(new double[][]{{1, 2, 3, 4}}, new int[]{0}); } catch (IllegalStateException e) { threw2 = true; }
         report("initialize refuses double init", threw && threw2);
-    }
-
-    private static void testInitialScoresAreReturned() {
-        int F = 5;
-        StaticFeatureSelector s = buildSelector(F, 2, 4);
-        double[][] win = genWindow(400, F, 2, 8);
-        int[] labels = genLabels(win, 2, 8);
-        s.initialize(win, labels);
-        double[] scores = s.getInitialScores();
-        boolean ok = scores != null && scores.length == F;
-        if (ok) {
-            int argmax = 0;
-            for (int i = 1; i < F; i++) if (scores[i] > scores[argmax]) argmax = i;
-            ok = argmax == 2;
-        }
-        report("initial scores returned and informative feature has max score", ok);
     }
 
     private static void testGetSelectedFeaturesReturnsCopy() {

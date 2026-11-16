@@ -70,7 +70,7 @@ public class NoChangeWrapper implements ModelWrapper {
     }
 
     @Override
-    public int[] getCurrentSelection() { return selector.getCurrentSelection(); }
+    public int[] getCurrentSelection() { return selector.getSelectedFeatures(); }
 
     @Override
     public void reset() { lastLabel = -1; predicted = 0; trained = 0; }

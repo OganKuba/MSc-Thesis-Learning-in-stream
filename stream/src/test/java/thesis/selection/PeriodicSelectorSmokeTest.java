@@ -25,13 +25,12 @@ public class PeriodicSelectorSmokeTest {
         testThrowsBeforeInit();
         testRejectsBadConstructor();
         testRejectsBadInitialWindow();
-        testFilterInstanceShapeAndValidation();
         testNoSwapWhenStreamIsStationary();
         testSwapsTowardNewInformativeFeatures();
         testReSelectionFiresOnPeriodBoundary();
         testMaxSwapsPerCycleRespected();
         testMinTenureBlocksImmediateEviction();
-        testUpdateBeforeInitIncrementsCounter();
+        testUpdateBeforeInitThrows();
         testListenerEmitsTickAndReSelectionEvents();
         testTieEpsilonPreventsSwapsOnNoiseScores();
         testRingHoldsExactlyPeriodNSamples();
@@ -78,7 +77,7 @@ public class PeriodicSelectorSmokeTest {
         int[] s = sel.getSelectedFeatures();
         boolean ok = sel.isInitialized()
                 && s.length == K
-                && Arrays.equals(s, sel.getCurrentSelection())
+                && Arrays.equals(s, sel.getSelectedFeatures())
                 && sel.getSwapEvents() == 0
                 && sel.getSwappedFeatures() == 0
                 && contains(s, 1) && contains(s, 4);
@@ -90,9 +89,7 @@ public class PeriodicSelectorSmokeTest {
         PeriodicSelector sel = buildSelector(4, 2, 200, 50);
         boolean t1 = false, t2 = false, t3 = false;
         try { sel.getSelectedFeatures(); } catch (IllegalStateException e) { t1 = true; }
-        try { sel.getCurrentSelection(); } catch (IllegalStateException e) { t2 = true; }
-        try { sel.filterInstance(new double[]{0, 0, 0, 0}); } catch (IllegalStateException e) { t3 = true; }
-        report("throws before initialize()", t1 && t2 && t3 && !sel.isInitialized());
+        report("throws before initialize()", t1 && !sel.isInitialized());
     }
 
     private static void testRejectsBadConstructor() {
@@ -131,20 +128,6 @@ public class PeriodicSelectorSmokeTest {
         try { sel.initialize(new double[][]{{0,0,0}}, new int[]{0}); }
         catch (IllegalArgumentException e) { t3 = true; }
         report("rejects bad initial window", t1 && t2 && t3);
-    }
-
-    private static void testFilterInstanceShapeAndValidation() {
-        int F = 5, N = 600, K = 3;
-        int[] y = new int[N];
-        double[][] win = makeWindow(N, F, 202, new HashSet<>(Arrays.asList(2)), y);
-        PeriodicSelector sel = buildSelector(F, K, 200, 50);
-        sel.initialize(win, y);
-        double[] out = sel.filterInstance(win[0]);
-        boolean shapeOk = out.length == K;
-        boolean threw = false;
-        try { sel.filterInstance(new double[]{0, 0}); }
-        catch (IllegalArgumentException e) { threw = true; }
-        report("filterInstance shape + length validation", shapeOk && threw);
     }
 
     private static void testNoSwapWhenStreamIsStationary() {
@@ -315,12 +298,11 @@ public class PeriodicSelectorSmokeTest {
                 migrated && newcomerProtected);
     }
 
-    private static void testUpdateBeforeInitIncrementsCounter() {
+    private static void testUpdateBeforeInitThrows() {
         PeriodicSelector sel = buildSelector(4, 2, 200, 50);
-        sel.update(new double[]{0, 0, 0, 0}, 0, false, Collections.emptySet());
-        sel.update(new double[]{0, 0, 0, 0}, 1, false, Collections.emptySet());
-        report("update() before init counted but no-op (count=" + sel.getUpdatesBeforeInit() + ")",
-                !sel.isInitialized() && sel.getUpdatesBeforeInit() == 2);
+        boolean threw = false;
+        try { sel.update(new double[]{0, 0, 0, 0}, 0, false, Collections.emptySet()); } catch (IllegalStateException e) { threw = true; }
+        report("update() before init throws", threw && !sel.isInitialized());
     }
 
     private static void testListenerEmitsTickAndReSelectionEvents() {

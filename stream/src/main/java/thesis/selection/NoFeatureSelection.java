@@ -13,7 +13,7 @@ public class NoFeatureSelection implements FeatureSelector {
 
 
     @Getter private final int numFeatures;
-    @Getter private final int k;
+    private final int k;
     private final int[] selection;
     @Getter private boolean initialized;
 
@@ -62,31 +62,6 @@ public class NoFeatureSelection implements FeatureSelector {
     public int[] getSelectedFeatures() {
         ensureInitialized();
         return Arrays.copyOf(selection, selection.length);
-    }
-
-    @Override
-    public int[] getCurrentSelection() {
-        return getSelectedFeatures();
-    }
-
-    @Override
-    public double[] filterInstance(double[] fullInstance) {
-        ensureInitialized();
-        if (fullInstance == null || fullInstance.length != numFeatures) {
-            throw new IllegalArgumentException(
-                    "expected " + numFeatures + " features, got "
-                            + (fullInstance == null ? "null" : fullInstance.length));
-        }
-        return Arrays.copyOf(fullInstance, fullInstance.length);
-    }
-
-    /** All ones: every feature counts equally. */
-    @Override
-    public double[] getInitialScores() {
-        ensureInitialized();
-        double[] scores = new double[numFeatures];
-        Arrays.fill(scores, 1.0);
-        return scores;
     }
 
     @Override

@@ -128,22 +128,8 @@ public class WrapperSelectionSmokeTest {
         }
 
         @Override public boolean isInitialized()        { return true; }
-        @Override public int[]   getCurrentSelection()  { return selection.clone(); }
         @Override public int[]   getSelectedFeatures()  { return selection.clone(); }
         @Override public int     getNumFeatures()       { return F; }
-        @Override public int     getK()                 { return selection.length; }
-
-        @Override
-        public double[] filterInstance(double[] fullInstance) {
-            if (fullInstance == null) throw new IllegalArgumentException("fullInstance must not be null");
-            if (fullInstance.length != F) {
-                throw new IllegalArgumentException(
-                        "expected " + F + " features, got " + fullInstance.length);
-            }
-            double[] out = new double[selection.length];
-            for (int i = 0; i < selection.length; i++) out[i] = fullInstance[selection[i]];
-            return out;
-        }
 
         @Override public void initialize(double[][] win, int[] y) { /* no-op */ }
 

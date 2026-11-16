@@ -37,21 +37,9 @@ public interface FeatureSelector {
     /** A copy of the selected feature indices, in ascending order. */
     int[] getSelectedFeatures();
 
-    /** Same as {@link #getSelectedFeatures}. */
-    int[] getCurrentSelection();
-
-    /** The values of the selected features, in the order of {@link #getSelectedFeatures}. */
-    double[] filterInstance(double[] fullInstance);
-
     int getNumFeatures();
 
-    /** Target selection size: fixed K, or the default K in adaptive-count mode. */
-    int getK();
-
     boolean isInitialized();
-
-    /** Per-feature scores from the warm-up ranking, or null if the selector keeps none. */
-    default double[] getInitialScores() { return null; }
 
     /** What changed the selection last: "initial", "periodic", "drift_alarm" or "none". */
     default String lastSelectionTrigger() { return "initial"; }
