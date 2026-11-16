@@ -66,7 +66,7 @@ public class PeriodicSelectorSmokeTest {
     private static PeriodicSelector buildSelector(int F, int K, int periodN, int minTenure) {
         return new PeriodicSelector(F, 2, K, periodN, minTenure,
                 new PiDDiscretizer(F, 2, 32, 4, 200, 500),
-                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc, 1));
+                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
     }
 
     private static void testInitializeSetsSelection() {
@@ -368,7 +368,7 @@ public class PeriodicSelectorSmokeTest {
         double[][] win = makeWindow(N, F, 209, new HashSet<>(Arrays.asList(0, 1)), y);
         PeriodicSelector sel = new PeriodicSelector(F, 2, K, P, 0,
                 new PiDDiscretizer(F, 2, 32, 4, 200, 500),
-                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc, 1),
+                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc),
                 0.5, 0.3);
         sel.initialize(win, y);
         int[] before = sel.getSelectedFeatures();
@@ -399,11 +399,11 @@ public class PeriodicSelectorSmokeTest {
         // Change the bins after the rows were stored; the ranking must use the new bins.
         for (int i = 0; i < 300; i++) { double v = r.nextGaussian() + 1.0; pid.update(new double[]{v}, v > 1 ? 1 : 0); }
         pid.getFeature(0).recomputeLayer2();
-        InformationGainRanker expected = new InformationGainRanker(1, 4, 2, 1);
+        InformationGainRanker expected = new InformationGainRanker(1, 4, 2);
         for (int i = 30; i < 80; i++) expected.update(pid.discretizeAll(rows[i]), rows[i][0] > 0 ? 1 : 0);
-        InformationGainRanker got = (InformationGainRanker) w.rankInto(pid, new InformationGainRanker(1, 4, 2, 1));
+        InformationGainRanker got = (InformationGainRanker) w.rankInto(pid, new InformationGainRanker(1, 4, 2));
         report("RowWindow keeps the last rows and bins them when ranked (size=" + w.size() + ")",
-                w.size() == 50 && got.getTotalSamples() == 50
+                w.size() == 50
                         && got.getFeatureScores()[0] == expected.getFeatureScores()[0]);
     }
 
@@ -496,7 +496,7 @@ public class PeriodicSelectorSmokeTest {
         PeriodicSelector sel = new PeriodicSelector(F, 2, 2, 200, 0, pid,
                 (nf, nb, nc) -> {
                     capturedNumFeatures[0] = nf;
-                    return new InformationGainRanker(nf, nb, nc, 1);
+                    return new InformationGainRanker(nf, nb, nc);
                 });
         sel.initialize(win, y);
         report("rankerFactory receives correct numFeatures (got=" + capturedNumFeatures[0] + ")",

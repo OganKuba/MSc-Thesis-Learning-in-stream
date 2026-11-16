@@ -29,7 +29,14 @@ public class AdaptiveFeatureCountSmokeTest {
             r.update(x, y);
         }
 
-        double[] p = r.featurePValues(200);
+        double[] p = new double[d];   // the G-test on the same table, unmerged
+        for (int f = 0; f < d; f++) {
+            int[] tot = new int[bins];
+            int[][] cell = new int[bins][classes];
+            for (int b = 0; b < bins; b++)
+                for (int c = 0; c < classes; c++) { cell[b][c] = (int) r.joint[f][b][c]; tot[b] += cell[b][c]; }
+            p[f] = AdaptiveFeatureCount.gTestPValue(tot, cell, bins, 200);
+        }
         double[] ig = r.getFeatureScores();
         System.out.println("IG scores : " + fmt(ig));
         System.out.println("p-values  : " + fmt(p));

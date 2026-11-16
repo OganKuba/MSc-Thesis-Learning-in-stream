@@ -64,7 +64,7 @@ public class AlarmTriggeredSelectorSmokeTest {
     private static AlarmTriggeredSelector buildSelector(int F, int K, int W) {
         return new AlarmTriggeredSelector(F, 2, K, W,
                 new PiDDiscretizer(F, 2, 32, 4, 200, 500),
-                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc, 1));
+                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
     }
 
     private static void testInitializeSetsSelection() {
@@ -331,7 +331,7 @@ public class AlarmTriggeredSelectorSmokeTest {
         // makes those scores tie, so the test checks the tie-break and not the noise.
         AlarmTriggeredSelector sel = new AlarmTriggeredSelector(F, 2, K, W,
                 new PiDDiscretizer(F, 2, 32, 4, 200, 500),
-                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc, 1),
+                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc),
                 AlarmTriggeredSelector.DEFAULT_DRIFT_DECAY, 0.1);
         sel.initialize(win, y);
         int[] before = sel.getSelectedFeatures();
@@ -390,7 +390,7 @@ public class AlarmTriggeredSelectorSmokeTest {
         double[][] win = makeWindow(N, F, 111, 0, y);
         PiDDiscretizer pid = new PiDDiscretizer(F, 2, 32, 4, 200, 500);
         AlarmTriggeredSelector sel = new AlarmTriggeredSelector(F, 2, K, W, pid,
-                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc, 1), 0.05);
+                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc), 0.05);
         sel.initialize(win, y);
         boolean readyBefore = pid.isReady();
         Random rng = new Random(1010);

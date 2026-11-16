@@ -9,10 +9,6 @@ public class InformationGainRanker extends AbstractFrequencyRanker {
         super(numFeatures, numBins, numClasses);
     }
 
-    public InformationGainRanker(int numFeatures, int numBins, int numClasses, int minSamplesReady) {
-        super(numFeatures, numBins, numClasses, minSamplesReady);
-    }
-
     /** IG of one feature; uses only rows with a known bin for it, and is never negative. */
     @Override
     protected double score(int featureIdx) {

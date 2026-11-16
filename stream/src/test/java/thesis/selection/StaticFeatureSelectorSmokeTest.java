@@ -70,7 +70,7 @@ public class StaticFeatureSelectorSmokeTest {
     private static StaticFeatureSelector buildSelector(int F, int K, int B2) {
         PiDDiscretizer pid = new PiDDiscretizer(F, 2, 32, B2, 200, 500);
         return new StaticFeatureSelector(F, 2, K, pid,
-                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc, 1));
+                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
     }
 
     private static void testRejectsBadConstructorArgs() {
@@ -79,7 +79,7 @@ public class StaticFeatureSelectorSmokeTest {
         try { new StaticFeatureSelector(5, 1); } catch (IllegalArgumentException e) { t2 = true; }
         try {
             new StaticFeatureSelector(5, 2, 6, new PiDDiscretizer(5, 2),
-                    (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc, 1));
+                    (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
         } catch (IllegalArgumentException e) { t3 = true; }
         report("rejects bad constructor args", t1 && t2 && t3);
     }
@@ -88,11 +88,11 @@ public class StaticFeatureSelectorSmokeTest {
         boolean t1 = false, t2 = false;
         try {
             new StaticFeatureSelector(5, 2, 2, new PiDDiscretizer(4, 2),
-                    (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc, 1));
+                    (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
         } catch (IllegalArgumentException e) { t1 = true; }
         try {
             new StaticFeatureSelector(5, 2, 2, new PiDDiscretizer(5, 3),
-                    (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc, 1));
+                    (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
         } catch (IllegalArgumentException e) { t2 = true; }
         report("rejects discretizer mismatch", t1 && t2);
     }
@@ -255,7 +255,7 @@ public class StaticFeatureSelectorSmokeTest {
         int F = 4;
         PiDDiscretizer pid = new PiDDiscretizer(F, 2, 32, 4, 1000, 500);
         StaticFeatureSelector s = new StaticFeatureSelector(F, 2, 2, pid,
-                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc, 1));
+                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
         double[][] win = genWindow(50, F, 0, 6);
         int[] labels = genLabels(win, 0, 6);
         boolean threw = false;
@@ -305,7 +305,7 @@ public class StaticFeatureSelectorSmokeTest {
         StaticFeatureSelector s = new StaticFeatureSelector(F, 2, 2, pid,
                 (nf, nb, nc) -> {
                     capturedNumFeatures[0] = nf;
-                    return new InformationGainRanker(nf, nb, nc, 1);
+                    return new InformationGainRanker(nf, nb, nc);
                 });
         double[][] win = genWindow(400, F, 0, 9);
         int[] labels = genLabels(win, 0, 9);
@@ -318,7 +318,7 @@ public class StaticFeatureSelectorSmokeTest {
         int F = 6;
         PiDDiscretizer pid = new PiDDiscretizer(F, 2, 32, 4, 200, 500);
         StaticFeatureSelector s = new StaticFeatureSelector(F, 2, 1, pid,
-                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc, 1));
+                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
         double[][] win = genWindow(400, F, 4, 100);
         int[] labels = genLabels(win, 4, 100);
         s.initialize(win, labels);

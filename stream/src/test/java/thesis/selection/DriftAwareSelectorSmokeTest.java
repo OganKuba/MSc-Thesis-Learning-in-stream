@@ -69,7 +69,7 @@ public class DriftAwareSelectorSmokeTest {
                                                     int minTenure, int wPostDrift) {
         return new DriftAwareSelector(F, 2, K, periodN, minTenure, wPostDrift,
                 new PiDDiscretizer(F, 2, 32, 4, 200, 500),
-                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc, 1));
+                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
     }
 
     private static double[] sample(int F, Set<Integer> info, int cls, Random rng) {
@@ -491,7 +491,7 @@ public class DriftAwareSelectorSmokeTest {
         double[][] win = makeWindow(N, F, 914, info, y);
         DriftAwareSelector sel = new DriftAwareSelector(F, 2, K, P, 0, W,
                 new PiDDiscretizer(F, 2, 32, 4, 200, 500),
-                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc, 1),
+                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc),
                 0.5, 0.05, 0.3);
         sel.initialize(win, y);
         int[] before = sel.getSelectedFeatures();
@@ -528,7 +528,7 @@ public class DriftAwareSelectorSmokeTest {
 
         AlarmTriggeredSelector s2 = new AlarmTriggeredSelector(F, 2, K, W,
                 new PiDDiscretizer(F, 2, 32, 4, 200, 500),
-                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc, 1));
+                (nf, nb, nc) -> new InformationGainRanker(nf, nb, nc));
         s2.initialize(win2, y2);
 
         int[] s4Initial = s4.getSelectedFeatures();

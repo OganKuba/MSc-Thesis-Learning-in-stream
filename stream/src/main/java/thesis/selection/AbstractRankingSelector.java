@@ -90,7 +90,11 @@ public abstract class AbstractRankingSelector implements FeatureSelector {
         return rankerFactory.create(numFeatures, discretizer.getB2(), numClasses);
     }
 
-    /** Per-feature G-test p-values on the label-free Layer-1 histograms. */
+    /**
+     * Per-feature G-test p-values of feature-class dependence on the Layer-1 histograms, merged
+     * into B2 equal groups of bins. The groups do not depend on the labels: the supervised Layer-2
+     * bins are chosen to separate the classes, so a test on them would overstate the dependence.
+     */
     protected double[] layer1PValues() {
         double[] p = new double[numFeatures];
         int targetBins = discretizer.getB2();
