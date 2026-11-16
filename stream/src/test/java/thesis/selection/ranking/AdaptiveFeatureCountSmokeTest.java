@@ -59,6 +59,16 @@ public class AdaptiveFeatureCountSmokeTest {
         System.out.println(hystOk ? "SMOKE PASS: hysteresis adds no feature that failed q (got " + Arrays.toString(hyst) + ")"
                                   : "SMOKE FAIL: hysteresis added a feature that failed q (got " + Arrays.toString(hyst) + ")");
         if (!hystOk) System.exit(1);
+
+        // Untested features (NaN p): not counted in BH, kept if selected, not added otherwise.
+        int[] bh = AdaptiveFeatureCount.selectByFDR(new double[]{0.02, 0.03, Double.NaN, Double.NaN}, 0.05, 1, 4);
+        int[] keep = AdaptiveFeatureCount.selectByFDRHysteresis(
+                new double[]{0.5, Double.NaN, 0.5, Double.NaN}, 0.05, 0.10, new int[]{1, 2}, 1, 4);
+        double low = AdaptiveFeatureCount.gTestPValue(new int[]{10, 10}, new int[][]{{9, 1}, {1, 9}}, 2, 200);
+        boolean nanOk = Arrays.equals(bh, new int[]{0, 1}) && Arrays.equals(keep, new int[]{1}) && Double.isNaN(low);
+        System.out.println((nanOk ? "SMOKE PASS" : "SMOKE FAIL") + ": untested features (bh=" + Arrays.toString(bh)
+                + ", hysteresis=" + Arrays.toString(keep) + ", p below minSamples=" + low + ")");
+        if (!nanOk) System.exit(1);
     }
 
     private static boolean contains(int[] a, int v) {

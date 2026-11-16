@@ -94,13 +94,14 @@ public abstract class AbstractRankingSelector implements FeatureSelector {
      * Per-feature G-test p-values of feature-class dependence on the Layer-1 histograms, merged
      * into B2 equal groups of bins. The groups do not depend on the labels: the supervised Layer-2
      * bins are chosen to separate the classes, so a test on them would overstate the dependence.
+     * NaN for a feature with fewer than minSamples values (not tested; see AdaptiveFeatureCount).
      */
     protected double[] layer1PValues() {
         double[] p = new double[numFeatures];
         int targetBins = discretizer.getB2();
         for (int f = 0; f < numFeatures; f++) {
             var l1 = discretizer.getFeature(f).getLayer1();
-            p[f] = (l1 == null) ? 1.0
+            p[f] = (l1 == null) ? Double.NaN
                     : AdaptiveFeatureCount.gTestPValue(l1.getBinCounts(), l1.getClassCounts(),
                             targetBins, count.minSamples());
         }

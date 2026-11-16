@@ -4,12 +4,20 @@ import org.apache.commons.math3.distribution.ChiSquaredDistribution;
 
 import java.util.Arrays;
 
-/** Data-driven feature count: G-test p-values on Layer-1 histograms + Benjamini-Hochberg FDR. */
+/**
+ * Data-driven feature count: G-test p-values on Layer-1 histograms + Benjamini-Hochberg FDR.
+ * A NaN p-value marks a feature that was not tested (too few samples, e.g. right after its
+ * counts were decayed): it does not count as a test in BH, is never added for its p-value, and
+ * keeps its current status under hysteresis. Missing data is not evidence of irrelevance.
+ */
 public final class AdaptiveFeatureCount {
 
     private AdaptiveFeatureCount() {}
 
-    /** Sorted indices passing BH at level q, clamped to [kMin, kMax]; never empty. */
+    /**
+     * Sorted indices passing BH at level q among the tested (non-NaN) features, clamped to
+     * [kMin, kMax]; never empty (untested features fill the floor only after all tested ones).
+     */
     public static int[] selectByFDR(double[] p, double q, int kMin, int kMax) {
         return clamp(bhMask(p, q), p, kMin, kMax);
     }
@@ -25,22 +33,27 @@ public final class AdaptiveFeatureCount {
         boolean[] keep = bhMask(p, q);
         boolean[] loose = bhMask(p, Math.min(1.0, qKeep));
         if (current != null) {
-            for (int f : current) if (f >= 0 && f < d && loose[f]) keep[f] = true;
+            for (int f : current) if (f >= 0 && f < d && (loose[f] || Double.isNaN(p[f]))) keep[f] = true;
         }
         return clamp(keep, p, kMin, kMax);
     }
 
-    /** BH step-up at level q: marks the features with the imax smallest p-values. */
+    /**
+     * BH step-up at level q over the m tested features: marks those with the imax smallest
+     * p-values. NaN p-values sort last and are not counted in m.
+     */
     private static boolean[] bhMask(double[] p, double q) {
         int d = p.length;
+        int m = 0;
+        for (double v : p) if (!Double.isNaN(v)) m++;
         Integer[] order = ascendingOrder(p);
         int imax = 0;
-        for (int rank = 1; rank <= d; rank++) {
-            if (p[order[rank - 1]] <= (rank / (double) d) * q) imax = rank;
+        for (int rank = 1; rank <= m; rank++) {
+            if (p[order[rank - 1]] <= (rank / (double) m) * q) imax = rank;
         }
-        boolean[] m = new boolean[d];
-        for (int i = 0; i < imax; i++) m[order[i]] = true;
-        return m;
+        boolean[] marked = new boolean[d];
+        for (int i = 0; i < imax; i++) marked[order[i]] = true;
+        return marked;
     }
 
     /**
@@ -70,11 +83,11 @@ public final class AdaptiveFeatureCount {
 
     /**
      * Williams-corrected G-test p-value of feature-vs-class independence on label-free equal-width
-     * bins merged into at most {@code targetBins} groups; 1.0 below {@code minSamples}.
+     * bins merged into at most {@code targetBins} groups; NaN (not tested) below {@code minSamples}.
      */
     public static double gTestPValue(int[] binTotals, int[][] binClass, int targetBins, int minSamples) {
         int b1 = binTotals.length;
-        if (b1 == 0 || binClass.length == 0) return 1.0;
+        if (b1 == 0 || binClass.length == 0) return Double.NaN;
         int nClasses = binClass[0].length;
         int groups = Math.max(2, Math.min(targetBins, b1));
 
@@ -88,7 +101,7 @@ public final class AdaptiveFeatureCount {
             for (int c = 0; c < nClasses; c++) cell[g][c] += binClass[i][c];
             n += binTotals[i];
         }
-        if (n < minSamples) return 1.0;
+        if (n < minSamples) return Double.NaN;
 
         // 2. Degrees of freedom from the occupied rows and columns only.
         long[] colTot = new long[nClasses];
