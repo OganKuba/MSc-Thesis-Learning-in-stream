@@ -194,7 +194,7 @@ public final class ExperimentConfig {
                 if (v.countMinSamples < 1)
                     throw new IllegalArgumentException("variant " + v.name + ": count_min_samples must be >= 1");
                 if (v.countKMin < 1)
-                    throw new IllegalArgumentException("variant " + v.name + ": count_k_min must be >= 1");
+                    throw new IllegalArgumentException("variant " + v.name + ": count_kmin must be >= 1");
                 validateDetector(v);
             }
         }
