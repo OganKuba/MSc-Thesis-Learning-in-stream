@@ -11,31 +11,46 @@ public final class AdaptiveFeatureCount {
 
     /** Sorted indices passing BH at level q, clamped to [kMin, kMax]; never empty. */
     public static int[] selectByFDR(double[] p, double q, int kMin, int kMax) {
+        return clamp(bhMask(p, q), p, kMin, kMax);
+    }
+
+    /**
+     * BH with hysteresis: new features must pass level q, active ones stay while they pass qKeep >= q.
+     * Damps selection-width churn (each width change forces a model rebuild). The kMin floor is
+     * applied only to the final set, so no feature enters at q without passing it.
+     */
+    public static int[] selectByFDRHysteresis(double[] p, double q, double qKeep,
+                                              int[] current, int kMin, int kMax) {
+        int d = p.length;
+        boolean[] keep = bhMask(p, q);
+        boolean[] loose = bhMask(p, Math.min(1.0, qKeep));
+        if (current != null) {
+            for (int f : current) if (f >= 0 && f < d && loose[f]) keep[f] = true;
+        }
+        return clamp(keep, p, kMin, kMax);
+    }
+
+    /** BH step-up at level q: marks the features with the imax smallest p-values. */
+    private static boolean[] bhMask(double[] p, double q) {
         int d = p.length;
         Integer[] order = ascendingOrder(p);
         int imax = 0;
         for (int rank = 1; rank <= d; rank++) {
             if (p[order[rank - 1]] <= (rank / (double) d) * q) imax = rank;
         }
-        return take(order, clampKeep(imax, kMin, kMax, d));
+        boolean[] m = new boolean[d];
+        for (int i = 0; i < imax; i++) m[order[i]] = true;
+        return m;
     }
 
     /**
-     * BH with hysteresis: new features must pass level q, active ones stay while they pass qKeep >= q.
-     * Damps selection-width churn (each width change forces a model rebuild).
+     * Clamps the marked set to [kMin, kMax] (kMin at least 1): adds the smallest p-values, drops
+     * the largest. Returns sorted indices.
      */
-    public static int[] selectByFDRHysteresis(double[] p, double q, double qKeep,
-                                              int[] current, int kMin, int kMax) {
+    private static int[] clamp(boolean[] keep, double[] p, int kMin, int kMax) {
         int d = p.length;
-        boolean[] strict = mask(selectByFDR(p, q, 1, d), d);
-        boolean[] loose = mask(selectByFDR(p, Math.min(1.0, qKeep), 1, d), d);
-        boolean[] keep = new boolean[d];
         int n = 0;
-        for (int f = 0; f < d; f++) if (strict[f]) { keep[f] = true; n++; }
-        if (current != null) {
-            for (int f : current) if (f >= 0 && f < d && loose[f] && !keep[f]) { keep[f] = true; n++; }
-        }
-        // Clamp the size to [kMin, kMax]: add the smallest p-values, drop the largest.
+        for (boolean k : keep) if (k) n++;
         Integer[] order = ascendingOrder(p);
         int lo = Math.max(1, kMin);
         int hi = Math.min(d, Math.max(lo, kMax));
@@ -50,14 +65,7 @@ public final class AdaptiveFeatureCount {
         int[] out = new int[n];
         int j = 0;
         for (int f = 0; f < d; f++) if (keep[f]) out[j++] = f;
-        Arrays.sort(out);
         return out;
-    }
-
-    private static boolean[] mask(int[] idx, int d) {
-        boolean[] m = new boolean[d];
-        for (int f : idx) if (f >= 0 && f < d) m[f] = true;
-        return m;
     }
 
     /**
@@ -127,18 +135,5 @@ public final class AdaptiveFeatureCount {
             return cmp != 0 ? cmp : Integer.compare(a, b);
         });
         return order;
-    }
-
-    private static int clampKeep(int keep, int kMin, int kMax, int d) {
-        int lo = Math.max(1, kMin);
-        int hi = Math.min(d, Math.max(lo, kMax));
-        return Math.max(lo, Math.min(hi, keep));
-    }
-
-    private static int[] take(Integer[] order, int keep) {
-        int[] out = new int[keep];
-        for (int i = 0; i < keep; i++) out[i] = order[i];
-        Arrays.sort(out);
-        return out;
     }
 }

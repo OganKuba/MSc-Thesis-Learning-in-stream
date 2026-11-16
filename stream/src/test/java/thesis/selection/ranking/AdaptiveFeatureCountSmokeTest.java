@@ -50,6 +50,15 @@ public class AdaptiveFeatureCountSmokeTest {
         System.out.println(ok ? "SMOKE PASS: FDR recovered exactly the 2 informative features"
                               : "SMOKE FAIL: unexpected FDR selection");
         if (!ok) System.exit(1);
+
+        // Hysteresis: nothing passes q = 0.05; feature 2 is selected and passes 2q, so it stays.
+        // Feature 0 also passes 2q but is not selected, so it must not enter.
+        int[] hyst = AdaptiveFeatureCount.selectByFDRHysteresis(
+                new double[]{0.03, 0.9, 0.04, 0.9}, 0.05, 0.10, new int[]{2}, 1, 4);
+        boolean hystOk = Arrays.equals(hyst, new int[]{2});
+        System.out.println(hystOk ? "SMOKE PASS: hysteresis adds no feature that failed q (got " + Arrays.toString(hyst) + ")"
+                                  : "SMOKE FAIL: hysteresis added a feature that failed q (got " + Arrays.toString(hyst) + ")");
+        if (!hystOk) System.exit(1);
     }
 
     private static boolean contains(int[] a, int v) {
