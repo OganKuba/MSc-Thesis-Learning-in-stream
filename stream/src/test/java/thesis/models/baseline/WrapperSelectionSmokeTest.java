@@ -36,6 +36,7 @@ public class WrapperSelectionSmokeTest {
         testHTSelectionChangesModelInput();
         testARFSelectionChangesModelInput();
         testSRPSelectionChangesModelInput();
+        testSameWidthSwapKeepsPositions();
 
         testHTPredictUsesFilteredAttrs();
         testARFPredictUsesFilteredAttrs();
@@ -213,6 +214,30 @@ public class WrapperSelectionSmokeTest {
         int after = m.getCurrentSelection().length;
         report("ARF picks up selection change (" + before + " → " + after + ")",
                 before == 1 && after == 2);
+    }
+
+    /** A same-width swap keeps the features that stay at their attribute positions. */
+    private static void testSameWidthSwapKeepsPositions() {
+        boolean unit = Arrays.equals(FilteredModelWrapper.keepPositions(new int[]{1, 2, 3}, new int[]{2, 3, 5}), new int[]{5, 2, 3})
+                && Arrays.equals(FilteredModelWrapper.keepPositions(new int[]{0, 1, 2}, new int[]{0, 1, 7}), new int[]{0, 1, 7})
+                && Arrays.equals(FilteredModelWrapper.keepPositions(new int[]{1, 4, 6}, new int[]{2, 4, 9}), new int[]{2, 4, 9})
+                && Arrays.equals(FilteredModelWrapper.keepPositions(new int[]{5, 2, 3}, new int[]{0, 2, 3}), new int[]{0, 2, 3});
+        int F = 6;
+        InstancesHeader h = makeHeader(F, 2, F);
+        RecordingSelector sel = new RecordingSelector(F, 2, new int[]{1, 2, 3});
+        ARFWrapper m = new ARFWrapper(sel, h, 3, 6.0, false, true);
+        sel.setSelection(new int[]{2, 3, 5});
+        m.predict(fullInstance(h, new double[]{0, 1, 2, 3, 4, 5}, 0));
+        InstancesHeader red = m.getReducedHeader();
+        boolean header = red.attribute(0).name().equals(h.attribute(5).name())
+                && red.attribute(1).name().equals(h.attribute(2).name())
+                && red.attribute(2).name().equals(h.attribute(3).name());
+        boolean sorted = Arrays.equals(m.getCurrentSelection(), new int[]{2, 3, 5});
+        sel.setSelection(new int[]{0, 2, 3, 5});   // width change: rebuilt, sorted order again
+        m.predict(fullInstance(h, new double[]{0, 1, 2, 3, 4, 5}, 0));
+        boolean rebuilt = m.getReducedHeader().attribute(0).name().equals(h.attribute(0).name());
+        report("same-width swap keeps positions of staying features (unit=" + unit + ", header=" + header
+                + ", sorted=" + sorted + ", rebuilt=" + rebuilt + ")", unit && header && sorted && rebuilt);
     }
 
     private static void testSRPSelectionChangesModelInput() {

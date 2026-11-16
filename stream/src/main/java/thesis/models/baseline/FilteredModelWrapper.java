@@ -11,13 +11,16 @@ import thesis.models.ModelWrapper;
 import thesis.selection.FeatureSelector;
 
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Supplier;
 
 /**
  * MOA classifier fed with the selector's current feature subset (hard filter) or with all
- * features. A change of the subset width always rebuilds the model; other changes only if
- * {@code resetOnSelectionChange}.
+ * features. A change of the subset width always rebuilds the model (MOA models cannot gain or
+ * lose attributes). A swap at the same width keeps the model unless {@code resetOnSelectionChange}:
+ * the features that stay keep their attribute positions and each new feature takes the position
+ * of a removed one, so only the swapped positions change meaning for the existing learners.
  */
 public abstract class FilteredModelWrapper implements ModelWrapper {
 
@@ -30,6 +33,9 @@ public abstract class FilteredModelWrapper implements ModelWrapper {
 
     private Classifier model;
     private InstancesHeader reducedHeader;
+    /** The selected features in the order of the model's attributes (position i = feature positions[i]). */
+    private int[] positions;
+    /** The same features, sorted (the selector's view). */
     private int[] cachedSelection;
 
     protected FilteredModelWrapper(FeatureSelector selector, InstancesHeader fullHeader,
@@ -49,32 +55,61 @@ public abstract class FilteredModelWrapper implements ModelWrapper {
     }
 
     private void rebuild() {
-        cachedSelection = selector.getSelectedFeatures().clone();
+        cachedSelection = selector.getSelectedFeatures();
+        positions = cachedSelection.clone();
         model = modelFactory.get();
         reducedHeader = useHardFilter
-                ? FilteredHeaderBuilder.build(space, cachedSelection, headerSuffix)
+                ? FilteredHeaderBuilder.build(space, positions, headerSuffix)
                 : space.getHeader();
         model.setModelContext(reducedHeader);
     }
 
     /**
-     * Follows the selector's latest selection. With the same width and no reset, the model keeps
-     * its learned state and its attribute positions now carry the newly selected features.
+     * Follows the selector's latest selection: a width change (or any change with
+     * resetOnSelectionChange) rebuilds the model; a same-width swap keeps it, with the features
+     * that stay at their positions (see the class comment).
      */
     private void syncSelection() {
         int[] curr = selector.getSelectedFeatures();
         if (Arrays.equals(curr, cachedSelection)) return;
-        boolean widthChanged = curr.length != cachedSelection.length;
-        cachedSelection = curr.clone();
-        if (!useHardFilter) return;
-        reducedHeader = FilteredHeaderBuilder.build(space, cachedSelection, headerSuffix);
-        if (resetOnSelectionChange || widthChanged) model = modelFactory.get();
+        if (!useHardFilter) {
+            cachedSelection = curr;
+            positions = curr.clone();
+            return;
+        }
+        if (resetOnSelectionChange || curr.length != cachedSelection.length) {
+            rebuild();
+            return;
+        }
+        positions = keepPositions(positions, curr);
+        cachedSelection = curr;
+        reducedHeader = FilteredHeaderBuilder.build(space, positions, headerSuffix);
         model.setModelContext(reducedHeader);
+    }
+
+    /**
+     * New attribute order for a same-width swap: each feature of {@code old} that is still in
+     * {@code curr} stays at its position; the vacated positions, in ascending order, take the
+     * new features in ascending order.
+     */
+    static int[] keepPositions(int[] old, int[] curr) {
+        Set<Integer> currSet = new HashSet<>();
+        for (int f : curr) currSet.add(f);
+        Set<Integer> oldSet = new HashSet<>();
+        for (int f : old) oldSet.add(f);
+        int[] out = old.clone();
+        int next = 0;   // index into curr, scanning for features new to the selection
+        for (int i = 0; i < out.length; i++) {
+            if (currSet.contains(out[i])) continue;
+            while (oldSet.contains(curr[next])) next++;
+            out[i] = curr[next++];
+        }
+        return out;
     }
 
     private Instance toModelInstance(Instance full) {
         return useHardFilter
-                ? FilteredHeaderBuilder.filteredInstance(full, space, cachedSelection, reducedHeader)
+                ? FilteredHeaderBuilder.filteredInstance(full, space, positions, reducedHeader)
                 : full;
     }
 
