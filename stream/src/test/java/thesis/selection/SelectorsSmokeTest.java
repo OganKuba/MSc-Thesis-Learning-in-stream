@@ -38,6 +38,7 @@ public class SelectorsSmokeTest {
         testS3FollowsTheDrift();
         testS4AlarmGates();
         testS4AcceptedAlarmReselectsAfterW();
+        testS4AlarmChannelTestsThePostDriftRows();
 
         System.out.println("=".repeat(70));
         System.out.printf("RESULT: %d passed, %d failed%n", passed, failed);
@@ -72,7 +73,7 @@ public class SelectorsSmokeTest {
     }
     static PeriodicSelector s3() { return new PeriodicSelector(D, C, PERIOD, pid(), count()); }
     static DriftAwareSelector s4() {
-        return new DriftAwareSelector(D, C, PERIOD, W_POST, pid(), DriftAwareSelector.DEFAULT_DRIFT_DECAY, count());
+        return new DriftAwareSelector(D, C, PERIOD, W_POST, pid(), count());
     }
 
     static <T extends FeatureSelector> T initialized(T sel, long seed) {
@@ -139,7 +140,7 @@ public class SelectorsSmokeTest {
                 && throwsAny(() -> new StaticFeatureSelector(D + 1, C, pid(), count()))
                 && throwsAny(() -> new AlarmTriggeredSelector(D, C, 10, pid(), count()))
                 && throwsAny(() -> new PeriodicSelector(D, C, 50, pid(), count()))
-                && throwsAny(() -> new DriftAwareSelector(D, C, PERIOD, 10, pid(), 0.05, count()));
+                && throwsAny(() -> new DriftAwareSelector(D, C, PERIOD, 10, pid(), count()));
         report("constructors reject bad arguments", ok);
     }
 
@@ -253,6 +254,27 @@ public class SelectorsSmokeTest {
             if (s.isCollecting() != expected) ok = false;
         }
         report("S4 collects W rows after an accepted alarm and ignores an alarm meanwhile", ok);
+    }
+
+    private static void testS4AlarmChannelTestsThePostDriftRows() {
+        // Alarm 300 rows after the drift on {0, 7}: 0 is selected, so it is accepted. A long period
+        // (5000) keeps the old features in at the periodic tick of row 4999 (4000 pre-drift rows
+        // in the ring); the alarm re-selection (row 5299) sees only post-drift rows and drops them.
+        DriftAwareSelector s = initialized(new DriftAwareSelector(D, C, 5000, W_POST, pid(), count()), 18);
+        Random r = new Random(19);
+        int alarmAt = DRIFT_AT + 300;
+        int[] before = null, after = null;
+        for (int t = 0; t < alarmAt + W_POST; t++) {
+            int y = r.nextInt(2);
+            boolean alarm = t == alarmAt;
+            s.update(row(r, y, t < DRIFT_AT ? BEFORE : AFTER), y, alarm, alarm ? Set.of(0, 7) : Set.of());
+            if (t == alarmAt + W_POST - 2) before = s.getSelectedFeatures();
+            if (t == alarmAt + W_POST - 1) after = s.getSelectedFeatures();
+        }
+        report("S4 alarm channel: re-selects on the W post-drift rows (" + Arrays.toString(before) + " -> "
+                        + Arrays.toString(after) + ")",
+                containsAll(before, BEFORE) && s.lastSelectionTrigger().equals("drift_alarm")
+                        && containsAll(after, AFTER) && overlap(after, BEFORE) <= 1);
     }
 
     private static void report(String name, boolean ok) {

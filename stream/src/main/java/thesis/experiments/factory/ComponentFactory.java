@@ -77,8 +77,7 @@ public final class ComponentFactory {
             case "S1" -> new StaticFeatureSelector(d, numClasses, pid, count);
             case "S2" -> new AlarmTriggeredSelector(d, numClasses, v.wPostDrift, pid, count);
             case "S3" -> new PeriodicSelector(d, numClasses, v.periodicInterval, pid, count);
-            case "S4" -> new DriftAwareSelector(d, numClasses, v.periodicInterval, v.wPostDrift, pid,
-                    DriftAwareSelector.DEFAULT_DRIFT_DECAY, count);
+            case "S4" -> new DriftAwareSelector(d, numClasses, v.periodicInterval, v.wPostDrift, pid, count);
             default -> throw new IllegalArgumentException("Unknown selector: " + v.selector);
         };
     }
