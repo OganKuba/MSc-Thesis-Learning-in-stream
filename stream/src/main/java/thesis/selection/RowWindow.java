@@ -1,13 +1,6 @@
 package thesis.selection;
 
-import thesis.discretization.PiDDiscretizer;
-import thesis.selection.ranking.FilterRanker;
-
-/**
- * Ring buffer of the last {@code capacity} raw labelled rows. Rows are discretised only when
- * ranked, so every row is counted under the discretiser's current bins; PiD re-merges its
- * bins every few hundred rows, and bins stored on arrival would mix different partitions.
- */
+/** Ring buffer of the last {@code capacity} raw labelled rows. */
 final class RowWindow {
 
     private final double[][] rows;
@@ -29,20 +22,5 @@ final class RowWindow {
         if (count < rows.length) count++;
     }
 
-    void clear() {
-        pos = 0;
-        count = 0;
-    }
-
     int size() { return count; }
-
-    /** Feeds every stored row, discretised now, into {@code ranker} and returns it. */
-    FilterRanker rankInto(PiDDiscretizer discretizer, FilterRanker ranker) {
-        int start = (pos - count + rows.length) % rows.length;
-        for (int i = 0; i < count; i++) {
-            int j = (start + i) % rows.length;
-            ranker.update(discretizer.discretizeAll(rows[j]), labels[j]);
-        }
-        return ranker;
-    }
 }

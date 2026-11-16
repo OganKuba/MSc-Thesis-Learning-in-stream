@@ -24,7 +24,6 @@ import thesis.selection.FeatureSelector;
 import thesis.selection.NoFeatureSelection;
 import thesis.selection.PeriodicSelector;
 import thesis.selection.StaticFeatureSelector;
-import thesis.selection.ranking.InformationGainRanker;
 import thesis.stream.SyntheticStreamFactory;
 
 import java.util.Locale;
@@ -33,9 +32,6 @@ import java.util.Locale;
 public final class ComponentFactory {
 
     private ComponentFactory() {}
-
-    /** Rows a new selection must stay before S3/S4 may replace it. */
-    private static final int MIN_TENURE = 100;
 
     /**
      * The dataset's stream for one run seed, with noise features appended if configured.
@@ -70,34 +66,20 @@ public final class ComponentFactory {
     }
 
     /**
-     * S1-S4 or no selection, with fixed K = ceil(sqrt(d)) or the adaptive count. Each selector
-     * gets its own PiD discretiser; rankers are made fresh through the IG factory.
+     * S1-S4 (G-test + BH feature count, see {@link AdaptiveCount}) or no selection. Each selector
+     * gets its own PiD discretiser.
      */
     public static FeatureSelector buildSelector(VariantSpec v, int d, int numClasses) {
-        int k = StaticFeatureSelector.defaultK(d);
-        AdaptiveCount count = v.adaptiveCount ? new AdaptiveCount(v.countFdrQ, v.countMinSamples, v.countKMin) : null;
+        AdaptiveCount count = new AdaptiveCount(v.countFdrQ, v.countMinSamples, v.countKMin);
         PiDDiscretizer pid = newPid(d, numClasses, v.pidB2);
-        FeatureSelector.RankerFactory ig = InformationGainRanker::new;
-        int wPostDrift = v.wPostDrift;
-        int period = v.periodicInterval;
-        int minTenure = MIN_TENURE;
         return switch (v.selector.toUpperCase(Locale.ROOT)) {
             case "NONE", "NO_FS", "ALL" -> new NoFeatureSelection(d);
-            case "S1" -> count != null
-                    ? new StaticFeatureSelector(d, numClasses, pid, ig, count)
-                    : new StaticFeatureSelector(d, numClasses, k, pid, ig);
-            case "S2" -> count != null
-                    ? new AlarmTriggeredSelector(d, numClasses, wPostDrift, pid, ig,
-                            AlarmTriggeredSelector.DEFAULT_DRIFT_DECAY, AlarmTriggeredSelector.DEFAULT_TIE_EPSILON, count)
-                    : new AlarmTriggeredSelector(d, numClasses, k, wPostDrift, pid, ig);
-            case "S3" -> count != null
-                    ? new PeriodicSelector(d, numClasses, period, minTenure, pid, ig,
-                            PeriodicSelector.DEFAULT_TIE_EPSILON, count)
-                    : new PeriodicSelector(d, numClasses, k, period, minTenure, pid, ig);
-            case "S4" -> count != null
-                    ? new DriftAwareSelector(d, numClasses, period, minTenure, wPostDrift, pid, ig,
-                            DriftAwareSelector.DEFAULT_TIE_EPSILON, DriftAwareSelector.DEFAULT_DRIFT_DECAY, count)
-                    : new DriftAwareSelector(d, numClasses, k, period, minTenure, wPostDrift, pid, ig);
+            case "S1" -> new StaticFeatureSelector(d, numClasses, pid, count);
+            case "S2" -> new AlarmTriggeredSelector(d, numClasses, v.wPostDrift, pid,
+                    AlarmTriggeredSelector.DEFAULT_DRIFT_DECAY, count);
+            case "S3" -> new PeriodicSelector(d, numClasses, v.periodicInterval, pid, count);
+            case "S4" -> new DriftAwareSelector(d, numClasses, v.periodicInterval, v.wPostDrift, pid,
+                    DriftAwareSelector.DEFAULT_DRIFT_DECAY, count);
             default -> throw new IllegalArgumentException("Unknown selector: " + v.selector);
         };
     }

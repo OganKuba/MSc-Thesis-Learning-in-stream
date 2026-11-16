@@ -1,7 +1,5 @@
 package thesis.selection;
 
-import thesis.selection.ranking.FilterRanker;
-
 import java.util.Set;
 
 /**
@@ -10,12 +8,6 @@ import java.util.Set;
  * update. Feature indices refer to the full feature vector, without the class attribute.
  */
 public interface FeatureSelector {
-
-    /** Builds a fresh ranker; lets selectors re-rank from scratch on new data. */
-    @FunctionalInterface
-    interface RankerFactory {
-        FilterRanker create(int numFeatures, int numBins, int numClasses);
-    }
 
     /**
      * Trains on the warm-up window and sets the first selection.

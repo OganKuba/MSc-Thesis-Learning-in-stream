@@ -2,50 +2,23 @@ package thesis.selection;
 
 import thesis.discretization.PiDDiscretizer;
 import thesis.selection.ranking.AdaptiveFeatureCount;
-import thesis.selection.ranking.FilterRanker;
-import thesis.selection.ranking.InformationGainRanker;
 
 import java.util.Arrays;
 import java.util.Set;
 
 /** S1: selects once on the warm-up window and never changes. */
-public class StaticFeatureSelector extends AbstractRankingSelector {
-
-    public StaticFeatureSelector(int numFeatures, int numClasses) {
-        this(numFeatures, numClasses, defaultK(numFeatures),
-                new PiDDiscretizer(numFeatures, numClasses), InformationGainRanker::new);
-    }
-
-    public StaticFeatureSelector(int numFeatures, int numClasses, int k,
-                                 PiDDiscretizer discretizer, RankerFactory rankerFactory) {
-        super(numFeatures, numClasses, k, discretizer, rankerFactory, null);
-    }
+public class StaticFeatureSelector extends AbstractSignificanceSelector {
 
     public StaticFeatureSelector(int numFeatures, int numClasses,
-                                 PiDDiscretizer discretizer, RankerFactory rankerFactory,
-                                 AdaptiveCount count) {
-        super(numFeatures, numClasses, 0, discretizer, rankerFactory, count);
+                                 PiDDiscretizer discretizer, AdaptiveCount count) {
+        super(numFeatures, numClasses, discretizer, count);
     }
 
-    /** Default selection size: ceil(sqrt(d)), at least 1. */
-    public static int defaultK(int numFeatures) {
-        return Math.max(1, (int) Math.ceil(Math.sqrt(numFeatures)));
-    }
-
-    /** Test hook: selects features 0..k-1 without ranking. */
-    public void initializeIdentity() {
-        if (initialized) throw new IllegalStateException("selector already initialized");
-        int[] sel = new int[k];
-        for (int i = 0; i < k; i++) sel[i] = i;
-        selection = sel;
-        initialized = true;
-    }
-
-    /** Test hook: uses an explicit selection of size k. */
+    /** Test hook: uses an explicit, non-empty selection instead of the warm-up test. */
     public void initializeWith(int[] explicitSelection) {
         if (initialized) throw new IllegalStateException("selector already initialized");
-        if (explicitSelection == null || explicitSelection.length != k)
-            throw new IllegalArgumentException("explicit selection must have length k=" + k);
+        if (explicitSelection == null || explicitSelection.length == 0)
+            throw new IllegalArgumentException("explicit selection must not be empty");
         boolean[] seen = new boolean[numFeatures];
         for (int idx : explicitSelection) {
             if (idx < 0 || idx >= numFeatures)
@@ -58,15 +31,11 @@ public class StaticFeatureSelector extends AbstractRankingSelector {
         initialized = true;
     }
 
-    /** Top-K by IG, or in adaptive mode the BH-significant features (no hysteresis: no prior set). */
+    /** The BH-significant features of the warm-up window (no hysteresis: no prior set). */
     @Override
     public void initialize(double[][] initialWindow, int[] labels) {
-        FilterRanker ranker = trainOnWarmup(initialWindow, labels, null);
-        int[] top = adaptive()
-                ? AdaptiveFeatureCount.selectByFDR(layer1PValues(), count.fdrQ(), count.kMin(), numFeatures)
-                : ranker.selectTopK(k);
-        Arrays.sort(top);
-        selection = top;
+        trainOnWarmup(initialWindow, labels, null);
+        selection = AdaptiveFeatureCount.selectByFDR(layer1PValues(), count.fdrQ(), count.kMin(), numFeatures);
         initialized = true;
     }
 
@@ -76,7 +45,4 @@ public class StaticFeatureSelector extends AbstractRankingSelector {
         ensureInitialized();
         checkInstance(instance, classLabel);
     }
-
-    @Override
-    public String name() { return "StaticFeatureSelector(K=" + k + ")"; }
 }

@@ -11,16 +11,13 @@ public class NoFeatureSelection implements FeatureSelector {
     @Override
     public String lastSelectionTrigger() { return "none"; }
 
-
     @Getter private final int numFeatures;
-    private final int k;
     private final int[] selection;
     @Getter private boolean initialized;
 
     public NoFeatureSelection(int numFeatures) {
         if (numFeatures < 1) throw new IllegalArgumentException("numFeatures must be >= 1");
         this.numFeatures = numFeatures;
-        this.k = numFeatures;
         this.selection = new int[numFeatures];
         for (int i = 0; i < numFeatures; i++) selection[i] = i;
         this.initialized = false;
@@ -62,11 +59,6 @@ public class NoFeatureSelection implements FeatureSelector {
     public int[] getSelectedFeatures() {
         ensureInitialized();
         return Arrays.copyOf(selection, selection.length);
-    }
-
-    @Override
-    public String name() {
-        return "NoFeatureSelection(K=" + k + ")";
     }
 
     private void ensureInitialized() {

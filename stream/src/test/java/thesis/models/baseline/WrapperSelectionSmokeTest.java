@@ -10,9 +10,9 @@ import thesis.discretization.PiDDiscretizer;
 import thesis.models.FeatureSpace;
 import thesis.models.FilteredHeaderBuilder;
 import thesis.models.ModelWrapper;
+import thesis.selection.AdaptiveCount;
 import thesis.selection.FeatureSelector;
 import thesis.selection.StaticFeatureSelector;
-import thesis.selection.ranking.InformationGainRanker;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -97,13 +97,14 @@ public class WrapperSelectionSmokeTest {
         return out;
     }
 
+    /** An S1 selector fixed to features 0..K-1 (on the SEA data features 0 and 1 are informative). */
     private static FeatureSelector trainedSelector(int F, int numClasses,
                                                    double[][] win, int[] y, int K) {
-        StaticFeatureSelector sel = new StaticFeatureSelector(F, numClasses, K,
-                new PiDDiscretizer(F, numClasses),
-                (numFeatures, numBins, numClassesArg) ->
-                        new InformationGainRanker(numFeatures, numBins, numClassesArg));
-        sel.initialize(win, y);
+        StaticFeatureSelector sel = new StaticFeatureSelector(F, numClasses,
+                new PiDDiscretizer(F, numClasses), new AdaptiveCount(0.10, 200, 1));
+        int[] first = new int[K];
+        for (int i = 0; i < K; i++) first[i] = i;
+        sel.initializeWith(first);
         return sel;
     }
 

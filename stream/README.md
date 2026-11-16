@@ -51,7 +51,7 @@ from the repository root with `analysis/.venv/bin/python -m analysis`.
 ## Configs (`src/main/java/thesis/experiments/`)
 
 - `master_experiments_adaptive.json` — the thesis configuration: 5 seeds, 12 threads,
-  warm-up 1500, window 1000, blocks E1–E5, data-driven feature count (`adaptive_count`).
+  warm-up 1500, window 1000, blocks E1–E5; S1–S4 choose the feature count by G-test + BH (`count_fdr_q`).
 - `master_experiments_regression.json` — E6.
 
 Real datasets are referenced by absolute ARFF paths; on a new machine replace the

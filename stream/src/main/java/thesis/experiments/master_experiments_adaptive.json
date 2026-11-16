@@ -54,22 +54,19 @@
           "name": "HT+S1",
           "model": "HT",
           "selector": "S1",
-          "detector": "ADWIN",
-          "adaptive_count": true
+          "detector": "ADWIN"
         },
         {
           "name": "ARF+S1",
           "model": "ARF",
           "selector": "S1",
-          "detector": "ADWIN",
-          "adaptive_count": true
+          "detector": "ADWIN"
         },
         {
           "name": "SRP+S1",
           "model": "SRP",
           "selector": "S1",
-          "detector": "ADWIN",
-          "adaptive_count": true
+          "detector": "ADWIN"
         }
       ],
       "datasets": [
@@ -149,24 +146,21 @@
           "name": "ARF+S1",
           "model": "ARF",
           "selector": "S1",
-          "detector": "ADWIN",
-          "adaptive_count": true
+          "detector": "ADWIN"
         },
         {
           "name": "ARF+S2",
           "model": "ARF",
           "selector": "S2",
           "detector": "ADWIN",
-          "w_post_drift": 1000,
-          "adaptive_count": true
+          "w_post_drift": 1000
         },
         {
           "name": "ARF+S3",
           "model": "ARF",
           "selector": "S3",
           "detector": "ADWIN",
-          "periodic_interval": 1000,
-          "adaptive_count": true
+          "periodic_interval": 1000
         },
         {
           "name": "ARF+S4",
@@ -174,8 +168,7 @@
           "selector": "S4",
           "detector": "ADWIN",
           "periodic_interval": 1000,
-          "w_post_drift": 1000,
-          "adaptive_count": true
+          "w_post_drift": 1000
         },
         {
           "name": "SRP",
@@ -187,24 +180,21 @@
           "name": "SRP+S1",
           "model": "SRP",
           "selector": "S1",
-          "detector": "ADWIN",
-          "adaptive_count": true
+          "detector": "ADWIN"
         },
         {
           "name": "SRP+S2",
           "model": "SRP",
           "selector": "S2",
           "detector": "ADWIN",
-          "w_post_drift": 1000,
-          "adaptive_count": true
+          "w_post_drift": 1000
         },
         {
           "name": "SRP+S3",
           "model": "SRP",
           "selector": "S3",
           "detector": "ADWIN",
-          "periodic_interval": 1000,
-          "adaptive_count": true
+          "periodic_interval": 1000
         },
         {
           "name": "SRP+S4",
@@ -212,8 +202,7 @@
           "selector": "S4",
           "detector": "ADWIN",
           "periodic_interval": 1000,
-          "w_post_drift": 1000,
-          "adaptive_count": true
+          "w_post_drift": 1000
         }
       ],
       "datasets": [
@@ -274,16 +263,14 @@
           "name": "SRP+S1",
           "model": "SRP",
           "selector": "S1",
-          "detector": "ADWIN",
-          "adaptive_count": true
+          "detector": "ADWIN"
         },
         {
           "name": "SRP+S2",
           "model": "SRP",
           "selector": "S2",
           "detector": "ADWIN",
-          "w_post_drift": 1000,
-          "adaptive_count": true
+          "w_post_drift": 1000
         },
         {
           "name": "SRP+S4",
@@ -291,8 +278,7 @@
           "selector": "S4",
           "detector": "ADWIN",
           "periodic_interval": 1000,
-          "w_post_drift": 1000,
-          "adaptive_count": true
+          "w_post_drift": 1000
         },
         {
           "name": "ARF",
@@ -304,16 +290,14 @@
           "name": "ARF+S1",
           "model": "ARF",
           "selector": "S1",
-          "detector": "ADWIN",
-          "adaptive_count": true
+          "detector": "ADWIN"
         },
         {
           "name": "ARF+S2",
           "model": "ARF",
           "selector": "S2",
           "detector": "ADWIN",
-          "w_post_drift": 1000,
-          "adaptive_count": true
+          "w_post_drift": 1000
         },
         {
           "name": "ARF+S4",
@@ -321,16 +305,14 @@
           "selector": "S4",
           "detector": "ADWIN",
           "periodic_interval": 1000,
-          "w_post_drift": 1000,
-          "adaptive_count": true
+          "w_post_drift": 1000
         },
         {
           "name": "DA-SRP-A",
           "model": "DA-SRP-A",
           "selector": "NONE",
           "detector": "ADWIN",
-          "tau": 0.5,
-          "adaptive_count": true
+          "tau": 0.5
         },
         {
           "name": "DA-SRP-AB",
@@ -340,8 +322,7 @@
           "tau": 0.5,
           "w1": 0.7,
           "importance_power": 2.0,
-          "sampling_beta": 0.7,
-          "adaptive_count": true
+          "sampling_beta": 0.7
         },
         {
           "name": "DA-SRP-ABC",
@@ -354,8 +335,7 @@
           "sampling_beta": 0.7,
           "topk_fraction": 0.3,
           "correction_alpha": 0.15,
-          "max_blend_alpha": 0.5,
-          "adaptive_count": true
+          "max_blend_alpha": 0.5
         },
         {
           "name": "DA-ARF-A",
@@ -363,8 +343,7 @@
           "selector": "NONE",
           "detector": "ADWIN",
           "topk_fraction": 1.0,
-          "daarf_use_background": true,
-          "adaptive_count": true
+          "daarf_use_background": true
         },
         {
           "name": "DA-ARF-AB",
@@ -374,8 +353,7 @@
           "importance_power": 2.0,
           "sampling_beta": 0.7,
           "topk_fraction": 1.0,
-          "daarf_use_background": true,
-          "adaptive_count": true
+          "daarf_use_background": true
         },
         {
           "name": "DA-ARF-ABC",
@@ -385,8 +363,7 @@
           "importance_power": 2.0,
           "sampling_beta": 0.7,
           "topk_fraction": 0.5,
-          "daarf_use_background": true,
-          "adaptive_count": true
+          "daarf_use_background": true
         }
       ],
       "datasets": [
@@ -466,16 +443,14 @@
           "name": "ARF+S1",
           "model": "ARF",
           "selector": "S1",
-          "detector": "ADWIN",
-          "adaptive_count": true
+          "detector": "ADWIN"
         },
         {
           "name": "ARF+S2",
           "model": "ARF",
           "selector": "S2",
           "detector": "ADWIN",
-          "w_post_drift": 1000,
-          "adaptive_count": true
+          "w_post_drift": 1000
         },
         {
           "name": "ARF+S4",
@@ -483,8 +458,7 @@
           "selector": "S4",
           "detector": "ADWIN",
           "periodic_interval": 1000,
-          "w_post_drift": 1000,
-          "adaptive_count": true
+          "w_post_drift": 1000
         },
         {
           "name": "SRP",
@@ -496,16 +470,14 @@
           "name": "SRP+S1",
           "model": "SRP",
           "selector": "S1",
-          "detector": "ADWIN",
-          "adaptive_count": true
+          "detector": "ADWIN"
         },
         {
           "name": "SRP+S2",
           "model": "SRP",
           "selector": "S2",
           "detector": "ADWIN",
-          "w_post_drift": 1000,
-          "adaptive_count": true
+          "w_post_drift": 1000
         },
         {
           "name": "SRP+S4",
@@ -513,8 +485,7 @@
           "selector": "S4",
           "detector": "ADWIN",
           "periodic_interval": 1000,
-          "w_post_drift": 1000,
-          "adaptive_count": true
+          "w_post_drift": 1000
         },
         {
           "name": "DA-ARF-AB",
@@ -524,8 +495,7 @@
           "importance_power": 2.0,
           "sampling_beta": 0.7,
           "topk_fraction": 1.0,
-          "daarf_use_background": true,
-          "adaptive_count": true
+          "daarf_use_background": true
         },
         {
           "name": "DA-SRP-AB",
@@ -535,8 +505,7 @@
           "tau": 0.5,
           "w1": 0.7,
           "importance_power": 2.0,
-          "sampling_beta": 0.7,
-          "adaptive_count": true
+          "sampling_beta": 0.7
         }
       ],
       "datasets": [
@@ -605,8 +574,7 @@
           "importance_power": 2.0,
           "sampling_beta": 0.7,
           "topk_fraction": 1.0,
-          "daarf_use_background": true,
-          "adaptive_count": true
+          "daarf_use_background": true
         },
         {
           "name": "DA-ARF-AB+HDDM_A",
@@ -616,8 +584,7 @@
           "importance_power": 2.0,
           "sampling_beta": 0.7,
           "topk_fraction": 1.0,
-          "daarf_use_background": true,
-          "adaptive_count": true
+          "daarf_use_background": true
         },
         {
           "name": "DA-ARF-AB+HDDM_W",
@@ -627,8 +594,7 @@
           "importance_power": 2.0,
           "sampling_beta": 0.7,
           "topk_fraction": 1.0,
-          "daarf_use_background": true,
-          "adaptive_count": true
+          "daarf_use_background": true
         },
         {
           "name": "DA-ARF-AB+DDM",
@@ -638,8 +604,7 @@
           "importance_power": 2.0,
           "sampling_beta": 0.7,
           "topk_fraction": 1.0,
-          "daarf_use_background": true,
-          "adaptive_count": true
+          "daarf_use_background": true
         },
         {
           "name": "DA-SRP-AB+ADWIN",
@@ -649,8 +614,7 @@
           "tau": 0.5,
           "w1": 0.7,
           "importance_power": 2.0,
-          "sampling_beta": 0.7,
-          "adaptive_count": true
+          "sampling_beta": 0.7
         },
         {
           "name": "DA-SRP-AB+HDDM_A",
@@ -660,8 +624,7 @@
           "tau": 0.5,
           "w1": 0.7,
           "importance_power": 2.0,
-          "sampling_beta": 0.7,
-          "adaptive_count": true
+          "sampling_beta": 0.7
         },
         {
           "name": "DA-SRP-AB+HDDM_W",
@@ -671,8 +634,7 @@
           "tau": 0.5,
           "w1": 0.7,
           "importance_power": 2.0,
-          "sampling_beta": 0.7,
-          "adaptive_count": true
+          "sampling_beta": 0.7
         },
         {
           "name": "DA-SRP-AB+DDM",
@@ -682,8 +644,7 @@
           "tau": 0.5,
           "w1": 0.7,
           "importance_power": 2.0,
-          "sampling_beta": 0.7,
-          "adaptive_count": true
+          "sampling_beta": 0.7
         }
       ],
       "datasets": [

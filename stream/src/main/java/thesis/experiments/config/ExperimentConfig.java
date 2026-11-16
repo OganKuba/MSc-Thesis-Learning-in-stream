@@ -92,8 +92,7 @@ public final class ExperimentConfig {
         public int periodicInterval = 1000;
         public int wPostDrift = 1000;
 
-        // adaptive feature count (G-test + BH-FDR)
-        public boolean adaptiveCount = false;
+        // feature count of S1-S4 (G-test + BH-FDR)
         public double countFdrQ = 0.10;
         public int countMinSamples = 200;
         public int countKMin = 1;
