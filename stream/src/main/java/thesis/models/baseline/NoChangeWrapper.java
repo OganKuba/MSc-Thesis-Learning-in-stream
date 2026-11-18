@@ -75,8 +75,9 @@ public class NoChangeWrapper implements ModelWrapper {
     @Override
     public void reset() { lastLabel = -1; predicted = 0; trained = 0; }
 
+    /** Object header, the two row counters, the last label and the lag-long label history. */
     @Override
-    public long modelByteSize() { return 16L + 4L; }
+    public long modelByteSize() { return 16L + 16L + 4L + 4L * history.length; }
 
     @Override
     public String name() { return "NoChange"; }
