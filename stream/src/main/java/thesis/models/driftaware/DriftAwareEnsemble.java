@@ -40,7 +40,6 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
 
     @Getter private long bkgPromotions;
     @Getter private long intrinsicFullResetCount;
-    @Getter private long driftCount;
 
     protected DriftAwareEnsemble(FeatureSelector selector, InstancesHeader fullHeader, int numClasses,
                                  DriftAwareParams params, long seed, FeatureImportance importance,
@@ -102,7 +101,6 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         }
         m.drift.setInput(err);
         if (!m.drift.getChange()) return;
-        driftCount++;
         if (m.background != null) {
             Member promoted = m.background;
             promoted.drift = new ADWIN(params.tree().driftDelta());
@@ -221,12 +219,6 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         int j = 0;
         for (int v : union) out[j++] = v;
         Arrays.sort(out);
-        return out;
-    }
-
-    public int[][] getAllSubspaces() {
-        int[][] out = new int[ensemble.length][];
-        for (int i = 0; i < ensemble.length; i++) out[i] = ensemble[i].subspace.clone();
         return out;
     }
 
