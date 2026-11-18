@@ -1,6 +1,5 @@
 package thesis.models.baseline;
 
-import com.github.javacliparser.Option;
 import com.yahoo.labs.samoa.instances.InstancesHeader;
 import lombok.Getter;
 import moa.classifiers.meta.StreamingRandomPatches;
@@ -38,25 +37,28 @@ public class SRPWrapper extends FilteredModelWrapper {
         this.seed = seed;
     }
 
-    /** SRP with Poisson(lambda) bagging ('a') and random patches ('o': subspaces and bagging). */
+    /** SRP with Poisson(lambda) bagging ('a') and the Random Patches training method ('t'). */
     private static StreamingRandomPatches newSRP(int ensembleSize, double lambda, int seed) {
         if (ensembleSize < 1) throw new IllegalArgumentException("ensembleSize must be >= 1");
         if (lambda <= 0.0) throw new IllegalArgumentException("lambda must be > 0");
         StreamingRandomPatches s = new StreamingRandomPatches();
         s.ensembleSizeOption.setValue(ensembleSize);
-        trySetCli(s, 'a', String.valueOf(lambda));
-        trySetCli(s, 'o', "randompatches");
+        setCli(s, 'a', String.valueOf(lambda));
+        s.trainingMethodOption.setChosenLabel(RANDOM_PATCHES);
+        if (!RANDOM_PATCHES.equals(s.trainingMethodOption.getChosenLabel()))
+            throw new IllegalStateException("SRP training method '" + RANDOM_PATCHES + "' not available");
         s.setRandomSeed(seed);
         s.prepareForUse();
         return s;
     }
 
-    private static void trySetCli(StreamingRandomPatches s, char optChar, String value) {
+    private static final String RANDOM_PATCHES = "Random Patches";
+
+    private static void setCli(StreamingRandomPatches s, char optChar, String value) {
         try {
-            Option opt = s.getOptions().getOption(optChar);
-            if (opt != null) opt.setValueViaCLIString(value);
-        } catch (Exception ignored) {
-            // option not present in this MOA version
+            s.getOptions().getOption(optChar).setValueViaCLIString(value);
+        } catch (Exception e) {
+            throw new IllegalStateException("SRP option '" + optChar + "' = " + value + " not available", e);
         }
     }
 
