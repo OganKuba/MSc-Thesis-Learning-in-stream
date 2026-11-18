@@ -23,7 +23,8 @@ import java.util.Set;
  * <p>
  * The selector's subset is not applied: each learner sees only its own subspace, and
  * {@link #getCurrentSelection} is the union of the subspaces. One RNG, seeded from the run seed,
- * drives bagging and subspace sampling, so the order of its draws fixes the run's results.
+ * drives bagging and subspace sampling, so the order of its draws fixes the run's results;
+ * each base tree gets its own seed from a second RNG, also derived from the run seed.
  */
 public abstract class DriftAwareEnsemble implements ModelWrapper {
 
@@ -33,6 +34,8 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
     protected final int numClasses;
     protected final DriftAwareParams params;
     protected final Random rng;
+    /** Seeds of the base trees; separate from rng, so the bagging and subspace draws keep their order. */
+    private final Random treeSeeds;
     protected final FeatureImportance importance;
     private final String headerSuffix;
 
@@ -58,6 +61,7 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         this.numClasses = numClasses;
         this.params = params;
         this.rng = new Random(seed);
+        this.treeSeeds = new Random(~seed);
         this.importance = importance;
         this.headerSuffix = headerSuffix;
         buildEnsemble();
@@ -141,6 +145,7 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         t.subspaceSizeOption.setValue(perNodeSubspaceSize(dim));
         t.gracePeriodOption.setValue(params.tree().gracePeriod());
         t.splitConfidenceOption.setValue(params.tree().splitConfidence());
+        t.setRandomSeed(treeSeeds.nextInt());
         t.prepareForUse();
         t.setModelContext(header);
         return t;
