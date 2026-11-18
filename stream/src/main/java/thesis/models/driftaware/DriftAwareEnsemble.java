@@ -96,12 +96,19 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         if (driftAlarm) onDriftAlarm(drifting);
     }
 
-    /** Warning spawns a background learner; drift promotes it, or resets the learner if none. */
+    /**
+     * As in MOA ARF/SRP: every warning starts a new background learner (replacing an older one)
+     * and a fresh warning detector; drift promotes the background learner, or resets the learner
+     * if there is none.
+     */
     private void handleIntrinsicDrift(int idx, int err) {
         Member m = ensemble[idx];
         if (m.warning != null) {
             m.warning.setInput(err);
-            if (m.warning.getChange() && m.background == null) m.background = newMember(Set.of());
+            if (m.warning.getChange()) {
+                m.background = newMember(Set.of());
+                m.warning = newWarningDetector();
+            }
         }
         m.drift.setInput(err);
         if (!m.drift.getChange()) return;
