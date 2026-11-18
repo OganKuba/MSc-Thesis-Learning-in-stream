@@ -141,7 +141,6 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         t.subspaceSizeOption.setValue(perNodeSubspaceSize(dim));
         t.gracePeriodOption.setValue(params.tree().gracePeriod());
         t.splitConfidenceOption.setValue(params.tree().splitConfidence());
-        t.maxByteSizeOption.setValue(2000000);
         t.prepareForUse();
         t.setModelContext(header);
         return t;
