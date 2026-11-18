@@ -21,6 +21,7 @@ public class ImportanceSamplerSmokeTest {
         testWeightedSamplerHonorsExclude();
         testWeightedSamplerPrefersHighWeight();
         testWeightedSamplerFallsBackOnAllZero();
+        testDASRPSubspaceSizeMatchesMOASRP();
 
         System.out.println("======================================================================");
         System.out.println("RESULT: " + passed + " passed, " + failed + " failed");
@@ -112,6 +113,16 @@ public class ImportanceSamplerSmokeTest {
         int[] s = WeightedSubspaceSampler.sample(w, 2, new Random(1), Set.of());
         report("WeightedSampler falls back when all weights zero (size=" + s.length + ")",
                 s.length == 2);
+    }
+
+    /** MOA SRP uses round(0.6 * d) features per learner; DA-SRP must use the same. */
+    private static void testDASRPSubspaceSizeMatchesMOASRP() {
+        boolean ok = NativeDriftAwareSRP.defaultSubspaceSize(24) == 14
+                && NativeDriftAwareSRP.defaultSubspaceSize(18) == 11
+                && NativeDriftAwareSRP.defaultSubspaceSize(8) == 5
+                && NativeDriftAwareSRP.defaultSubspaceSize(3) == 2
+                && NativeDriftAwareSRP.defaultSubspaceSize(2) == 2;
+        report("DA-SRP subspace size = round(0.6 d), as MOA SRP", ok);
     }
 
     private static void report(String name, boolean ok) {

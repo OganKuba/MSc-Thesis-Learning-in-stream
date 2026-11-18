@@ -57,9 +57,9 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         this.options = options;
     }
 
-    /** SRP default subspace: ceil(0.6 * d), at least 2 and at most d. */
+    /** SRP default subspace (MOA: 60% of the features, rounded): round(0.6 * d), at least 2 and at most d. */
     public static int defaultSubspaceSize(int origDim) {
-        return Math.max(2, Math.min(origDim, (int) Math.ceil(0.6 * origDim)));
+        return Math.max(2, Math.min(origDim, (int) Math.round(0.6 * origDim)));
     }
 
     public void setDriftListener(Consumer<DriftEvent> listener) {
