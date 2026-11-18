@@ -50,9 +50,6 @@ public class WrapperSelectionSmokeTest {
         testARFTrainNeverSeesFullVector();
         testSRPTrainNeverSeesFullVector();
 
-        testSRPHardFilterDefaultIsTrue();
-        testARFHardFilterDefaultIsTrue();
-
         testWrappersDoNotDriveSelector();
 
         System.out.println("=".repeat(70));
@@ -143,8 +140,6 @@ public class WrapperSelectionSmokeTest {
             lastDriftFeats = driftingFeatures == null ? Set.of() : driftingFeatures;
         }
 
-        @Override public String name() { return "RecordingSelector"; }
-
         void setSelection(int[] s) { this.selection = s.clone(); }
     }
 
@@ -154,7 +149,7 @@ public class WrapperSelectionSmokeTest {
         int F = 5, K = 2;
         InstancesHeader h = makeHeader(F, 2, F);
         FeatureSelector sel = new RecordingSelector(F, 2, new int[]{1, 3});
-        HoeffdingTreeWrapper m = new HoeffdingTreeWrapper(sel, h);
+        HoeffdingTreeWrapper m = new HoeffdingTreeWrapper(sel, h, 200, 0.01, 1);
         Instance probe = fullInstance(h, new double[]{1, 2, 3, 4, 5}, 0);
         Instance filt = FilteredHeaderBuilder.filteredInstance(probe,
                 new FeatureSpace(h), m.getCurrentSelection(),
@@ -167,7 +162,7 @@ public class WrapperSelectionSmokeTest {
         int F = 5, K = 3;
         InstancesHeader h = makeHeader(F, 2, F);
         FeatureSelector sel = new RecordingSelector(F, 2, new int[]{0, 2, 4});
-        ARFWrapper m = new ARFWrapper(sel, h, 3, 6.0, false, true);
+        ARFWrapper m = new ARFWrapper(sel, h, 3, 6.0, true, 1);
         Instance probe = fullInstance(h, new double[]{1, 2, 3, 4, 5}, 0);
         Instance filt = FilteredHeaderBuilder.filteredInstance(probe,
                 new FeatureSpace(h), m.getCurrentSelection(),
@@ -180,7 +175,7 @@ public class WrapperSelectionSmokeTest {
         int F = 5, K = 2;
         InstancesHeader h = makeHeader(F, 2, F);
         FeatureSelector sel = new RecordingSelector(F, 2, new int[]{0, 4});
-        SRPWrapper m = new SRPWrapper(sel, h, 3, 6.0, false, true);
+        SRPWrapper m = new SRPWrapper(sel, h, 3, 6.0, true, 1);
         InstancesHeader red = m.getReducedHeader();
         report("SRP(hardFilter) reducedHeader.numAttrs == K+1 (got "
                         + red.numAttributes() + ")",
@@ -193,7 +188,7 @@ public class WrapperSelectionSmokeTest {
         int F = 4;
         InstancesHeader h = makeHeader(F, 2, F);
         RecordingSelector sel = new RecordingSelector(F, 2, new int[]{0});
-        HoeffdingTreeWrapper m = new HoeffdingTreeWrapper(sel, h);
+        HoeffdingTreeWrapper m = new HoeffdingTreeWrapper(sel, h, 200, 0.01, 1);
         int before = m.getCurrentSelection().length;
         sel.setSelection(new int[]{0, 1, 2});
         // force sync
@@ -207,7 +202,7 @@ public class WrapperSelectionSmokeTest {
         int F = 4;
         InstancesHeader h = makeHeader(F, 2, F);
         RecordingSelector sel = new RecordingSelector(F, 2, new int[]{0});
-        ARFWrapper m = new ARFWrapper(sel, h, 3, 6.0, false, true);
+        ARFWrapper m = new ARFWrapper(sel, h, 3, 6.0, true, 1);
         int before = m.getCurrentSelection().length;
         sel.setSelection(new int[]{1, 2});
         m.predict(fullInstance(h, new double[]{1, 2, 3, 4}, 0));
@@ -225,7 +220,7 @@ public class WrapperSelectionSmokeTest {
         int F = 6;
         InstancesHeader h = makeHeader(F, 2, F);
         RecordingSelector sel = new RecordingSelector(F, 2, new int[]{1, 2, 3});
-        ARFWrapper m = new ARFWrapper(sel, h, 3, 6.0, false, true);
+        ARFWrapper m = new ARFWrapper(sel, h, 3, 6.0, true, 1);
         sel.setSelection(new int[]{2, 3, 5});
         m.predict(fullInstance(h, new double[]{0, 1, 2, 3, 4, 5}, 0));
         InstancesHeader red = m.getReducedHeader();
@@ -244,7 +239,7 @@ public class WrapperSelectionSmokeTest {
         int F = 4;
         InstancesHeader h = makeHeader(F, 2, F);
         RecordingSelector sel = new RecordingSelector(F, 2, new int[]{0});
-        SRPWrapper m = new SRPWrapper(sel, h, 3, 6.0, false, true);
+        SRPWrapper m = new SRPWrapper(sel, h, 3, 6.0, true, 1);
         int beforeAttrs = m.getReducedHeader().numAttributes();
         sel.setSelection(new int[]{1, 2, 3});
         m.predict(fullInstance(h, new double[]{1, 2, 3, 4}, 0));
@@ -293,7 +288,7 @@ public class WrapperSelectionSmokeTest {
         InstancesHeader h = makeHeader(F, 2, F);
         FeatureSelector sel = trainedSelector(F, 2,
                 Arrays.copyOf(data, 600), Arrays.copyOf(y, 600), K);
-        assertSelectionInsensitivity("HT", new HoeffdingTreeWrapper(sel, h), h, data, y);
+        assertSelectionInsensitivity("HT", new HoeffdingTreeWrapper(sel, h, 200, 0.01, 1), h, data, y);
     }
 
     private static void testARFPredictUsesFilteredAttrs() {
@@ -303,7 +298,7 @@ public class WrapperSelectionSmokeTest {
         InstancesHeader h = makeHeader(F, 2, F);
         FeatureSelector sel = trainedSelector(F, 2,
                 Arrays.copyOf(data, 600), Arrays.copyOf(y, 600), K);
-        assertSelectionInsensitivity("ARF", new ARFWrapper(sel, h, 3, 6.0, false, true), h, data, y);
+        assertSelectionInsensitivity("ARF", new ARFWrapper(sel, h, 3, 6.0, true, 1), h, data, y);
     }
 
     private static void testSRPPredictUsesFilteredAttrs() {
@@ -313,7 +308,7 @@ public class WrapperSelectionSmokeTest {
         InstancesHeader h = makeHeader(F, 2, F);
         FeatureSelector sel = trainedSelector(F, 2,
                 Arrays.copyOf(data, 600), Arrays.copyOf(y, 600), K);
-        assertSelectionInsensitivity("SRP", new SRPWrapper(sel, h, 3, 6.0, false, true), h, data, y);
+        assertSelectionInsensitivity("SRP", new SRPWrapper(sel, h, 3, 6.0, true, 1), h, data, y);
     }
 
 
@@ -342,8 +337,8 @@ public class WrapperSelectionSmokeTest {
                 Arrays.copyOf(data, 600), Arrays.copyOf(y, 600), F);
         FeatureSelector selOne = trainedSelector(F, 2,
                 Arrays.copyOf(data, 600), Arrays.copyOf(y, 600), 1);
-        int diff = countDiff(new HoeffdingTreeWrapper(selFull, h),
-                new HoeffdingTreeWrapper(selOne, h), h, data, y, 1500, 500);
+        int diff = countDiff(new HoeffdingTreeWrapper(selFull, h, 200, 0.01, 1),
+                new HoeffdingTreeWrapper(selOne, h, 200, 0.01, 1), h, data, y, 1500, 500);
         report("HT K=1 vs K=full produce different predictions (diff=" + diff + "/500)",
                 diff > 10);
     }
@@ -357,8 +352,8 @@ public class WrapperSelectionSmokeTest {
                 Arrays.copyOf(data, 600), Arrays.copyOf(y, 600), F);
         FeatureSelector selOne = trainedSelector(F, 2,
                 Arrays.copyOf(data, 600), Arrays.copyOf(y, 600), 1);
-        int diff = countDiff(new ARFWrapper(selFull, h, 3, 6.0, false, true),
-                new ARFWrapper(selOne, h, 3, 6.0, false, true), h, data, y, 1500, 500);
+        int diff = countDiff(new ARFWrapper(selFull, h, 3, 6.0, true, 1),
+                new ARFWrapper(selOne, h, 3, 6.0, true, 1), h, data, y, 1500, 500);
         report("ARF K=1 vs K=full produce different predictions (diff=" + diff + "/500)",
                 diff > 10);
     }
@@ -372,8 +367,8 @@ public class WrapperSelectionSmokeTest {
                 Arrays.copyOf(data, 600), Arrays.copyOf(y, 600), F);
         FeatureSelector selOne = trainedSelector(F, 2,
                 Arrays.copyOf(data, 600), Arrays.copyOf(y, 600), 1);
-        int diff = countDiff(new SRPWrapper(selFull, h, 3, 6.0, false, true),
-                new SRPWrapper(selOne, h, 3, 6.0, false, true), h, data, y, 1500, 500);
+        int diff = countDiff(new SRPWrapper(selFull, h, 3, 6.0, true, 1),
+                new SRPWrapper(selOne, h, 3, 6.0, true, 1), h, data, y, 1500, 500);
         report("SRP K=1 vs K=full produce different predictions (diff=" + diff + "/500)",
                 diff > 10);
     }
@@ -421,7 +416,7 @@ public class WrapperSelectionSmokeTest {
         FeatureSelector s2 = trainedSelector(F, 2,
                 Arrays.copyOf(data, 600), Arrays.copyOf(y, 600), K);
         assertTrainIgnoresNonSelected("HT",
-                new HoeffdingTreeWrapper(s1, h), new HoeffdingTreeWrapper(s2, h), h, data, y);
+                new HoeffdingTreeWrapper(s1, h, 200, 0.01, 1), new HoeffdingTreeWrapper(s2, h, 200, 0.01, 1), h, data, y);
     }
 
     private static void testARFTrainNeverSeesFullVector() {
@@ -434,8 +429,8 @@ public class WrapperSelectionSmokeTest {
         FeatureSelector s2 = trainedSelector(F, 2,
                 Arrays.copyOf(data, 600), Arrays.copyOf(y, 600), K);
         assertTrainIgnoresNonSelected("ARF",
-                new ARFWrapper(s1, h, 3, 6.0, false, true),
-                new ARFWrapper(s2, h, 3, 6.0, false, true), h, data, y);
+                new ARFWrapper(s1, h, 3, 6.0, true, 1),
+                new ARFWrapper(s2, h, 3, 6.0, true, 1), h, data, y);
     }
 
     private static void testSRPTrainNeverSeesFullVector() {
@@ -448,52 +443,26 @@ public class WrapperSelectionSmokeTest {
         FeatureSelector s2 = trainedSelector(F, 2,
                 Arrays.copyOf(data, 600), Arrays.copyOf(y, 600), K);
         assertTrainIgnoresNonSelected("SRP",
-                new SRPWrapper(s1, h, 3, 6.0, false, true),
-                new SRPWrapper(s2, h, 3, 6.0, false, true), h, data, y);
+                new SRPWrapper(s1, h, 3, 6.0, true, 1),
+                new SRPWrapper(s2, h, 3, 6.0, true, 1), h, data, y);
     }
 
-    // 6. Default useHardFilter is true
-
-    private static void testSRPHardFilterDefaultIsTrue() {
-        int F = 3, K = 2;
-        int[] y = new int[600];
-        double[][] data = sea(600, y, 401);
-        InstancesHeader h = makeHeader(F, 2, F);
-        FeatureSelector sel = trainedSelector(F, 2, data, y, K);
-        SRPWrapper m1 = new SRPWrapper(sel, h);
-        SRPWrapper m2 = new SRPWrapper(sel, h, 5, 6.0, false);
-        report("SRP default ctor uses hardFilter=true",
-                m1.isUseHardFilter() && m2.isUseHardFilter());
-    }
-
-    private static void testARFHardFilterDefaultIsTrue() {
-        int F = 3, K = 2;
-        int[] y = new int[600];
-        double[][] data = sea(600, y, 402);
-        InstancesHeader h = makeHeader(F, 2, F);
-        FeatureSelector sel = trainedSelector(F, 2, data, y, K);
-        ARFWrapper m1 = new ARFWrapper(sel, h);
-        ARFWrapper m2 = new ARFWrapper(sel, h, 5, 6.0, false);
-        report("ARF default ctor uses hardFilter=true",
-                m1.isUseHardFilter() && m2.isUseHardFilter());
-    }
-
-    // 7. Who updates the selector
+    // 6. Who updates the selector
 
     private static void testWrappersDoNotDriveSelector() {
         int F = 3;
         InstancesHeader h = makeHeader(F, 2, F);
 
         RecordingSelector srpSel = new RecordingSelector(F, 2, new int[]{0, 1});
-        SRPWrapper srp = new SRPWrapper(srpSel, h, 3, 6.0, false, true);
+        SRPWrapper srp = new SRPWrapper(srpSel, h, 3, 6.0, true, 1);
         srp.train(fullInstance(h, new double[]{1, 2, 3}, 0), 0, true, Set.of(2));
 
         RecordingSelector arfSel = new RecordingSelector(F, 2, new int[]{0, 1});
-        ARFWrapper arf = new ARFWrapper(arfSel, h, 3, 6.0, false);
+        ARFWrapper arf = new ARFWrapper(arfSel, h, 3, 6.0, true, 1);
         arf.train(fullInstance(h, new double[]{1, 2, 3}, 0), 0, true, Set.of(2));
 
         RecordingSelector htSel = new RecordingSelector(F, 2, new int[]{0, 1});
-        HoeffdingTreeWrapper ht = new HoeffdingTreeWrapper(htSel, h);
+        HoeffdingTreeWrapper ht = new HoeffdingTreeWrapper(htSel, h, 200, 0.01, 1);
         ht.train(fullInstance(h, new double[]{1, 2, 3}, 0), 0, true, Set.of(2));
 
         report("wrappers do not call selector.update (the runner owns that)",

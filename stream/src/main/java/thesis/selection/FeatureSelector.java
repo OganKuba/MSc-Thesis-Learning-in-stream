@@ -35,6 +35,4 @@ public interface FeatureSelector {
 
     /** What changed the selection last: "initial", "periodic", "drift_alarm" or "none". */
     default String lastSelectionTrigger() { return "initial"; }
-
-    default String name() { return getClass().getSimpleName(); }
 }

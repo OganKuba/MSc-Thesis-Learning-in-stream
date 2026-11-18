@@ -125,6 +125,5 @@ public class DAARFRepairSmokeTest {
         @Override public int getNumFeatures() { return F; }
         @Override public void initialize(double[][] win, int[] y) { }
         @Override public void update(double[] f, int l, boolean a, Set<Integer> df) { }
-        @Override public String name() { return "Identity"; }
     }
 }

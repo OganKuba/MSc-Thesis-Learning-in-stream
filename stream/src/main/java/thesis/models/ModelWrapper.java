@@ -1,7 +1,6 @@
 package thesis.models;
 
 import com.yahoo.labs.samoa.instances.Instance;
-import thesis.selection.FeatureSelector;
 
 import java.util.Set;
 
@@ -17,12 +16,8 @@ public interface ModelWrapper {
      */
     void train(Instance full, int classLabel, boolean driftAlarm, Set<Integer> driftingFeatures);
 
-    FeatureSelector getSelector();
-
     /** Feature indices the model uses now (may lag the selector until the next predict/train). */
     int[] getCurrentSelection();
-
-    void reset();
 
     /** Predicted class index; the runner calls it exactly once per row. */
     default int predict(Instance full) { return argMax(predictProba(full)); }
@@ -31,8 +26,6 @@ public interface ModelWrapper {
 
     /** Model memory in bytes, or {@link ModelSize#UNAVAILABLE}. */
     default long modelByteSize() { return ModelSize.UNAVAILABLE; }
-
-    default String name() { return getClass().getSimpleName(); }
 
     /** Index of the first maximum; 0 for null/empty votes. */
     static int argMax(double[] v) {

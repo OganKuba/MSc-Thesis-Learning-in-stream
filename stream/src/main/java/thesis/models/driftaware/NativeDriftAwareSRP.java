@@ -362,19 +362,6 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         return agg;
     }
 
-    @Override
-    public void reset() {
-        super.reset();
-        instanceCounter = 0;
-        totalKept = totalSurgical = totalFull = totalNoReplacement = 0;
-    }
-
-    @Override
-    public String name() {
-        return "NativeDA-SRP(N=" + ensemble.length + ", m=" + params.subspace().size()
-                + ", tau=" + options.tau() + ", alpha=" + options.correctionAlpha() + ")";
-    }
-
     /** The k entries with the lowest score; ties go to the lower index. */
     private static boolean[] lowestScored(double[] score, int k) {
         boolean[] sel = new boolean[score.length];

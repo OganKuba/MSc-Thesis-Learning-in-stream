@@ -248,15 +248,4 @@ public class DAARFWrapper extends DriftAwareEnsemble {
         return selected;
     }
 
-    @Override
-    public void reset() {
-        super.reset();
-        extKeepCount = extFullCount = extSurgicalCount = extNoReplacementCount = 0;
-    }
-
-    @Override
-    public String name() {
-        return "DA-ARF(N=" + ensemble.length + ", m=" + params.subspace().size()
-                + ", topK=" + params.topKFraction() + ", bkg=" + params.tree().useBackgroundLearner() + ")";
-    }
 }

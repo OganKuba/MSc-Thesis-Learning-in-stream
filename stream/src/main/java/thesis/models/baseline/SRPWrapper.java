@@ -1,40 +1,16 @@
 package thesis.models.baseline;
 
 import com.yahoo.labs.samoa.instances.InstancesHeader;
-import lombok.Getter;
 import moa.classifiers.meta.StreamingRandomPatches;
 import thesis.selection.FeatureSelector;
 
 /** MOA Streaming Random Patches on the selector's subset, or on all features without a hard filter. */
 public class SRPWrapper extends FilteredModelWrapper {
 
-    @Getter private final int ensembleSize;
-    @Getter private final double lambda;
-    @Getter private final int seed;
-
-    public SRPWrapper(FeatureSelector selector, InstancesHeader fullHeader) {
-        this(selector, fullHeader, 10, 6.0, false, true, 1);
-    }
-
     public SRPWrapper(FeatureSelector selector, InstancesHeader fullHeader,
-                      int ensembleSize, double lambda, boolean resetOnSelectionChange) {
-        this(selector, fullHeader, ensembleSize, lambda, resetOnSelectionChange, true, 1);
-    }
-
-    public SRPWrapper(FeatureSelector selector, InstancesHeader fullHeader,
-                      int ensembleSize, double lambda,
-                      boolean resetOnSelectionChange, boolean useHardFilter) {
-        this(selector, fullHeader, ensembleSize, lambda, resetOnSelectionChange, useHardFilter, 1);
-    }
-
-    public SRPWrapper(FeatureSelector selector, InstancesHeader fullHeader,
-                      int ensembleSize, double lambda,
-                      boolean resetOnSelectionChange, boolean useHardFilter, int seed) {
-        super(selector, fullHeader, resetOnSelectionChange, useHardFilter, "_srp",
+                      int ensembleSize, double lambda, boolean useHardFilter, int seed) {
+        super(selector, fullHeader, useHardFilter, "_srp",
                 () -> newSRP(ensembleSize, lambda, seed));
-        this.ensembleSize = ensembleSize;
-        this.lambda = lambda;
-        this.seed = seed;
     }
 
     /** SRP with Poisson(lambda) bagging ('a') and the Random Patches training method ('t'). */
@@ -62,9 +38,4 @@ public class SRPWrapper extends FilteredModelWrapper {
         }
     }
 
-    @Override
-    public String name() {
-        return "SRP(size=" + ensembleSize + ", lambda=" + lambda + ", hardFilter=" + isUseHardFilter()
-                + ", seed=" + seed + ") + " + getSelector().name();
-    }
 }

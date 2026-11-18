@@ -2,7 +2,6 @@ package thesis.models.baseline;
 
 import com.yahoo.labs.samoa.instances.Instance;
 import com.yahoo.labs.samoa.instances.InstancesHeader;
-import lombok.Getter;
 import moa.classifiers.Classifier;
 import thesis.models.FeatureSpace;
 import thesis.models.FilteredHeaderBuilder;
@@ -18,16 +17,15 @@ import java.util.function.Supplier;
 /**
  * MOA classifier fed with the selector's current feature subset (hard filter) or with all
  * features. A change of the subset width always rebuilds the model (MOA models cannot gain or
- * lose attributes). A swap at the same width keeps the model unless {@code resetOnSelectionChange}:
- * the features that stay keep their attribute positions and each new feature takes the position
- * of a removed one, so only the swapped positions change meaning for the existing learners.
+ * lose attributes). A swap at the same width keeps the model: the features that stay keep
+ * their attribute positions and each new feature takes the position of a removed one, so only
+ * the swapped positions change meaning for the existing learners.
  */
 public abstract class FilteredModelWrapper implements ModelWrapper {
 
-    @Getter private final FeatureSelector selector;
+    private final FeatureSelector selector;
     private final FeatureSpace space;
-    @Getter private final boolean resetOnSelectionChange;
-    @Getter private final boolean useHardFilter;
+    private final boolean useHardFilter;
     private final String headerSuffix;
     private final Supplier<Classifier> modelFactory;
 
@@ -39,7 +37,7 @@ public abstract class FilteredModelWrapper implements ModelWrapper {
     private int[] cachedSelection;
 
     protected FilteredModelWrapper(FeatureSelector selector, InstancesHeader fullHeader,
-                                   boolean resetOnSelectionChange, boolean useHardFilter,
+                                   boolean useHardFilter,
                                    String headerSuffix, Supplier<Classifier> modelFactory) {
         if (selector == null) throw new IllegalArgumentException("selector must not be null");
         if (fullHeader == null) throw new IllegalArgumentException("fullHeader must not be null");
@@ -47,7 +45,6 @@ public abstract class FilteredModelWrapper implements ModelWrapper {
             throw new IllegalArgumentException("selector must be initialized before wrapping");
         this.selector = selector;
         this.space = new FeatureSpace(fullHeader);
-        this.resetOnSelectionChange = resetOnSelectionChange;
         this.useHardFilter = useHardFilter;
         this.headerSuffix = headerSuffix;
         this.modelFactory = modelFactory;
@@ -65,9 +62,8 @@ public abstract class FilteredModelWrapper implements ModelWrapper {
     }
 
     /**
-     * Follows the selector's latest selection: a width change (or any change with
-     * resetOnSelectionChange) rebuilds the model; a same-width swap keeps it, with the features
-     * that stay at their positions (see the class comment).
+     * Follows the selector's latest selection: a width change rebuilds the model; a same-width
+     * swap keeps it, with the features that stay at their positions (see the class comment).
      */
     private void syncSelection() {
         int[] curr = selector.getSelectedFeatures();
@@ -77,7 +73,7 @@ public abstract class FilteredModelWrapper implements ModelWrapper {
             positions = curr.clone();
             return;
         }
-        if (resetOnSelectionChange || curr.length != cachedSelection.length) {
+        if (curr.length != cachedSelection.length) {
             rebuild();
             return;
         }
@@ -133,6 +129,5 @@ public abstract class FilteredModelWrapper implements ModelWrapper {
     }
 
     @Override public int[] getCurrentSelection() { return cachedSelection.clone(); }
-    @Override public void reset() { rebuild(); }
     @Override public long modelByteSize() { return ModelSize.of(model); }
 }

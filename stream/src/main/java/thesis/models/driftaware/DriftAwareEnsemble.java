@@ -27,7 +27,7 @@ import java.util.Set;
  */
 public abstract class DriftAwareEnsemble implements ModelWrapper {
 
-    @Getter private final FeatureSelector selector;
+    private final FeatureSelector selector;
     protected final FeatureSpace space;
     protected final int origDim;
     protected final int numClasses;
@@ -245,12 +245,6 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
             }
         }
         return total;
-    }
-
-    @Override
-    public void reset() {
-        buildEnsemble();
-        bkgPromotions = intrinsicFullResetCount = driftCount = 0;
     }
 
     /** Sampling weights: base^power normalised, then beta * weights + (1 - beta) * uniform. */

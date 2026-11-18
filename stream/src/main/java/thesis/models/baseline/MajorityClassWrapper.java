@@ -1,7 +1,6 @@
 package thesis.models.baseline;
 
 import com.yahoo.labs.samoa.instances.Instance;
-import lombok.Getter;
 import thesis.models.ModelWrapper;
 import thesis.selection.FeatureSelector;
 
@@ -11,7 +10,7 @@ import java.util.Set;
 /** Baseline that predicts the most frequent class seen so far; ignores the features. */
 public class MajorityClassWrapper implements ModelWrapper {
 
-    @Getter private final FeatureSelector selector;
+    private final FeatureSelector selector;
     private final int numClasses;
     private final long[] counts;
     private long total;
@@ -62,16 +61,8 @@ public class MajorityClassWrapper implements ModelWrapper {
     @Override
     public int[] getCurrentSelection() { return selector.getSelectedFeatures(); }
 
-    @Override
-    public void reset() {
-        Arrays.fill(counts, 0);
-        total = 0;
-    }
-
     /** Estimate: object header plus the count array and total. */
     @Override
     public long modelByteSize() { return 16L + 8L * numClasses + 8L; }
 
-    @Override
-    public String name() { return "MajorityClass"; }
 }

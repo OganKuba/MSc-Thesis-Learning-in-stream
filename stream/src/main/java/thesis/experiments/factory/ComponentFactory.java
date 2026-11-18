@@ -115,9 +115,9 @@ public final class ComponentFactory {
                                           int seed, FeatureImportance importance, int persistenceLag) {
         boolean hardFilter = !isNoFeatureSelection(v.selector);
         return switch (v.model.toUpperCase(Locale.ROOT).replace('_', '-')) {
-            case "HT" -> new HoeffdingTreeWrapper(selector, header, 200, 0.01, false, seed);
-            case "ARF" -> new ARFWrapper(selector, header, v.ensembleSize, v.lambda, false, hardFilter, seed);
-            case "SRP" -> new SRPWrapper(selector, header, v.ensembleSize, v.lambda, false, hardFilter, seed);
+            case "HT" -> new HoeffdingTreeWrapper(selector, header, 200, 0.01, seed);
+            case "ARF" -> new ARFWrapper(selector, header, v.ensembleSize, v.lambda, hardFilter, seed);
+            case "SRP" -> new SRPWrapper(selector, header, v.ensembleSize, v.lambda, hardFilter, seed);
             case "MAJORITY", "MAJORITYCLASS" -> new MajorityClassWrapper(selector, numClasses);
             case "NOCHANGE" -> new NoChangeWrapper(selector, numClasses, persistenceLag);
             case "DA-SRP-A" -> newDASRP(v, selector, header, seed, null, false);

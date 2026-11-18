@@ -1,7 +1,6 @@
 package thesis.models.baseline;
 
 import com.yahoo.labs.samoa.instances.Instance;
-import lombok.Getter;
 import thesis.models.ModelWrapper;
 import thesis.selection.FeatureSelector;
 
@@ -11,7 +10,7 @@ import java.util.Set;
 /** Predicts the label of the row `lag` positions earlier (lag 1 = previous row); predict is called once per row. */
 public class NoChangeWrapper implements ModelWrapper {
 
-    @Getter private final FeatureSelector selector;
+    private final FeatureSelector selector;
     private final int numClasses;
     private final int[] history;   // trained labels by row index modulo lag
     private long predicted;        // rows predicted so far
@@ -72,13 +71,8 @@ public class NoChangeWrapper implements ModelWrapper {
     @Override
     public int[] getCurrentSelection() { return selector.getSelectedFeatures(); }
 
-    @Override
-    public void reset() { lastLabel = -1; predicted = 0; trained = 0; }
-
     /** Object header, the two row counters, the last label and the lag-long label history. */
     @Override
     public long modelByteSize() { return 16L + 16L + 4L + 4L * history.length; }
 
-    @Override
-    public String name() { return "NoChange"; }
 }

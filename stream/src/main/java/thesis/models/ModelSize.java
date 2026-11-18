@@ -31,14 +31,4 @@ public final class ModelSize {
             return UNAVAILABLE;
         }
     }
-
-    /** Sum of the parts; UNAVAILABLE if any part is. */
-    public static long sum(long... parts) {
-        long total = 0L;
-        for (long p : parts) {
-            if (p < 0L) return UNAVAILABLE;
-            total += p;
-        }
-        return total;
-    }
 }
