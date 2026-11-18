@@ -221,22 +221,12 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         return out;
     }
 
+    /**
+     * All learners with their trees, background learners, ADWIN channels and accuracy windows,
+     * as MOA's measureByteSize counts a whole ARF/SRP ensemble.
+     */
     @Override
-    public long modelByteSize() {
-        long total = 0L;
-        for (Member m : ensemble) {
-            if (m == null) continue;
-            long fg = ModelSize.of(m.tree);
-            if (fg < 0L) return ModelSize.UNAVAILABLE;
-            total += fg;
-            if (m.background != null) {
-                long bg = ModelSize.of(m.background.tree);
-                if (bg < 0L) return ModelSize.UNAVAILABLE;
-                total += bg;
-            }
-        }
-        return total;
-    }
+    public long modelByteSize() { return ModelSize.ofGraph(ensemble); }
 
     /** Sampling weights: base^power normalised, then beta * weights + (1 - beta) * uniform. */
     protected static double[] sharpenAndBlend(double[] base, double power, double beta) {

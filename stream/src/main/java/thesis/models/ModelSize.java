@@ -31,4 +31,15 @@ public final class ModelSize {
             return UNAVAILABLE;
         }
     }
+
+    /** Size of the whole object graph reachable from {@code o} (shared objects counted once). */
+    public static long ofGraph(Object o) {
+        if (o == null) return 0L;
+        try {
+            long b = SizeOf.fullSizeOf(o);
+            return b < 0L ? UNAVAILABLE : b;
+        } catch (Throwable t) {
+            return UNAVAILABLE;
+        }
+    }
 }
