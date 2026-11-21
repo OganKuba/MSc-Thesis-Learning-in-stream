@@ -256,6 +256,119 @@ public final class RegressionExperimentRunner {
         return k - 1;
     }
 
+    /** Warm-up rows: consumed, not trained on (as in E1-E5); features and targets for S1 and the clip range. */
+    private static final class Warmup {
+        final double[][] features;
+        final double[] targets;
+        final int collected;
+
+        Warmup(RegStream stream, FeatureSpace space, int rows) {
+            features = new double[rows][];
+            targets = new double[rows];
+            int n = 0;
+            while (n < rows && stream.hasNext()) {
+                Instance x = stream.next();
+                features[n] = space.extractFeatures(x);
+                targets[n] = x.classValue();
+                n++;
+            }
+            collected = n;
+        }
+    }
+
+    /** The model of one run: a MOA regressor, the SRP-Reg ensemble, or none (the two baselines). */
+    private static final class Predictor {
+        final boolean mean, lastValue;
+        final Classifier clf;
+        final SrpRegEnsemble srp;
+
+        Predictor(VariantSpec v, InstancesHeader fullHeader, InstancesHeader header, FeatureSpace space,
+                  int seed) throws Exception {
+            mean = "MEAN_REG".equalsIgnoreCase(v.model);
+            lastValue = "LAST_VALUE".equalsIgnoreCase(v.model);
+            boolean srpReg = "SRP_REG".equalsIgnoreCase(v.model);
+            Classifier c = null;
+            SrpRegEnsemble e = null;
+            if (srpReg) {
+                e = new SrpRegEnsemble(fullHeader, space, v.ensembleSize, 0.6, 6.0, seed);
+            } else if (!mean && !lastValue) {
+                c = buildRegressor(v, seed);
+                c.setModelContext(header);
+                c.prepareForUse();
+            }
+            clf = c;
+            srp = e;
+        }
+
+        boolean noModel() { return mean || lastValue; }
+
+        /** Prediction of the learned models; the baselines are predicted by the loop. */
+        double predict(Instance full, Instance filtered) {
+            if (srp != null) return srp.predict(full);
+            double[] votes = clf.getVotesForInstance(filtered);
+            return (votes != null && votes.length > 0) ? votes[0] : 0.0;
+        }
+
+        void train(Instance full, Instance filtered) {
+            if (srp != null) srp.train(full);
+            else if (clf != null) clf.trainOnInstance(filtered);
+        }
+
+        /** Model size in bytes, -1 if there is none or it cannot be measured. */
+        long byteSize() {
+            if (srp != null) return srp.byteSize();
+            if (!noModel() && clf instanceof MOAObject) return ModelSize.of((MOAObject) clf);
+            return -1;
+        }
+    }
+
+    /** Error sums over the whole run and over the current window, and the per-window sums. */
+    private static final class ErrorAccumulator {
+        double seCum, aeCum, sy, syy; long m;
+        double seW, aeW, syW, syyW; long mw;
+        // sums of the per-window metrics over the run's full windows
+        double sumRmse, sumMae, sumR2; long nWin, nWinR2;
+
+        void add(double e, double yTrue) {
+            seCum += e * e; aeCum += Math.abs(e); sy += yTrue; syy += yTrue * yTrue; m++;
+            seW += e * e; aeW += Math.abs(e); syW += yTrue; syyW += yTrue * yTrue; mw++;
+        }
+
+        /** Closes the window once it is full; R^2 = 1 - SSE / SST within the window. */
+        void closeWindowIfFull(int windowSize) {
+            if (mw < windowSize) return;
+            double denom = syyW - syW * syW / mw;
+            sumRmse += Math.sqrt(seW / mw);
+            sumMae += aeW / mw;
+            nWin++;
+            if (denom > 0) { sumR2 += 1.0 - seW / denom; nWinR2++; }
+            seW = aeW = syW = syyW = 0; mw = 0;
+        }
+
+        void writeTo(Res res) {
+            res.instances = m;
+            res.rmse = nWin > 0 ? sumRmse / nWin : Double.NaN;
+            res.mae = nWin > 0 ? sumMae / nWin : Double.NaN;
+            res.r2 = nWinR2 > 0 ? sumR2 / nWinR2 : Double.NaN;
+            res.rmseCum = Math.sqrt(seCum / Math.max(1, m));
+            res.maeCum = aeCum / Math.max(1, m);
+            double denomCum = syy - sy * sy / Math.max(1, m);
+            res.r2Cum = denomCum > 0 ? 1.0 - seCum / denomCum : Double.NaN;
+            res.rrseCum = denomCum > 0 ? Math.sqrt(seCum / denomCum) : Double.NaN;
+        }
+    }
+
+    /** Sampled model sizes of a run (mean and peak). */
+    private static final class SizeSampler {
+        double byteSum; long byteCnt, peakBytes;
+
+        void sample(long bytes) {
+            if (bytes < 0) return;
+            byteSum += bytes; byteCnt++;
+            if (bytes > peakBytes) peakBytes = bytes;
+        }
+    }
+
     /**
      * One run: warm-up, optional S1 selection on the warm-up, then a prequential loop with the
      * same delayed-target rule as E1-E5. Failures become a FAIL result.
@@ -269,155 +382,117 @@ public final class RegressionExperimentRunner {
             RegStream stream = openStream(ds, seed);
             InstancesHeader fullHeader = stream.header();
             int d = fullHeader.numAttributes() - 1;
-
-            // warm-up rows are consumed, not trained on (as in E1-E5)
-            int warm = cfg.warmup;
-            double[][] wf = new double[warm][]; double[] wy = new double[warm];
             FeatureSpace space = new FeatureSpace(fullHeader);
-            int collected = 0;
-            while (collected < warm && stream.hasNext()) {
-                Instance x = stream.next();
-                wf[collected] = space.extractFeatures(x);
-                wy[collected] = x.classValue();
-                collected++;
-            }
+            Warmup warm = new Warmup(stream, space, cfg.warmup);
 
             // Feature selection (S1 only) and model.
             boolean useS1 = "S1".equalsIgnoreCase(v.selector);
             int[] selection = null; InstancesHeader header = fullHeader;
             if (useS1) {
-                selection = selectByFdrRegression(wf, wy, collected, d, v.countFdrQ, v.countMinSamples);
+                selection = selectByFdrRegression(warm.features, warm.targets, warm.collected, d,
+                        v.countFdrQ, v.countMinSamples);
                 header = FilteredHeaderBuilder.build(space, selection, "-reg-s1");
             }
             res.selCount = useS1 ? selection.length : d;
+            Predictor model = new Predictor(v, fullHeader, header, space, seed);
 
-            boolean meanBaseline = "MEAN_REG".equalsIgnoreCase(v.model);
-            boolean lastValue = "LAST_VALUE".equalsIgnoreCase(v.model);
-            boolean srpReg = "SRP_REG".equalsIgnoreCase(v.model);
-            Classifier clf = null;
-            SrpRegEnsemble srp = null;
-            if (srpReg) {
-                srp = new SrpRegEnsemble(fullHeader, space, v.ensembleSize, 0.6, 6.0, seed);
-            } else if (!meanBaseline && !lastValue) {
-                clf = buildRegressor(v, seed);
-                clf.setModelContext(header);
-                clf.prepareForUse();
-            }
+            ErrorAccumulator acc = new ErrorAccumulator();
+            SizeSampler sizes = new SizeSampler();
+            runPrequential(cfg, ds, stream, space, warm, model, useS1 ? selection : null, header, acc, sizes);
+            acc.writeTo(res);
 
-            // ARFF streams are read to the end unless max_instances is set (as E1-E5 read real data).
-            long maxN = ds.maxInstances > 0 ? ds.maxInstances
-                    : "arff".equalsIgnoreCase(ds.type) ? Long.MAX_VALUE : cfg.defaultMaxInstances;
-            // metric accumulators
-            double seCum = 0, aeCum = 0, sy = 0, syy = 0; long m = 0;
-            double seW = 0, aeW = 0, syW = 0, syyW = 0; long mw = 0;
-            // sums of the per-window metrics over the run's full windows
-            double sumRmse = 0, sumMae = 0, sumR2 = 0; long nWin = 0, nWinR2 = 0;
-            // running-mean baseline predictor state
-            double meanSum = 0; long meanCnt = 0;
-            // range of the targets revealed so far (warm-up included): predictions are clipped to it
-            double yMin = Double.POSITIVE_INFINITY, yMax = Double.NEGATIVE_INFINITY;
-            for (int i = 0; i < collected; i++) { yMin = Math.min(yMin, wy[i]); yMax = Math.max(yMax, wy[i]); }
-            // resource sampling
-            double byteSum = 0; long byteCnt = 0, peakBytes = 0;
-            // delayed targets: train only once the whole time step has been predicted
-            int batch = Math.max(1, ds.labelBatch);
-            // persistence baseline: revealed targets by absolute row index modulo the lag (= batch)
-            double[] lastTargets = new double[batch];
-            for (int i = 0; i < collected; i++) lastTargets[i % batch] = wy[i];
-            long revealed = collected;
-            List<Instance> pendingFull = new ArrayList<>(batch);
-            List<Instance> pendingInst = new ArrayList<>(batch);
-
-            while (stream.hasNext() && m < maxN) {
-                // 1. Predict before the target is known.
-                Instance x = stream.next();
-                double yTrue = x.classValue();
-                Instance inst = useS1
-                        ? FilteredHeaderBuilder.filteredInstance(x, space, selection, header)
-                        : x;
-                double pred;
-                if (meanBaseline) {
-                    pred = meanCnt > 0 ? meanSum / meanCnt : 0.0;
-                } else if (lastValue) {
-                    long ref = collected + m - batch;   // this row's index minus the lag
-                    if (ref >= 0 && ref < revealed) pred = lastTargets[(int) (ref % batch)];
-                    else pred = revealed > 0 ? lastTargets[(int) ((revealed - 1) % batch)] : 0.0;
-                } else if (srpReg) {
-                    pred = srp.predict(x);
-                } else {
-                    double[] votes = clf.getVotesForInstance(inst);
-                    pred = (votes != null && votes.length > 0) ? votes[0] : 0.0;
-                }
-                if (!Double.isFinite(pred)) pred = meanCnt > 0 ? meanSum / meanCnt : 0.0;
-                // FIMT-DD's leaf models can diverge on unscaled features (NYC: predictions up to
-                // 1e8 for targets in [0, 645]); clipping keeps a few such rows from dominating RMSE.
-                if (yMin <= yMax) pred = Math.max(yMin, Math.min(yMax, pred));
-
-                // 2. Errors into the cumulative and the current-window accumulators.
-                double e = pred - yTrue;
-                seCum += e * e; aeCum += Math.abs(e); sy += yTrue; syy += yTrue * yTrue; m++;
-                seW += e * e; aeW += Math.abs(e); syW += yTrue; syyW += yTrue * yTrue; mw++;
-
-                // 3. Train on a time step once all its rows are predicted.
-                pendingFull.add(x);
-                pendingInst.add(inst);
-                if ((collected + m) % batch == 0) {  // aligned to the absolute row index, warm-up included
-                    for (int i = 0; i < pendingFull.size(); i++) {
-                        double yt = pendingFull.get(i).classValue();
-                        if (yt < yMin) yMin = yt;
-                        if (yt > yMax) yMax = yt;
-                        lastTargets[(int) (revealed % batch)] = yt;
-                        revealed++;
-                        if (meanBaseline) { meanSum += pendingFull.get(i).classValue(); meanCnt++; }
-                        else if (lastValue) { /* only the revealed targets above */ }
-                        else if (srpReg) srp.train(pendingFull.get(i));
-                        else clf.trainOnInstance(pendingInst.get(i));
-                    }
-                    pendingFull.clear();
-                    pendingInst.clear();
-                }
-
-                // 4. Close the window; R^2 = 1 - SSE / SST within the window.
-                if (mw >= cfg.windowSize) {
-                    double denom = syyW - syW * syW / mw;
-                    sumRmse += Math.sqrt(seW / mw);
-                    sumMae += aeW / mw;
-                    nWin++;
-                    if (denom > 0) { sumR2 += 1.0 - seW / denom; nWinR2++; }
-                    seW = aeW = syW = syyW = 0; mw = 0;
-                }
-
-                if (m % cfg.ramSampleEvery == 0) {
-                    long b = -1;
-                    if (srpReg) b = srp.byteSize();
-                    else if (!meanBaseline && !lastValue && clf instanceof MOAObject) b = ModelSize.of((MOAObject) clf);
-                    if (b >= 0) { byteSum += b; byteCnt++; if (b > peakBytes) peakBytes = b; }
-                }
-            }
-
-            res.instances = m;
-            res.rmse = nWin > 0 ? sumRmse / nWin : Double.NaN;
-            res.mae = nWin > 0 ? sumMae / nWin : Double.NaN;
-            res.r2 = nWinR2 > 0 ? sumR2 / nWinR2 : Double.NaN;
-            res.rmseCum = Math.sqrt(seCum / Math.max(1, m));
-            res.maeCum = aeCum / Math.max(1, m);
-            double denomCum = syy - sy * sy / Math.max(1, m);
-            res.r2Cum = denomCum > 0 ? 1.0 - seCum / denomCum : Double.NaN;
-            res.rrseCum = denomCum > 0 ? Math.sqrt(seCum / denomCum) : Double.NaN;
             res.wallMs = System.currentTimeMillis() - t0;
             double wallH = res.wallMs / 3_600_000.0;
             // Mean sampled model size x wall hours, in decimal MB/GB (unlike RAMHours in E1-E5).
             // Baselines keep no model; for the others no size sample means sizeof is unavailable.
-            boolean noModel = meanBaseline || lastValue;
-            res.peakMB = byteCnt > 0 ? peakBytes / 1e6 : (noModel ? 0.0 : Double.NaN);
-            res.ramHoursGB = byteCnt > 0 ? (byteSum / byteCnt) / 1e9 * wallH : (noModel ? 0.0 : Double.NaN);
-            res.throughput = res.wallMs > 0 ? m / (res.wallMs / 1000.0) : 0.0;
+            boolean noModel = model.noModel();
+            res.peakMB = sizes.byteCnt > 0 ? sizes.peakBytes / 1e6 : (noModel ? 0.0 : Double.NaN);
+            res.ramHoursGB = sizes.byteCnt > 0
+                    ? (sizes.byteSum / sizes.byteCnt) / 1e9 * wallH : (noModel ? 0.0 : Double.NaN);
+            res.throughput = res.wallMs > 0 ? acc.m / (res.wallMs / 1000.0) : 0.0;
             return res;
         } catch (Throwable t) {
             res.status = "FAIL";
             res.error = String.valueOf(t).replace(',', ';').replace('\n', ' ');
             res.wallMs = System.currentTimeMillis() - t0;
             return res;
+        }
+    }
+
+    /**
+     * The prequential loop: predict, add the error, train once a whole time step (label_batch
+     * rows) has been predicted, close windows, sample the model size. {@code selection} is null
+     * without S1.
+     */
+    private static void runPrequential(Cfg cfg, DatasetSpec ds, RegStream stream, FeatureSpace space,
+                                       Warmup warm, Predictor model, int[] selection,
+                                       InstancesHeader header, ErrorAccumulator acc, SizeSampler sizes) {
+        int collected = warm.collected;
+        double[] wy = warm.targets;
+        boolean useS1 = selection != null;
+        // ARFF streams are read to the end unless max_instances is set (as E1-E5 read real data).
+        long maxN = ds.maxInstances > 0 ? ds.maxInstances
+                : "arff".equalsIgnoreCase(ds.type) ? Long.MAX_VALUE : cfg.defaultMaxInstances;
+        // running-mean baseline predictor state
+        double meanSum = 0; long meanCnt = 0;
+        // range of the targets revealed so far (warm-up included): predictions are clipped to it
+        double yMin = Double.POSITIVE_INFINITY, yMax = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < collected; i++) { yMin = Math.min(yMin, wy[i]); yMax = Math.max(yMax, wy[i]); }
+        // delayed targets: train only once the whole time step has been predicted
+        int batch = Math.max(1, ds.labelBatch);
+        // persistence baseline: revealed targets by absolute row index modulo the lag (= batch)
+        double[] lastTargets = new double[batch];
+        for (int i = 0; i < collected; i++) lastTargets[i % batch] = wy[i];
+        long revealed = collected;
+        List<Instance> pendingFull = new ArrayList<>(batch);
+        List<Instance> pendingInst = new ArrayList<>(batch);
+
+        while (stream.hasNext() && acc.m < maxN) {
+            // 1. Predict before the target is known.
+            Instance x = stream.next();
+            double yTrue = x.classValue();
+            Instance inst = useS1
+                    ? FilteredHeaderBuilder.filteredInstance(x, space, selection, header)
+                    : x;
+            double pred;
+            if (model.mean) {
+                pred = meanCnt > 0 ? meanSum / meanCnt : 0.0;
+            } else if (model.lastValue) {
+                long ref = collected + acc.m - batch;   // this row's index minus the lag
+                if (ref >= 0 && ref < revealed) pred = lastTargets[(int) (ref % batch)];
+                else pred = revealed > 0 ? lastTargets[(int) ((revealed - 1) % batch)] : 0.0;
+            } else {
+                pred = model.predict(x, inst);
+            }
+            if (!Double.isFinite(pred)) pred = meanCnt > 0 ? meanSum / meanCnt : 0.0;
+            // FIMT-DD's leaf models can diverge on unscaled features (NYC: predictions up to
+            // 1e8 for targets in [0, 645]); clipping keeps a few such rows from dominating RMSE.
+            if (yMin <= yMax) pred = Math.max(yMin, Math.min(yMax, pred));
+
+            // 2. Errors into the cumulative and the current-window accumulators.
+            acc.add(pred - yTrue, yTrue);
+
+            // 3. Train on a time step once all its rows are predicted.
+            pendingFull.add(x);
+            pendingInst.add(inst);
+            if ((collected + acc.m) % batch == 0) {  // aligned to the absolute row index, warm-up included
+                for (int i = 0; i < pendingFull.size(); i++) {
+                    double yt = pendingFull.get(i).classValue();
+                    if (yt < yMin) yMin = yt;
+                    if (yt > yMax) yMax = yt;
+                    lastTargets[(int) (revealed % batch)] = yt;
+                    revealed++;
+                    if (model.mean) { meanSum += pendingFull.get(i).classValue(); meanCnt++; }
+                    else model.train(pendingFull.get(i), pendingInst.get(i));
+                }
+                pendingFull.clear();
+                pendingInst.clear();
+            }
+
+            // 4. Close the window.
+            acc.closeWindowIfFull(cfg.windowSize);
+
+            if (acc.m % cfg.ramSampleEvery == 0) sizes.sample(model.byteSize());
         }
     }
 
