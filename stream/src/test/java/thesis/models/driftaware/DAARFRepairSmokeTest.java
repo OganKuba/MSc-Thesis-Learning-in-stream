@@ -23,6 +23,7 @@ public class DAARFRepairSmokeTest {
 
         testSurgicalModeNoResetsFullAndTreeStaysValid();
         testResetModeStillFullReplaces();
+        testResetKeepsPoolSizeWhenFewStableFeatures();
 
         System.out.println("=".repeat(70));
         System.out.printf("RESULT: %d passed, %d failed%n", passed, failed);
@@ -103,6 +104,27 @@ public class DAARFRepairSmokeTest {
         warmAndAlarm(da, h, 400, 6);
         check("reset: extFullCount > 0", da.getExtFullCount() > 0);
         check("reset: extSurgicalCount == 0", da.getExtSurgicalCount() == 0);
+    }
+
+    /** 10 of 12 features unstable, pool size 4: a reset tree still gets 4 features, both stable ones included. */
+    private static void testResetKeepsPoolSizeWhenFewStableFeatures() {
+        InstancesHeader h = makeHeader();
+        DAARFWrapper da = build(h, DAARFWrapper.ExternalActionMode.RESET);
+        Random rng = new Random(1);
+        int[] y = new int[1];
+        for (int i = 0; i < 400; i++) { Instance in = inst(h, rng, y); da.train(in, y[0]); }
+        Set<Integer> drifting = Set.of(0, 1, 2, 3, 4, 5, 6, 7, 8, 9);
+        Instance in = inst(h, rng, y);
+        da.train(in, y[0], true, drifting);
+        boolean sizes = true, stableIn = true;
+        for (DriftAwareEnsemble.Member m : da.ensemble) {
+            if (m.subspace.length != 4) sizes = false;
+        }
+        int[] sel = da.getCurrentSelection();
+        boolean has10 = false, has11 = false;
+        for (int f : sel) { if (f == 10) has10 = true; if (f == 11) has11 = true; }
+        check("reset with 2 stable features: every pool keeps size 4", sizes);
+        check("reset with 2 stable features: stable features used", has10 && has11 && da.getExtFullCount() > 0);
     }
 
     private static void assertProbaValid(double[] p) {

@@ -116,8 +116,7 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
                     summary.record(li, DriftActionSummary.Action.SURGICAL, overlap, sub.length, swaps);
                 }
             } else {
-                Set<Integer> avoid = (origDim - unstable.size() < sub.length) ? Set.of() : unstable;
-                int[] newSub = sampleSubspace(avoid);
+                int[] newSub = sampleSubspace(unstable);
                 rebuildSubspace(li, newSub);
                 resetLearner(li, newSub);
                 summary.record(li, DriftActionSummary.Action.FULL, overlap, sub.length, sub.length);

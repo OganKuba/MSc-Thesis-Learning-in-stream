@@ -159,33 +159,36 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
     }
 
     /**
-     * Samples a subspace avoiding {@code avoid}: importance-weighted if available, else uniform.
-     * If too few features remain after avoiding, {@code avoid} is ignored.
+     * Samples a subspace of the full configured size, importance-weighted if available, else
+     * uniform, avoiding {@code avoid}; if fewer features remain outside it, the missing ones are
+     * drawn uniformly from {@code avoid}, so the size never shrinks.
      */
     protected int[] sampleSubspace(Set<Integer> avoid) {
-        int target = params.subspace().size();
-        int effective = Math.min(target, origDim - avoid.size());
-        if (effective < 1) effective = Math.min(target, origDim);
-        Set<Integer> exclude = (origDim - avoid.size() < effective) ? Set.of() : avoid;
+        int size = params.subspace().size();
         if (importance != null) {
             double[] w = sharpenAndBlend(importance.getImportance(),
                     params.subspace().importancePower(), params.subspace().samplingBeta());
-            return WeightedSubspaceSampler.sample(w, effective, rng, exclude);   // ascending
+            return WeightedSubspaceSampler.sample(w, size, rng, avoid);   // ascending
         }
-        return uniformSubspace(effective, exclude);
+        return uniformSubspace(size, avoid);
     }
 
+    /** {@code size} features drawn uniformly outside {@code avoid}, topped up from it if needed. */
     private int[] uniformSubspace(int size, Set<Integer> avoid) {
-        int[] pool = new int[origDim];
-        int p = 0;
-        for (int i = 0; i < origDim; i++) if (!avoid.contains(i)) pool[p++] = i;
-        if (p < size) {
-            for (int i = 0; i < origDim; i++) pool[i] = i;
-        } else {
-            pool = Arrays.copyOf(pool, p);
+        int[] allowed = new int[origDim];
+        int[] avoided = new int[origDim];
+        int p = 0, q = 0;
+        for (int i = 0; i < origDim; i++) {
+            if (avoid.contains(i)) avoided[q++] = i; else allowed[p++] = i;
         }
-        shuffle(pool);
-        int[] out = Arrays.copyOf(pool, Math.min(size, pool.length));
+        allowed = Arrays.copyOf(allowed, p);
+        shuffle(allowed);
+        int[] out = Arrays.copyOf(allowed, size);   // zero-padded when p < size
+        if (p < size) {
+            avoided = Arrays.copyOf(avoided, q);
+            shuffle(avoided);
+            System.arraycopy(avoided, 0, out, p, size - p);
+        }
         Arrays.sort(out);
         return out;
     }
