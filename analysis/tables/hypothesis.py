@@ -118,12 +118,25 @@ def wtl(per_dataset_delta: pd.Series, metric: str) -> str:
 
 
 def _pair(per_run: pd.DataFrame, t: Test, metric: str) -> pd.DataFrame:
+    """Paired observations of a test: one per (synthetic dataset, seed), one per real dataset.
+
+    On a synthetic stream every seed generates a different stream, so the seeds are independent
+    realisations. On a real dataset the stream is the same and the seed only changes the model's
+    randomness, so its seeds are averaged into one observation (no pseudo-replication).
+    """
     sub = per_run if t.datasets is None else per_run[per_run.dataset.isin(t.datasets)]
     if metric not in sub.columns:
         return pd.DataFrame()
     a = sub[sub.variant == t.a][["dataset", "seed", metric]]
     b = sub[sub.variant == t.b][["dataset", "seed", metric]]
-    return a.merge(b, on=["dataset", "seed"], suffixes=("_a", "_b")).dropna()
+    pairs = a.merge(b, on=["dataset", "seed"], suffixes=("_a", "_b")).dropna()
+    real = pairs.dataset.isin(config.REAL_DATASETS)
+    if real.any():
+        cols = [f"{metric}_a", f"{metric}_b"]
+        collapsed = pairs[real].groupby("dataset", as_index=False)[cols].mean()
+        collapsed["seed"] = -1
+        pairs = pd.concat([pairs[~real], collapsed[pairs.columns]], ignore_index=True)
+    return pairs
 
 
 def run_family(per_run: pd.DataFrame, tests: list[Test], metrics: list[str],
