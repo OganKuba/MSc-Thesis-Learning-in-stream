@@ -27,17 +27,18 @@ def run():
     agg = df.groupby(["dataset", "variant"]).agg(
         rmse_m=("rmse", "mean"), rmse_s=("rmse", "std"),
         mae_m=("mae", "mean"), mae_s=("mae", "std"),
-        r2_m=("r2", "mean"), r2_s=("r2", "std"),
+        r2_m=("r2_cumulative", "mean"), r2_s=("r2_cumulative", "std"),
         sel_m=("sel_count", "mean"),
     ).fillna(0.0).reset_index()
 
     lines = [
         r"\begin{table}[ht]", r"\centering",
-        r"\caption{E6 regression: RMSE, MAE and $R^2$ averaged over the run's 1{,}000-instance "
-        r"windows, as accuracy and $\kappa$ in E1--E5 (mean $\pm$ std over five seeds), and mean "
-        r"selected-feature count. Lower RMSE/MAE and higher $R^2$ are better; $R^2\le 0$ means no "
-        r"better than predicting each window's own mean target. Predictions are clipped to the "
-        r"range of the targets seen so far.}",
+        r"\caption{E6 regression: RMSE and MAE averaged over the run's 1{,}000-instance windows, as "
+        r"accuracy and $\kappa$ in E1--E5, and $R^2$ over the whole stream (windowed $R^2$ is "
+        r"dominated by windows with an almost constant target); mean $\pm$ std over five seeds, and "
+        r"mean selected-feature count. Lower RMSE/MAE and higher $R^2$ are better; $R^2\le 0$ means "
+        r"no better than predicting the stream's mean target. Predictions are clipped to the range "
+        r"of the targets seen so far.}",
         r"\label{tab:e6_regression}",
         r"\begin{tabular}{llcccc}", r"\toprule",
         r"dataset & variant & RMSE & MAE & $R^2$ & sel \\", r"\midrule",
@@ -76,7 +77,7 @@ def run():
     ax.axhline(0.0, color="black", linewidth=0.6)
     ax.set_xticks([xi + w * (len(variants) - 1) / 2 for xi in x])
     ax.set_xticklabels(datasets, rotation=15, ha="right")
-    ax.set_ylabel(r"mean windowed $R^2$")
+    ax.set_ylabel(r"whole-stream $R^2$")
     ax.set_ylim(bottom=min(-0.05, float(agg["r2_m"].min()) - 0.05), top=1.0)
     ax.legend(ncol=len(variants), fontsize=8, frameon=False, loc="lower center",
               bbox_to_anchor=(0.5, 1.01))
