@@ -30,8 +30,8 @@ def run():
         _write(block, summary, "kappa_cumulative_mean", f"{prefix}_kappa",
                rf"{block} {desc}: whole-stream cumulative Cohen's $\kappa$ per "
                r"(dataset, variant), accumulated over every post-warmup instance with no "
-               r"eviction (as opposed to the final-window $\kappa$ used as the primary "
-               rf"metric in Section~\ref{{{sec_label}}}). Bold = best per row.")
+               r"eviction (as opposed to the primary $\kappa$, the mean over 1{,}000-instance "
+               rf"windows, in Section~\ref{{{sec_label}}}). Bold = best per row.")
         _write(block, summary, "accuracy_cumulative_mean", f"{prefix}_accuracy",
                rf"{block} {desc}: whole-stream cumulative accuracy per "
                r"(dataset, variant), accumulated over every post-warmup instance with no "

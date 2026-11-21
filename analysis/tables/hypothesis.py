@@ -1,10 +1,10 @@
 """Planned hypothesis tests per block: paired Wilcoxon, Holm within the family, rank-biserial r.
 
 Each block declares a family of planned comparisons (EXPERIMENTS_PLAN.md). A test pairs variant A
-with variant B on (dataset, seed) runs, optionally on a subset of datasets. Holm is applied within the
-family, separately per metric, over the tests marked ``holm=True``; the others are descriptive.
-Per-dataset win/tie/loss counts complement the p-values, because seeds are repetitions on the same
-stream rather than independent problems.
+with variant B on paired observations (one per synthetic dataset and seed, one per real dataset; see
+``_pair``), optionally on a subset of datasets. Holm is applied within the family, separately per
+metric, over the tests marked ``holm=True``; the others are descriptive. Per-dataset win/tie/loss
+counts complement the p-values: with few datasets the p-values do not generalise across problems.
 """
 from __future__ import annotations
 
@@ -59,6 +59,9 @@ def per_run_metrics(block: str, data: dict) -> pd.DataFrame:
         return pd.DataFrame(columns=keys)
     raw = raw[(raw.block == block) & (raw.status == "OK")]
     out = raw[keys + ["kappa"]].copy()
+    # Datasets where kappa saturates are left out of the kappa tests, as out of the kappa tables.
+    saturated = config.SATURATED_DATASETS_BY_BLOCK.get(block, set())
+    out.loc[out.dataset.isin(saturated), "kappa"] = np.nan
     windows = data.get("windows")
     if windows is not None and "kappa_temporal" in windows.columns:
         kt = aggregate.full_windows(windows).groupby(keys, as_index=False).kappa_temporal.mean()
@@ -225,12 +228,13 @@ def write_hypothesis_table(block: str, results: pd.DataFrame, main_metric: str =
     df = pd.DataFrame(rows).set_index("#")
     body = _booktabs_raw(df)
     caption = (
-        f"{block} planned hypothesis tests. Two-sided Wilcoxon signed-rank on paired (dataset, seed) "
-        r"runs, Holm correction within the block's family (per metric); $r$ is the matched-pairs "
-        r"rank-biserial correlation; med.~$\Delta$ is the median of A$-$B (lower is better for "
-        r"max drop and delay); W/T/L counts datasets where A wins / ties / loses on the dataset "
-        r"mean. Seeds repeat the same stream, so the $p$-values are optimistic; read them together "
-        r"with W/T/L." + (" " + caption_extra if caption_extra else ""))
+        f"{block} planned hypothesis tests. Two-sided Wilcoxon signed-rank on paired observations "
+        r"(each seed of a synthetic stream, which generates a different stream, and the seed mean of "
+        r"each real dataset), Holm correction within the block's family (per metric); $r$ is the "
+        r"matched-pairs rank-biserial correlation; med.~$\Delta$ is the median of A$-$B (lower is "
+        r"better for max drop and delay); W/T/L counts datasets where A wins / ties / loses on the "
+        r"dataset mean. The $p$-values refer to these streams; read them together with W/T/L."
+        + (" " + caption_extra if caption_extra else ""))
     latex.write_table(name, body, caption=caption, label=f"tab:{name[4:]}")
 
 
@@ -271,6 +275,11 @@ def friedman_family(per_run: pd.DataFrame, variants: list[str], metric: str = "k
     ranks = signed.rank(axis=1, method="average")
     avg = ranks.mean(axis=0)
     chi2 = 12.0 * n / (k * (k + 1)) * (np.sum(avg.values ** 2) - k * (k + 1) ** 2 / 4.0)
+    # Tie correction (as scipy.stats.friedmanchisquare): divide by 1 - sum(t^3 - t) / (n (k^3 - k)).
+    ties = sum(float(((c ** 3) - c).sum()) for c in (row.value_counts().values for _, row in signed.iterrows()))
+    tie_denom = 1.0 - ties / (n * (k ** 3 - k))
+    if tie_denom > 0:
+        chi2 /= tie_denom
     denom = n * (k - 1) - chi2
     f = (n - 1) * chi2 / denom if denom > 0 else np.inf
     p = float(sps.f.sf(f, k - 1, (k - 1) * (n - 1))) if np.isfinite(f) else 0.0
