@@ -173,7 +173,7 @@ FAMILIES_BY_BLOCK = {
 }
 
 # Metrics with a Nemenyi CD diagram per model family (tables.cd).
-CD_DIAGRAM_METRICS = ["kappa", "recovery_max_drop"]
+CD_DIAGRAM_METRICS = ["kappa"]   # recovery has N = 3 datasets: a CD diagram says nothing
 
 # RAM-Hours are reported in units of 1e-6 GB-h.
 RAMH_SCALE = 1e6
