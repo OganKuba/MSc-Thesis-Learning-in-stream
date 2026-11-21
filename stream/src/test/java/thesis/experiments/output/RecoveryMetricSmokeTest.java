@@ -16,6 +16,7 @@ public final class RecoveryMetricSmokeTest {
         testRealDropRecoversAndIsMeasuredInInstances();
         testNewAlarmCancelsOpenEpisode();
         testUnrecoveredIsDistinctFromNoDrop();
+        testKnownDriftsGiveSameEpisodesWithoutAlarms();
 
         System.out.println("======================================================================");
         System.out.println("RESULT: " + passed + " passed, " + failed + " failed");
@@ -45,6 +46,34 @@ public final class RecoveryMetricSmokeTest {
         }
 
         List<RunDetailedRecorder.RecoveryRow> episodes() { return rec.recoveries; }
+        List<RunDetailedRecorder.RecoveryRow> trueEpisodes() { return rec.trueDriftRecoveries; }
+    }
+
+    /**
+     * Known drifts at rows 301, 1001 and 1501, no alarm at all: a drop that recovers, a drift
+     * without a drop (length 0), and a drop still open at the end (censored UNRECOVERED).
+     */
+    private static void testKnownDriftsGiveSameEpisodesWithoutAlarms() {
+        Harness h = new Harness();
+        h.rec.setTrueDrifts(new long[]{301, 1001, 1501}, 1);
+        h.feed(300, true);
+        h.feed(20, false);
+        h.feed(680, true);                 // to row 1000
+        h.feed(500, true);                 // drift 2: nothing changes
+        h.feed(60, false);                 // drift 3 at 1501: still down when the stream ends
+        h.rec.finalizeAtEnd(h.n, h.metrics);
+        List<RunDetailedRecorder.RecoveryRow> eps = h.trueEpisodes();
+        boolean ok = eps.size() == 3 && h.episodes().isEmpty()
+                && eps.get(0).outcome == RunDetailedRecorder.RecoveryOutcome.RECOVERED
+                && eps.get(0).driftInstance == 301 && eps.get(0).recoveryLength > 0
+                && eps.get(1).outcome == RunDetailedRecorder.RecoveryOutcome.NO_DROP
+                && eps.get(1).recoveryLength == 0
+                && eps.get(2).outcome == RunDetailedRecorder.RecoveryOutcome.UNRECOVERED
+                && eps.get(2).recoveryLength == h.n - 1501
+                && Math.abs(h.rec.meanRecoveryLength()
+                        - (eps.get(0).recoveryLength + 0 + eps.get(2).recoveryLength) / 3.0) < 1e-9;
+        report("known drifts: RECOVERED / NO_DROP (0) / censored UNRECOVERED, no alarm needed"
+                + detail(eps), ok);
     }
 
     private static void testNoDropIsNotReportedAsInstantRecovery() {

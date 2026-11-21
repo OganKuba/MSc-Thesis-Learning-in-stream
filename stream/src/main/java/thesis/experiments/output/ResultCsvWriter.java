@@ -256,7 +256,8 @@ public final class ResultCsvWriter {
             writeDriftAlarms(folder.resolve("drift_alarms.csv"), runs);
             writeFeatureSelections(folder.resolve("feature_selections.csv"), runs);
             writeFeatureImportance(folder.resolve("feature_importance.csv"), runs);
-            writeRecoveryTime(folder.resolve("recovery_time.csv"), runs);
+            writeRecoveryTime(folder.resolve("recovery_time.csv"), runs, rec -> rec.trueDriftRecoveries);
+            writeRecoveryTime(folder.resolve("alarm_recovery.csv"), runs, rec -> rec.recoveries);
             writeAdaptationEvents(folder.resolve("adaptation_events.csv"), runs);
             System.out.println("[Unified] detailed " + e.getKey() + " -> " + folder);
         }
@@ -354,7 +355,14 @@ public final class ResultCsvWriter {
         }
     }
 
-    private static void writeRecoveryTime(Path out, List<RunArtifacts> runs) throws Exception {
+    /**
+     * recovery_time.csv: one row per known drift of the stream (the same episodes for every
+     * variant; the run's recovery metrics). alarm_recovery.csv: one row per alarm of the run
+     * (descriptive only, as each variant has its own alarms).
+     */
+    private static void writeRecoveryTime(Path out, List<RunArtifacts> runs,
+            java.util.function.Function<RunDetailedRecorder, List<RunDetailedRecorder.RecoveryRow>> episodes)
+            throws Exception {
         try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
             w.println("block,dataset,variant,model,selector,detector,seed,"
                     + "drift_id,drift_instance,outcome,drop_instance,instances_to_drop,"
@@ -363,7 +371,7 @@ public final class ResultCsvWriter {
                     + "max_drop,area_under_recovery_curve");
             for (RunArtifacts ra : runs) {
                 RunResult r = ra.result();
-                List<RunDetailedRecorder.RecoveryRow> rows = new ArrayList<>(ra.recorder().recoveries);
+                List<RunDetailedRecorder.RecoveryRow> rows = new ArrayList<>(episodes.apply(ra.recorder()));
                 rows.sort(Comparator.comparingLong(a -> a.driftInstance));
                 for (RunDetailedRecorder.RecoveryRow row : rows) {
                     w.printf(Locale.ROOT,

@@ -28,7 +28,13 @@ public final class RunDetailedRecorder {
     public final List<DriftAlarmRow> driftAlarms = new ArrayList<>();
     public final List<SelectionRow> selections = new ArrayList<>();
     public final List<ImportanceRow> importanceSnapshots = new ArrayList<>();
+    /** Recovery after each of the run's own alarms (descriptive: alarms differ between variants). */
     public final List<RecoveryRow> recoveries = new ArrayList<>();
+    /**
+     * Recovery after each known drift of the stream, the same episodes for every variant; these
+     * feed the run's recovery metrics. Empty for streams without known drift points.
+     */
+    public final List<RecoveryRow> trueDriftRecoveries = new ArrayList<>();
     public final List<AdaptationRow> adaptations = new ArrayList<>();
 
     public long totalDriftCount;
@@ -79,11 +85,37 @@ public final class RunDetailedRecorder {
     private double currentRecoveryArea;
     private long driftCounter;
 
+    // Known drifts: 1-based row of the first row of each drift (its start), and its width.
+    private long[] trueDriftStarts = new long[0];
+    private int trueDriftWidth = 1;
+    private int nextTrueDrift;
+    private boolean tdTracking;
+    private boolean tdDropObserved;
+    private long tdId;
+    private long tdStart;
+    private long tdDropInstance;
+    private double tdBaseline;
+    private double tdThreshold;
+    private double tdMaxDrop;
+    private double tdArea;
+    private double lastWindowAcc = Double.NaN;
+    private long lastWindowCount;
+
     public RunDetailedRecorder(int numFeatures, int windowSize) {
         this.numFeatures = numFeatures;
         this.windowSize = Math.max(1, windowSize);
         this.accHistory = new double[this.windowSize];
         this.dropGraceInstances = 2 * this.windowSize;
+    }
+
+    /**
+     * Known drift points of the stream: {@code starts} are 1-based rows where each drift begins
+     * (the centre minus half the width for a gradual drift), ascending.
+     */
+    public void setTrueDrifts(long[] starts, int width) {
+        this.trueDriftStarts = starts == null ? new long[0] : starts.clone();
+        Arrays.sort(this.trueDriftStarts);
+        this.trueDriftWidth = Math.max(1, width);
     }
 
     /** Records the selection after the warm-up and starts the first metric window there. */
@@ -136,6 +168,9 @@ public final class RunDetailedRecorder {
             trackRecovery(instanceIndex, windowAcc);
         }
         pushAccHistory(windowAcc);
+        trackTrueDrift(instanceIndex, windowAcc);
+        lastWindowAcc = windowAcc;
+        lastWindowCount = metrics.getAccuracy().getCount();
 
         // 2. Fill in the accuracy one window after each earlier alarm.
         if (!pendingDriftAfter.isEmpty()) {
@@ -417,9 +452,70 @@ public final class RunDetailedRecorder {
         recoveryTracking = false;
     }
 
-    /** Closes the open recovery, the last partial window and alarms still waiting for "after". */
+    /**
+     * Recovery from a known drift, tracked from its start until the next one starts: the
+     * baseline is the full window accuracy just before the start. A drop (below baseline - 0.05)
+     * must begin within two windows plus the drift width, else NO_DROP (recovery length 0). After
+     * a drop, RECOVERED once accuracy is back at the threshold; still down when the next drift
+     * starts or the stream ends is UNRECOVERED, with the rows so far as a censored length. A drift
+     * before the first full window has no baseline and is skipped.
+     */
+    private void trackTrueDrift(long instanceIndex, double acc) {
+        if (nextTrueDrift < trueDriftStarts.length && instanceIndex >= trueDriftStarts[nextTrueDrift]) {
+            if (tdTracking) finishTrueDrift(instanceIndex - 1, tdDropObserved
+                    ? RecoveryOutcome.UNRECOVERED : RecoveryOutcome.NO_DROP);
+            nextTrueDrift++;
+            if (lastWindowCount >= windowSize && Double.isFinite(lastWindowAcc)) {
+                tdTracking = true;
+                tdDropObserved = false;
+                tdId = nextTrueDrift;
+                tdStart = instanceIndex;
+                tdDropInstance = -1;
+                tdBaseline = lastWindowAcc;
+                tdThreshold = tdBaseline - recoveryTolerance;
+                tdMaxDrop = 0.0;
+                tdArea = 0.0;
+            }
+        }
+        if (!tdTracking || !Double.isFinite(acc)) return;
+        double drop = Math.max(0.0, tdBaseline - acc);
+        if (drop > tdMaxDrop) tdMaxDrop = drop;
+        tdArea += drop;
+        if (!tdDropObserved) {
+            if (acc < tdThreshold) {
+                tdDropObserved = true;
+                tdDropInstance = instanceIndex;
+            } else if (instanceIndex - tdStart >= 2L * windowSize + trueDriftWidth) {
+                finishTrueDrift(instanceIndex, RecoveryOutcome.NO_DROP);
+            }
+        } else if (acc >= tdThreshold) {
+            finishTrueDrift(instanceIndex, RecoveryOutcome.RECOVERED);
+        }
+    }
+
+    private void finishTrueDrift(long instanceIndex, RecoveryOutcome outcome) {
+        RecoveryRow r = new RecoveryRow();
+        r.driftId = tdId;
+        r.driftInstance = tdStart;
+        r.outcome = outcome;
+        r.dropInstance = tdDropInstance;
+        r.instancesToDrop = tdDropInstance < 0 ? -1 : tdDropInstance - tdStart;
+        r.recoveredInstance = outcome == RecoveryOutcome.RECOVERED ? instanceIndex : -1;
+        r.recoveryLength = outcome == RecoveryOutcome.NO_DROP ? 0 : instanceIndex - tdStart;
+        r.baselineAccuracyBeforeDrift = tdBaseline;
+        r.thresholdAccuracy = tdThreshold;
+        r.maxDrop = tdMaxDrop;
+        r.areaUnderRecoveryCurve = tdArea;
+        trueDriftRecoveries.add(r);
+        tdTracking = false;
+    }
+
+    /** Closes the open recoveries, the last partial window and alarms still waiting for "after". */
     public void finalizeAtEnd(long lastInstance, MetricsCollector metrics) {
         double windowAcc = metrics.getAccuracy().getAccuracy();
+        if (tdTracking) {
+            finishTrueDrift(lastInstance, tdDropObserved ? RecoveryOutcome.UNRECOVERED : RecoveryOutcome.NO_DROP);
+        }
         if (recoveryTracking) {
             finishRecovery(lastInstance,
                     dropObserved ? RecoveryOutcome.UNRECOVERED : RecoveryOutcome.NO_DROP);
@@ -483,27 +579,29 @@ public final class RunDetailedRecorder {
         return s / selections.size();
     }
 
-    /** Mean rows from alarm to recovery, over RECOVERED drifts only. */
+    /**
+     * Mean recovery length over the known drifts (RECOVERED: rows to recovery, UNRECOVERED: the
+     * censored rows until the next drift or the end, NO_DROP: 0); NaN without known drifts.
+     */
     public double meanRecoveryLength() {
-        long n = 0; double s = 0.0;
-        for (RecoveryRow r : recoveries) {
-            if (r.outcome == RecoveryOutcome.RECOVERED && r.recoveryLength > 0) {
-                s += r.recoveryLength; n++;
-            }
-        }
-        return n == 0 ? Double.NaN : s / n;
-    }
-
-    public double meanMaxDrop() {
-        if (recoveries.isEmpty()) return Double.NaN;
+        if (trueDriftRecoveries.isEmpty()) return Double.NaN;
         double s = 0.0;
-        for (RecoveryRow r : recoveries) s += r.maxDrop;
-        return s / recoveries.size();
+        for (RecoveryRow r : trueDriftRecoveries) s += r.recoveryLength;
+        return s / trueDriftRecoveries.size();
     }
 
+    /** Mean max accuracy drop over the known drifts; NaN without known drifts. */
+    public double meanMaxDrop() {
+        if (trueDriftRecoveries.isEmpty()) return Double.NaN;
+        double s = 0.0;
+        for (RecoveryRow r : trueDriftRecoveries) s += r.maxDrop;
+        return s / trueDriftRecoveries.size();
+    }
+
+    /** Known drifts with this outcome. */
     public long recoveryOutcomeCount(RecoveryOutcome outcome) {
         long n = 0;
-        for (RecoveryRow r : recoveries) if (r.outcome == outcome) n++;
+        for (RecoveryRow r : trueDriftRecoveries) if (r.outcome == outcome) n++;
         return n;
     }
 

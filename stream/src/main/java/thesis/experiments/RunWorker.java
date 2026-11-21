@@ -13,6 +13,7 @@ import thesis.experiments.factory.ComponentFactory;
 import thesis.experiments.output.RunArtifacts;
 import thesis.experiments.output.RunDetailedRecorder;
 import thesis.experiments.output.RunResult;
+import thesis.stream.SyntheticStreamFactory;
 import thesis.models.FeatureSpace;
 import thesis.models.ModelWrapper;
 import thesis.models.driftaware.DAARFWrapper;
@@ -179,12 +180,25 @@ final class RunWorker {
 
     private void attachRecorder() {
         recorder = new RunDetailedRecorder(numFeatures, cfg.windowSize);
+        recorder.setTrueDrifts(trueDriftStarts(wi.ds()), wi.ds().driftWidth);
         recorder.onInitialSelection(warmupCollected, model.getCurrentSelection());
         recorder.onImportanceSnapshot(warmupCollected, importance.getImportance(),
                 model.getCurrentSelection(), Set.of());
 
         // Logged after the row, at the same absolute row index as the alarm.
         if (model instanceof NativeDriftAwareSRP da) da.setDriftListener(s -> daSrpPending = s);
+    }
+
+    /**
+     * Known drifts of a multi-drift SEA / STAGGER / LED stream as 1-based rows where each starts
+     * (centre minus half the width); none for other streams (continuous drift, real data).
+     */
+    static long[] trueDriftStarts(DatasetSpec ds) {
+        if (!"synthetic".equalsIgnoreCase(ds.type) || ds.numDrifts <= 0) return new long[0];
+        long[] centres = SyntheticStreamFactory.multiDriftPositions(ds.n, ds.numDrifts);
+        long[] out = new long[centres.length];
+        for (int i = 0; i < centres.length; i++) out[i] = centres[i] - ds.driftWidth / 2 + 1;
+        return out;
     }
 
     /** A predicted row waiting for its label. */

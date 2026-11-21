@@ -73,12 +73,16 @@ def alarm_delta(drift_alarms: pd.DataFrame) -> pd.DataFrame:
 
 
 def recovery_table(recovery: pd.DataFrame) -> pd.DataFrame:
-    """Mean recovery length, max drop and area per (dataset, variant)."""
+    """Mean recovery length, max drop and area per (dataset, variant), over the known drifts.
+
+    recovery_time.csv has one row per known drift of the stream, the same for every variant;
+    NO_DROP has length 0 and UNRECOVERED its censored length, so every drift counts.
+    """
     if recovery is None or len(recovery) == 0:
         return pd.DataFrame()
     recovery = recovery.copy()
     if "recovery_length" in recovery.columns:
-        recovery.loc[recovery["recovery_length"] <= 0, "recovery_length"] = np.nan
+        recovery.loc[recovery["recovery_length"] < 0, "recovery_length"] = np.nan
     specs = {
         "mean_recovery_length": "recovery_length",
         "mean_max_drop": "max_drop",

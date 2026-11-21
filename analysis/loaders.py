@@ -47,6 +47,7 @@ _PER_BLOCK_FILES = {
     "feature_selections": "feature_selections.csv",
     "feature_importance": "feature_importance.csv",
     "recovery_time": "recovery_time.csv",
+    "alarm_recovery": "alarm_recovery.csv",
     "adaptation_events": "adaptation_events.csv",
 }
 

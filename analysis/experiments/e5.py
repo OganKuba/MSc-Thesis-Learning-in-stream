@@ -167,7 +167,7 @@ def run():
         "e5_alarms_vs_kappa")
     if "recovery_time_mean" in summary.columns:
         bars.plot_variant_scatter(
-            summary, "recovery_time_mean", "Mean recovery time (windows)",
+            summary, "recovery_time_mean", "Mean recovery time (rows)",
             "E5: recovery vs kappa per variant (lower-right = fast recovery & accurate)",
             "e5_recovery_vs_kappa")
     timeseries.plot_kappa_timeseries(BLOCK, data["windows"])
