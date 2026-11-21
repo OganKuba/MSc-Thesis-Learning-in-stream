@@ -2,16 +2,13 @@
 from __future__ import annotations
 
 import pandas as pd
-import matplotlib.pyplot as plt
-import seaborn as sns
 
-import numpy as np
-
-from .. import config, loaders
-from ..common import figures, latex, ordering
+from .. import config
+from ..common import latex
 from ..plots import adaptation, alarms, bars, timeseries
-from ..tables import detection, hypothesis, metrics, cd
+from ..tables import detection, hypothesis, metrics
 from ..tables.hypothesis import Test
+from ._shared import load_block_or_skip, write_rankings
 
 BLOCK = "E5"
 SUDDEN = tuple(d for d, t in config.DRIFT_TYPE.items() if t == "sudden")
@@ -87,8 +84,7 @@ def hypothesis_tests(data: dict, det: pd.DataFrame):
         caption_extra=(r"Delay (misses counted with the window length) exists only on the streams "
                        r"with known drift positions: SEA-HiDyn and STAGGER-HiDyn for tests 1--6, "
                        r"SEA-Grad for tests 7--12."))
-    hypothesis.write_friedman_tables(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
-    cd.write_cd_diagrams(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
+    write_rankings(BLOCK, per_run)
 
 
 def metric_tables(summary: pd.DataFrame):
@@ -132,28 +128,12 @@ def detector_ranking_table(summary: pd.DataFrame):
     )
 
 
-def plot_kappa_heatmap(summary: pd.DataFrame):
-    pv = ordering.metric_pivot(BLOCK, summary, "kappa_mean", index="variant", columns="dataset")
-    if pv.empty:
-        return
-    figures.setup_style()
-    fig, ax = plt.subplots(figsize=(9, 5))
-    sns.heatmap(pv, annot=True, fmt=".3f", cmap="viridis", ax=ax, cbar_kws={"label": r"$\kappa$"})
-    ax.set_title("E5: kappa heatmap (variants × datasets)")
-    ax.set_xlabel("Dataset")
-    ax.set_ylabel("Variant")
-    plt.setp(ax.get_xticklabels(), rotation=20, ha="right")
-    fig.tight_layout()
-    figures.save_fig(fig, "e5_kappa_heatmap")
-
-
 def run():
     print("\n[E5] Detector comparison")
-    data = loaders.load_block(BLOCK)
-    summary = data["summary"]
-    if summary is None or len(summary) == 0:
-        print("  E5 summary missing, skipping")
+    data = load_block_or_skip(BLOCK)
+    if data is None:
         return
+    summary = data["summary"]
     drift_alarms = data["drift_alarms"]
     metric_tables(summary)
     detector_ranking_table(summary)
@@ -161,7 +141,7 @@ def run():
     detection_table(det)
     hypothesis_tests(data, det)
     metrics.resource_table(BLOCK, summary, "E5 detector comparison")
-    plot_kappa_heatmap(summary)
+    bars.plot_kappa_heatmap(BLOCK, summary, "e5_kappa_heatmap", (9, 5), 20)
     bars.plot_variant_scatter(
         summary, "drift_alarms_mean", "Mean drift alarms per run",
         "E5: alarms vs kappa per variant (lower-right = noisy & inaccurate, upper-left = quiet & accurate)",

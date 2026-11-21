@@ -6,10 +6,11 @@ from dataclasses import replace
 import numpy as np
 import pandas as pd
 
-from .. import config, loaders
+from .. import config
 from ..common import aggregate, latex, ordering
 from ..plots import alarms, bars, importance, timeseries
-from ..tables import hypothesis, metrics, cd
+from ..tables import hypothesis, metrics
+from ._shared import load_block_or_skip, write_rankings
 from ..tables.hypothesis import Test
 
 BLOCK = "E1"
@@ -37,8 +38,7 @@ def hypothesis_tests(data: dict):
         BLOCK, res, extra_metrics=("kappa_temporal",), groups=tuple(GROUPS),
         caption_extra=(r"Tests 13--15 compare each learner with S1 against the same learner "
                        r"without selection (A = with S1). $\kappa_T$ is descriptive context."))
-    hypothesis.write_friedman_tables(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
-    cd.write_cd_diagrams(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
+    write_rankings(BLOCK, per_run)
 
 
 def metric_tables(summary: pd.DataFrame):
@@ -124,11 +124,10 @@ def summary_bars(summary: pd.DataFrame):
 
 def run():
     print("\n[E1] Baseline analysis")
-    data = loaders.load_block(BLOCK)
-    summary = data["summary"]
-    if summary is None or len(summary) == 0:
-        print("  E1 summary missing, skipping")
+    data = load_block_or_skip(BLOCK)
+    if data is None:
         return
+    summary = data["summary"]
     metric_tables(summary)
     resource_table(summary)
     summary_bars(summary)

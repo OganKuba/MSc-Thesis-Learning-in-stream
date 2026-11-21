@@ -6,12 +6,11 @@ import re
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-import seaborn as sns
 
-from .. import config, loaders
 from ..common import figures, latex, ordering
 from ..plots import alarms, bars, importance, timeseries
-from ..tables import hypothesis, metrics, cd
+from ..tables import hypothesis, metrics
+from ._shared import load_block_or_skip, write_rankings
 from ..tables.hypothesis import Test
 
 BLOCK = "E2"
@@ -34,8 +33,7 @@ def hypothesis_tests(data: dict):
         BLOCK, res,
         caption_extra=(r"H3 predicts S4 $>$ S2 on local drift (FeatureDrift, LED) and no "
                        r"difference on global drift (SEA, Hyperplane, RandomRBF)."))
-    hypothesis.write_friedman_tables(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
-    cd.write_cd_diagrams(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
+    write_rankings(BLOCK, per_run)
 
 
 def metric_tables(summary: pd.DataFrame):
@@ -118,22 +116,6 @@ def drift_response_table(summary: pd.DataFrame):
     )
 
 
-def plot_kappa_heatmap(summary: pd.DataFrame):
-    pv = ordering.metric_pivot(BLOCK, summary, "kappa_mean", index="variant", columns="dataset")
-    if pv.empty:
-        return
-    figures.setup_style()
-    fig, ax = plt.subplots(figsize=(10, 7))
-    sns.heatmap(pv, annot=True, fmt=".3f", cmap="viridis", ax=ax, cbar_kws={"label": r"$\kappa$"})
-    ax.set_xlabel("Dataset")
-    ax.set_ylabel("Variant")
-    ax.set_title("E2: kappa heatmap (variants × datasets)")
-    plt.setp(ax.get_xticklabels(), rotation=30, ha="right")
-    plt.setp(ax.get_yticklabels(), rotation=0)
-    fig.tight_layout()
-    figures.save_fig(fig, "e2_kappa_heatmap")
-
-
 def plot_adaptive_vs_static(summary: pd.DataFrame):
     """Best raw, best S1 and best adaptive kappa per dataset."""
     pv = ordering.metric_pivot(BLOCK, summary, "kappa_mean", index="variant", columns="dataset")
@@ -174,17 +156,16 @@ def plot_adaptive_vs_static(summary: pd.DataFrame):
 
 def run():
     print("\n[E2] Adaptive feature selection")
-    data = loaders.load_block(BLOCK)
-    summary = data["summary"]
-    if summary is None or len(summary) == 0:
-        print("  E2 summary missing, skipping")
+    data = load_block_or_skip(BLOCK)
+    if data is None:
         return
+    summary = data["summary"]
     metric_tables(summary)
     delta_vs_raw_table(summary)
     stability_table(summary)
     drift_response_table(summary)
     metrics.resource_table(BLOCK, summary, "E2 adaptive feature selection")
-    plot_kappa_heatmap(summary)
+    bars.plot_kappa_heatmap(BLOCK, summary, "e2_kappa_heatmap", (10, 7), 30, upright_y=True)
     plot_adaptive_vs_static(summary)
     bars.plot_feature_selection_overview(BLOCK, data["feature_selections"])
     importance.plot_importance_heatmap(BLOCK, data["feature_importance"])

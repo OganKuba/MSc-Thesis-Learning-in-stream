@@ -6,10 +6,11 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-from .. import config, loaders
+from .. import config
 from ..common import aggregate, figures, latex, ordering
 from ..plots import adaptation, alarms, bars, timeseries
-from ..tables import hypothesis, metrics, cd
+from ..tables import hypothesis, metrics
+from ._shared import load_block_or_skip, write_rankings
 
 BLOCK = "E4"
 MODELS = {"ARF": "DA-ARF-AB", "SRP": "DA-SRP-AB"}
@@ -200,11 +201,10 @@ def resource_table(summary: pd.DataFrame):
 
 def run():
     print("\n[E4] Drift intensity")
-    data = loaders.load_block(BLOCK)
-    summary = data["summary"]
-    if summary is None or len(summary) == 0:
-        print("  E4 summary missing, skipping")
+    data = load_block_or_skip(BLOCK)
+    if data is None:
         return
+    summary = data["summary"]
     events = data["adaptation_events"]
     per_run = hypothesis.per_run_metrics(BLOCK, data)
     metric_tables(summary)
@@ -221,5 +221,4 @@ def run():
     adaptation.plot_adaptation_stacked(BLOCK, events)
     adaptation.plot_adaptation_timeline(BLOCK, events)
     # Appendix: rankings within each model family and the all-pairs tables.
-    hypothesis.write_friedman_tables(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
-    cd.write_cd_diagrams(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
+    write_rankings(BLOCK, per_run)

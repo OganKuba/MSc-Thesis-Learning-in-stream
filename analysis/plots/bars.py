@@ -16,6 +16,25 @@ RECOVERY_METRICS = [
 ]
 
 
+def plot_kappa_heatmap(block: str, summary: pd.DataFrame, fname: str, figsize, rotation: int,
+                       upright_y: bool = False):
+    """Annotated kappa heatmap, variants x datasets."""
+    pv = ordering.metric_pivot(block, summary, "kappa_mean", index="variant", columns="dataset")
+    if pv.empty:
+        return
+    figures.setup_style()
+    fig, ax = plt.subplots(figsize=figsize)
+    sns.heatmap(pv, annot=True, fmt=".3f", cmap="viridis", ax=ax, cbar_kws={"label": r"$\kappa$"})
+    ax.set_xlabel("Dataset")
+    ax.set_ylabel("Variant")
+    ax.set_title(f"{block}: kappa heatmap (variants × datasets)")
+    plt.setp(ax.get_xticklabels(), rotation=rotation, ha="right")
+    if upright_y:
+        plt.setp(ax.get_yticklabels(), rotation=0)
+    fig.tight_layout()
+    figures.save_fig(fig, fname)
+
+
 def plot_metric_bar(block: str, summary: pd.DataFrame, metric_col: str,
                     fname: str, ylabel: str, title: str):
     """Bars per (dataset, variant) with +/- 1 SD over seeds."""

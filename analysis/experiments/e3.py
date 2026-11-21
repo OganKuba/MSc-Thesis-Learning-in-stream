@@ -6,10 +6,11 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-from .. import config, loaders
+from .. import config
 from ..common import figures, latex, ordering
 from ..plots import adaptation, alarms, bars, importance, timeseries
-from ..tables import hypothesis, metrics, cd
+from ..tables import hypothesis, metrics
+from ._shared import load_block_or_skip, write_rankings
 from ..tables.hypothesis import Test
 
 BLOCK = "E3"
@@ -44,8 +45,7 @@ def hypothesis_tests(data: dict):
         BLOCK, res, extra_metrics=("kappa_temporal", "recovery_max_drop"), groups=tuple(GROUPS),
         caption_extra=(r"W/T/L syn and real split the datasets for RQ5 (descriptive, no extra "
                        r"$p$-values)."))
-    hypothesis.write_friedman_tables(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
-    cd.write_cd_diagrams(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
+    write_rankings(BLOCK, per_run)
 
 
 def plot_ablation_bar(summary: pd.DataFrame):
@@ -161,11 +161,10 @@ def plot_event_counts(events: pd.DataFrame):
 
 def run():
     print("\n[E3] DA-SRP / DA-ARF ablation")
-    data = loaders.load_block(BLOCK)
-    summary = data["summary"]
-    if summary is None or len(summary) == 0:
-        print("  E3 summary missing, skipping")
+    data = load_block_or_skip(BLOCK)
+    if data is None:
         return
+    summary = data["summary"]
     events = data["adaptation_events"]
     ablation_tables(summary)
     metrics.metric_table(
