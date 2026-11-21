@@ -33,11 +33,11 @@ def run():
 
     lines = [
         r"\begin{table}[ht]", r"\centering",
-        r"\caption{E6 regression: final-window RMSE, MAE and $R^2$ (mean $\pm$ std over five seeds) "
-        r"and mean selected-feature count. Lower RMSE/MAE and higher $R^2$ are better; "
-        r"$R^2\le 0$ means no improvement over the running-mean baseline. Metrics are the last "
-        r"1{,}000-instance window, consistent with E1--E5; on the deterministic real streams the "
-        r"tree/forest regressors carry no seed, so their std is zero.}",
+        r"\caption{E6 regression: RMSE, MAE and $R^2$ averaged over the run's 1{,}000-instance "
+        r"windows, as accuracy and $\kappa$ in E1--E5 (mean $\pm$ std over five seeds), and mean "
+        r"selected-feature count. Lower RMSE/MAE and higher $R^2$ are better; $R^2\le 0$ means no "
+        r"better than predicting each window's own mean target. Predictions are clipped to the "
+        r"range of the targets seen so far.}",
         r"\label{tab:e6_regression}",
         r"\begin{tabular}{llcccc}", r"\toprule",
         r"dataset & variant & RMSE & MAE & $R^2$ & sel \\", r"\midrule",
@@ -76,7 +76,7 @@ def run():
     ax.axhline(0.0, color="black", linewidth=0.6)
     ax.set_xticks([xi + w * (len(variants) - 1) / 2 for xi in x])
     ax.set_xticklabels(datasets, rotation=15, ha="right")
-    ax.set_ylabel(r"final-window $R^2$")
+    ax.set_ylabel(r"mean windowed $R^2$")
     ax.set_ylim(bottom=min(-0.05, float(agg["r2_m"].min()) - 0.05), top=1.0)
     ax.legend(ncol=len(variants), fontsize=8, frameon=False, loc="lower center",
               bbox_to_anchor=(0.5, 1.01))
