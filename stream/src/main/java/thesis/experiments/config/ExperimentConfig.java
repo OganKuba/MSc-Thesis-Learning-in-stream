@@ -182,8 +182,10 @@ public final class ExperimentConfig {
                     throw new IllegalArgumentException("variant " + v.name + ": w_post_drift must be >= 50");
                 if (v.periodicInterval < 100)
                     throw new IllegalArgumentException("variant " + v.name + ": periodic_interval must be >= 100");
-                if (v.kswinWindow < 10)
-                    throw new IllegalArgumentException("variant " + v.name + ": kswin_window must be >= 10");
+                // commons-math's KS test breaks ties by random jitter for n*m < 10000, which gives
+                // wrong p-values on discrete features (10 vs 10 tied rows: 0.17 vs exact 0.79).
+                if (v.kswinWindow < 100)
+                    throw new IllegalArgumentException("variant " + v.name + ": kswin_window must be >= 100");
                 if (!(v.bhQ > 0.0 && v.bhQ < 1.0))
                     throw new IllegalArgumentException("variant " + v.name + ": bh_q must be in (0,1)");
                 if (!(v.countFdrQ > 0.0 && v.countFdrQ < 1.0))
