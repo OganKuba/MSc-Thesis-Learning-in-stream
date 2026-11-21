@@ -46,6 +46,12 @@ public class DAARFWrapper extends DriftAwareEnsemble {
         return new Counters(extKeepCount, extFullCount, getIntrinsicFullResetCount(), getBkgPromotions());
     }
 
+    /** As MOA ARF: the background tree is trained on the original instance (weight 1). */
+    @Override
+    protected int backgroundWeight(int k) {
+        return 1;
+    }
+
     /** As MOA ARF builds its trees (-e 2000000): memory checked every 2 million training weight. */
     @Override
     protected ARFHoeffdingTree newTree(int dim, InstancesHeader header) {

@@ -75,7 +75,8 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
 
     /**
      * Per learner, as MOA ARF/SRP: the prediction before training goes to its accuracy window
-     * (and vote weight); with Poisson(lambda) weight k > 0 it is trained, then its error AFTER
+     * (and vote weight); with Poisson(lambda) weight k > 0 it and its background learner are
+     * trained (see {@link #backgroundWeight}), then its error AFTER
      * training feeds its ADWIN channel (MOA: correctlyClassifies after trainOnInstance; rows with
      * k = 0 do not reach the detectors). The external reaction runs after all learners have
      * trained on the row.
@@ -87,12 +88,9 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
             Member m = ensemble[i];
             int k = poisson(params.lambda(), rng);
             m.updateWindow(m.predict(full, space) == classLabel);
-            if (m.background != null) {
-                int kb = poisson(params.lambda(), rng);
-                if (kb > 0) m.background.train(full, space, classLabel, kb);
-            }
             if (k > 0) {
                 m.train(full, space, classLabel, k);
+                if (m.background != null) m.background.train(full, space, classLabel, backgroundWeight(k));
                 handleIntrinsicDrift(i, m.predict(full, space) == classLabel ? 0 : 1);
             }
         }
@@ -123,6 +121,15 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
             ensemble[idx] = newMember(Set.of());
             intrinsicFullResetCount++;
         }
+    }
+
+    /**
+     * Weight of a training row for the background learner when the main learner gets weight k:
+     * k as in MOA SRP; DA-ARF overrides it with 1, as MOA ARF trains the background tree on the
+     * original instance.
+     */
+    protected int backgroundWeight(int k) {
+        return k;
     }
 
     /** Feeds one error to ADWIN; true if it cut its window and the estimated error went up. */
