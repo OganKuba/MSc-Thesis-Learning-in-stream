@@ -74,9 +74,11 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
     protected abstract void onDriftAlarm(Set<Integer> drifting);
 
     /**
-     * Per learner: test-then-train on the row with Poisson(lambda) weight, train its background
-     * learner, then feed its error to its ADWIN channel. The external reaction runs after all
-     * learners have trained on the row.
+     * Per learner, as MOA ARF/SRP: the prediction before training goes to its accuracy window
+     * (and vote weight); with Poisson(lambda) weight k > 0 it is trained, then its error AFTER
+     * training feeds its ADWIN channel (MOA: correctlyClassifies after trainOnInstance; rows with
+     * k = 0 do not reach the detectors). The external reaction runs after all learners have
+     * trained on the row.
      */
     @Override
     public void train(Instance full, int classLabel, boolean driftAlarm, Set<Integer> driftingFeatures) {
@@ -84,14 +86,15 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         for (int i = 0; i < ensemble.length; i++) {
             Member m = ensemble[i];
             int k = poisson(params.lambda(), rng);
-            int err = m.predict(full, space) == classLabel ? 0 : 1;
-            m.updateWindow(err == 0);
-            if (k > 0) m.train(full, space, classLabel, k);
+            m.updateWindow(m.predict(full, space) == classLabel);
             if (m.background != null) {
                 int kb = poisson(params.lambda(), rng);
                 if (kb > 0) m.background.train(full, space, classLabel, kb);
             }
-            handleIntrinsicDrift(i, err);
+            if (k > 0) {
+                m.train(full, space, classLabel, k);
+                handleIntrinsicDrift(i, m.predict(full, space) == classLabel ? 0 : 1);
+            }
         }
         if (driftAlarm) onDriftAlarm(drifting);
     }
