@@ -68,10 +68,10 @@ public class DAARFWrapper extends DriftAwareEnsemble {
         return t;
     }
 
-    /** ARF default: each split considers ceil(0.6 * pool) features of the tree's pool. */
+    /** MOA ARF default (60%, rounded): each split considers round(0.6 * pool) features of the tree's pool. */
     @Override
     protected int perNodeSubspaceSize(int dim) {
-        return Math.max(1, Math.min(dim, (int) Math.ceil(0.6 * dim)));
+        return Math.max(1, Math.min(dim, (int) Math.round(0.6 * dim)));
     }
 
     /**

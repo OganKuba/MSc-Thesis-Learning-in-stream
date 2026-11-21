@@ -24,6 +24,7 @@ public class DAARFRepairSmokeTest {
         testSurgicalModeNoResetsFullAndTreeStaysValid();
         testResetModeStillFullReplaces();
         testResetKeepsPoolSizeWhenFewStableFeatures();
+        testPerNodeSubspaceMatchesMOAARF();
 
         System.out.println("=".repeat(70));
         System.out.printf("RESULT: %d passed, %d failed%n", passed, failed);
@@ -125,6 +126,15 @@ public class DAARFRepairSmokeTest {
         for (int f : sel) { if (f == 10) has10 = true; if (f == 11) has11 = true; }
         check("reset with 2 stable features: every pool keeps size 4", sizes);
         check("reset with 2 stable features: stable features used", has10 && has11 && da.getExtFullCount() > 0);
+    }
+
+    /** Values read from MOA 2024.07 AdaptiveRandomForest (60%, rounded) for these pool sizes. */
+    private static void testPerNodeSubspaceMatchesMOAARF() {
+        DAARFWrapper da = build(makeHeader(), DAARFWrapper.ExternalActionMode.RESET);
+        boolean ok = da.perNodeSubspaceSize(4) == 2 && da.perNodeSubspaceSize(9) == 5
+                && da.perNodeSubspaceSize(12) == 7 && da.perNodeSubspaceSize(17) == 10
+                && da.perNodeSubspaceSize(33) == 20;
+        check("per-node subspace = round(0.6 * pool), as MOA ARF", ok);
     }
 
     private static void assertProbaValid(double[] p) {
