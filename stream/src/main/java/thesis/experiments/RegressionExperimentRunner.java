@@ -77,6 +77,7 @@ public final class RegressionExperimentRunner {
         public int windowSize = 1000;
         public int numThreads = 8;
         public int ramSampleEvery = 500;
+        /** Cap for synthetic streams without max_instances; ARFF streams are read to the end. */
         public long defaultMaxInstances = 100_000;
         public List<Integer> seeds = new ArrayList<>();
         public List<DatasetSpec> datasets = new ArrayList<>();
@@ -291,7 +292,9 @@ public final class RegressionExperimentRunner {
                 clf.prepareForUse();
             }
 
-            long maxN = ds.maxInstances > 0 ? ds.maxInstances : cfg.defaultMaxInstances;
+            // ARFF streams are read to the end unless max_instances is set (as E1-E5 read real data).
+            long maxN = ds.maxInstances > 0 ? ds.maxInstances
+                    : "arff".equalsIgnoreCase(ds.type) ? Long.MAX_VALUE : cfg.defaultMaxInstances;
             // metric accumulators
             double seCum = 0, aeCum = 0, sy = 0, syy = 0; long m = 0;
             double seW = 0, aeW = 0, syW = 0, syyW = 0; long mw = 0;
