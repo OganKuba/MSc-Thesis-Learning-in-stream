@@ -41,14 +41,13 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
     }
 
     private final Options options;
-    private long instanceCounter;
 
     @Getter private long totalKept;
     @Getter private long totalSurgical;
     @Getter private long totalFull;
     @Getter private long totalNoReplacement;
 
-    private Consumer<DriftEvent> driftListener;
+    private Consumer<DriftActionSummary> driftListener;
 
     public NativeDriftAwareSRP(FeatureSelector selector, InstancesHeader fullHeader, int numClasses,
                                DriftAwareParams params, Options options,
@@ -62,7 +61,8 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         return Math.max(2, Math.min(origDim, (int) Math.round(0.6 * origDim)));
     }
 
-    public void setDriftListener(Consumer<DriftEvent> listener) {
+    /** Receives the summary of every external reaction, right after it is applied. */
+    public void setDriftListener(Consumer<DriftActionSummary> listener) {
         this.driftListener = listener;
     }
 
@@ -73,15 +73,9 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
     }
 
     @Override
-    public void train(Instance full, int classLabel, boolean driftAlarm, Set<Integer> driftingFeatures) {
-        instanceCounter++;
-        super.train(full, classLabel, driftAlarm, driftingFeatures);
-    }
-
-    @Override
     protected void onDriftAlarm(Set<Integer> drifting) {
         DriftActionSummary s = handleDrift(drifting, resolveScores());
-        if (driftListener != null) driftListener.accept(new DriftEvent(instanceCounter, drifting, s));
+        if (driftListener != null) driftListener.accept(s);
     }
 
     /** Current importance (always sums to 1), or null without importance (uniform actions). */

@@ -16,6 +16,7 @@ import thesis.experiments.output.RunResult;
 import thesis.models.FeatureSpace;
 import thesis.models.ModelWrapper;
 import thesis.models.driftaware.DAARFWrapper;
+import thesis.models.driftaware.DriftActionSummary;
 import thesis.models.driftaware.DriftAwareEnsemble;
 import thesis.models.driftaware.FeatureImportance;
 import thesis.models.driftaware.NativeDriftAwareSRP;
@@ -182,9 +183,8 @@ final class RunWorker {
         recorder.onImportanceSnapshot(warmupCollected, importance.getImportance(),
                 model.getCurrentSelection(), Set.of());
 
-        if (model instanceof NativeDriftAwareSRP da) {
-            da.setDriftListener(ev -> recorder.onDASRPEvent(ev.instanceIdx(), ev.summary()));
-        }
+        // Logged after the row, at the same absolute row index as the alarm.
+        if (model instanceof NativeDriftAwareSRP da) da.setDriftListener(s -> daSrpPending = s);
     }
 
     /** A predicted row waiting for its label. */
@@ -193,6 +193,8 @@ final class RunWorker {
     private long labeled;
     private DAARFWrapper daArf;
     private DAARFWrapper.Counters daArfPrev;
+    /** DA-SRP reaction to this row's alarm, logged once the row is counted. */
+    private DriftActionSummary daSrpPending;
 
     /**
      * Prequential loop with delayed labels: every row is predicted on arrival; labels of a time step
@@ -254,6 +256,10 @@ final class RunWorker {
             recorder.onImportanceSnapshot(labeled, importance.getImportance(),
                     selectorDrivesModel ? selector.getSelectedFeatures() : model.getCurrentSelection(),
                     drifting);
+        }
+        if (daSrpPending != null) {
+            recorder.onDASRPEvent(labeled, daSrpPending);
+            daSrpPending = null;
         }
         if (daArf != null) {
             DAARFWrapper.Counters cur = daArf.counters();
