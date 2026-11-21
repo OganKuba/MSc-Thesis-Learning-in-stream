@@ -312,8 +312,6 @@ final class RunWorker {
         if (model instanceof DAARFWrapper d) {
             extKeep = d.getExtKeepCount();
             extFull = d.getExtFullCount();
-            daSurg = d.getExtSurgicalCount();
-            daNoRep = d.getExtNoReplacementCount();
         } else if (model instanceof NativeDriftAwareSRP d) {
             daKept = d.getTotalKept();
             daSurg = d.getTotalSurgical();

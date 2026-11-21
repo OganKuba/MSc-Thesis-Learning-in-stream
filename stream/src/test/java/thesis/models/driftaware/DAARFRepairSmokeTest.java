@@ -21,7 +21,6 @@ public class DAARFRepairSmokeTest {
         System.out.println("DA-ARF EXTERNAL ADAPTATION SMOKE TESTS");
         System.out.println("=".repeat(70));
 
-        testSurgicalModeNoResetsFullAndTreeStaysValid();
         testResetModeStillFullReplaces();
         testResetKeepsPoolSizeWhenFewStableFeatures();
         testPerNodeSubspaceMatchesMOAARF();
@@ -58,12 +57,12 @@ public class DAARFRepairSmokeTest {
         return in;
     }
 
-    private static DAARFWrapper build(InstancesHeader h, DAARFWrapper.ExternalActionMode mode) {
+    private static DAARFWrapper build(InstancesHeader h) {
         FeatureImportance imp = new FeatureImportance(F);
         DriftAwareParams p = new DriftAwareParams(6, 6.0, 200, 0.5, 0.5, 0.95,
                 new DriftAwareParams.SubspaceParams(4, 2.0, 0.7),
                 new DriftAwareParams.TreeParams(50, 0.01, true, 1e-3, 1e-4));
-        return new DAARFWrapper(new IdentitySelector(), h, C, p, mode, 7L, imp);
+        return new DAARFWrapper(new IdentitySelector(), h, C, p, 7L, imp);
     }
 
     private static void warmAndAlarm(DAARFWrapper da, InstancesHeader h, int warm, int alarms) {
@@ -85,32 +84,17 @@ public class DAARFRepairSmokeTest {
         }
     }
 
-    private static void testSurgicalModeNoResetsFullAndTreeStaysValid() {
-        InstancesHeader h = makeHeader();
-        DAARFWrapper da = build(h, DAARFWrapper.ExternalActionMode.SURGICAL);
-        warmAndAlarm(da, h, 400, 6);
-        check("surgical: extFullCount stays 0", da.getExtFullCount() == 0);
-        check("surgical: some surgical or no-replacement events happened",
-                da.getExtSurgicalCount() + da.getExtNoReplacementCount() > 0);
-        // Prediction still valid after all the header rebuilds.
-        Random rng = new Random(99);
-        int[] y = new int[1];
-        assertProbaValid(da.predictProba(inst(h, rng, y)));
-        check("surgical: no crash after repeated swaps + training", true);
-    }
-
     private static void testResetModeStillFullReplaces() {
         InstancesHeader h = makeHeader();
-        DAARFWrapper da = build(h, DAARFWrapper.ExternalActionMode.RESET);
+        DAARFWrapper da = build(h);
         warmAndAlarm(da, h, 400, 6);
         check("reset: extFullCount > 0", da.getExtFullCount() > 0);
-        check("reset: extSurgicalCount == 0", da.getExtSurgicalCount() == 0);
     }
 
     /** 10 of 12 features unstable, pool size 4: a reset tree still gets 4 features, both stable ones included. */
     private static void testResetKeepsPoolSizeWhenFewStableFeatures() {
         InstancesHeader h = makeHeader();
-        DAARFWrapper da = build(h, DAARFWrapper.ExternalActionMode.RESET);
+        DAARFWrapper da = build(h);
         Random rng = new Random(1);
         int[] y = new int[1];
         for (int i = 0; i < 400; i++) { Instance in = inst(h, rng, y); da.train(in, y[0]); }
@@ -130,7 +114,7 @@ public class DAARFRepairSmokeTest {
 
     /** Values read from MOA 2024.07 AdaptiveRandomForest (60%, rounded) for these pool sizes. */
     private static void testPerNodeSubspaceMatchesMOAARF() {
-        DAARFWrapper da = build(makeHeader(), DAARFWrapper.ExternalActionMode.RESET);
+        DAARFWrapper da = build(makeHeader());
         boolean ok = da.perNodeSubspaceSize(4) == 2 && da.perNodeSubspaceSize(9) == 5
                 && da.perNodeSubspaceSize(12) == 7 && da.perNodeSubspaceSize(17) == 10
                 && da.perNodeSubspaceSize(33) == 20;

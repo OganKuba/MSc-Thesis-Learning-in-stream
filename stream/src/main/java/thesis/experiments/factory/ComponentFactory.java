@@ -163,9 +163,6 @@ public final class ComponentFactory {
                 new DriftAwareParams.SubspaceParams(sub, v.importancePower, v.samplingBeta),
                 new DriftAwareParams.TreeParams(v.daArfTreeGracePeriod, v.daArfTreeSplitConfidence,
                         v.daArfUseBackground, v.daArfWarningDelta, v.daArfDriftDelta));
-        DAARFWrapper.ExternalActionMode mode = "SURGICAL".equalsIgnoreCase(v.daArfExternalMode)
-                ? DAARFWrapper.ExternalActionMode.SURGICAL
-                : DAARFWrapper.ExternalActionMode.RESET;
-        return new DAARFWrapper(selector, header, numClasses, p, mode, seed, importance);
+        return new DAARFWrapper(selector, header, numClasses, p, seed, importance);
     }
 }

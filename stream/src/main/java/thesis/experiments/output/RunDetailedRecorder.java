@@ -320,16 +320,14 @@ public final class RunDetailedRecorder {
     /**
      * DA-ARF counter changes since the previous event. The DA-SRP columns are reused:
      * kept = background promotions and full_replacement = intrinsic resets (both internal, per
-     * learner ADWIN); ext_keep / ext_full / surgical / no_replacement are external reactions.
+     * learner ADWIN); ext_keep / ext_full are external reactions (surgical / no_replacement stay 0).
      */
     public void onDAARFEvent(long instanceIndex, DAARFWrapper.Counters delta) {
         AdaptationRow r = new AdaptationRow();
         r.instanceIndex = instanceIndex;
         r.eventType = "da_arf";
         r.keptCount = delta.bkgPromotions();
-        r.surgicalCount = delta.extSurgical();
         r.fullReplacementCount = delta.intrinsicFullReset();
-        r.noReplacementCount = delta.extNoReplacement();
         r.extKeepCount = delta.extKeep();
         r.extFullCount = delta.extFull();
         adaptations.add(r);
