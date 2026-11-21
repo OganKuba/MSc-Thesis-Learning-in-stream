@@ -22,6 +22,7 @@ import thesis.models.driftaware.NativeDriftAwareSRP;
 import thesis.selection.FeatureSelector;
 import thesis.selection.ranking.InformationGainRanker;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -49,6 +50,9 @@ final class RunWorker {
     private FeatureSelector selector;
     private FeatureImportance importance;
     private PiDDiscretizer fullRankingPid;
+    /** The last kswinWindow labelled rows (the detector's post window at an alarm) and their labels. */
+    private final ArrayDeque<double[]> recentRows = new ArrayDeque<>();
+    private final ArrayDeque<Integer> recentLabels = new ArrayDeque<>();
     private ModelWrapper model;
     private TwoLevelDriftDetector detector;
     private MetricsCollector metrics;
@@ -128,7 +132,8 @@ final class RunWorker {
 
     /**
      * Full-feature PiD feeding FeatureImportance (independent of the selector). It sees every
-     * labelled row and is never decayed, so its IG covers the whole stream so far.
+     * labelled row and is never decayed; its bins are reused for the post-alarm IG, and its own
+     * counts give the initial IG over the warm-up.
      */
     private void buildFullFeatureRankerFromWarmup() {
         fullRankingPid = ComponentFactory.newPid(numFeatures, numClasses, wi.v().pidB2);
@@ -150,6 +155,25 @@ final class RunWorker {
         InformationGainRanker ig = new InformationGainRanker(numFeatures, fullRankingPid.getB2(), numClasses);
         for (int f = 0; f < numFeatures; f++) ig.setFeatureCounts(f, fullRankingPid.getL2ClassCounts(f));
         return ig.isReady() ? ig.getFeatureScores() : null;
+    }
+
+    /**
+     * IG per feature over the last kswinWindow labelled rows, i.e. the rows after the alarm that
+     * the KS statistics D also come from, counted under the full-feature PiD's current Layer 2
+     * bins; null until PiD is ready. The cumulative counts would mostly describe the old concept.
+     */
+    private double[] postAlarmScores() {
+        if (fullRankingPid == null || !fullRankingPid.isReady() || recentRows.isEmpty()) return null;
+        int[][][] counts = new int[numFeatures][fullRankingPid.getB2()][numClasses];
+        var labels = recentLabels.iterator();
+        for (double[] row : recentRows) {
+            int y = labels.next();
+            int[] bins = fullRankingPid.discretizeAll(row);
+            for (int f = 0; f < numFeatures; f++) if (bins[f] >= 0) counts[f][bins[f]][y]++;
+        }
+        InformationGainRanker ig = new InformationGainRanker(numFeatures, fullRankingPid.getB2(), numClasses);
+        for (int f = 0; f < numFeatures; f++) ig.setFeatureCounts(f, counts[f]);
+        return ig.getFeatureScores();
     }
 
     private void attachRecorder() {
@@ -240,17 +264,26 @@ final class RunWorker {
         }
     }
 
-    /** Adds a labelled row to the full-feature PiD; rows with non-finite values are skipped. */
+    /**
+     * Adds a labelled row to the full-feature PiD and to the recent-row window; rows with
+     * non-finite values are skipped.
+     */
     private void updateFullFeatureRanker(double[] feats, int classLabel) {
         if (fullRankingPid == null) return;
         if (feats == null || feats.length != numFeatures || !rowAllFinite(feats)) return;
         fullRankingPid.update(feats, classLabel);
+        recentRows.addLast(feats.clone());
+        recentLabels.addLast(classLabel);
+        if (recentRows.size() > wi.v().kswinWindow) {
+            recentRows.removeFirst();
+            recentLabels.removeFirst();
+        }
     }
 
-    /** On a global alarm: importance from the current IG and the alarm's KS statistics D. */
+    /** On a global alarm: importance from the post-alarm IG and the alarm's KS statistics D. */
     private void updateFeatureImportanceFromDetector() {
         if (importance == null) return;
-        double[] scores = fullFeatureScores();
+        double[] scores = postAlarmScores();
         if (scores == null) return;
         importance.update(scores, finiteOrZero(detector.getLastStatistics()));
     }
