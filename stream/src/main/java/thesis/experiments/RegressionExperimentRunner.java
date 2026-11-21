@@ -294,6 +294,9 @@ public final class RegressionExperimentRunner {
             double lastRmse = Double.NaN, lastMae = Double.NaN, lastR2 = Double.NaN;
             // running-mean baseline predictor state
             double meanSum = 0; long meanCnt = 0;
+            // range of the targets revealed so far (warm-up included): predictions are clipped to it
+            double yMin = Double.POSITIVE_INFINITY, yMax = Double.NEGATIVE_INFINITY;
+            for (int i = 0; i < collected; i++) { yMin = Math.min(yMin, wy[i]); yMax = Math.max(yMax, wy[i]); }
             // resource sampling
             double byteSum = 0; long byteCnt = 0, peakBytes = 0;
             // delayed targets: train only once the whole time step has been predicted
@@ -318,6 +321,9 @@ public final class RegressionExperimentRunner {
                     pred = (votes != null && votes.length > 0) ? votes[0] : 0.0;
                 }
                 if (!Double.isFinite(pred)) pred = meanCnt > 0 ? meanSum / meanCnt : 0.0;
+                // FIMT-DD's leaf models can diverge on unscaled features (NYC: predictions up to
+                // 1e8 for targets in [0, 645]); clipping keeps a few such rows from dominating RMSE.
+                if (yMin <= yMax) pred = Math.max(yMin, Math.min(yMax, pred));
 
                 // 2. Errors into the cumulative and the current-window accumulators.
                 double e = pred - yTrue;
@@ -329,6 +335,9 @@ public final class RegressionExperimentRunner {
                 pendingInst.add(inst);
                 if ((collected + m) % batch == 0) {  // aligned to the absolute row index, warm-up included
                     for (int i = 0; i < pendingFull.size(); i++) {
+                        double yt = pendingFull.get(i).classValue();
+                        if (yt < yMin) yMin = yt;
+                        if (yt > yMax) yMax = yt;
                         if (meanBaseline) { meanSum += pendingFull.get(i).classValue(); meanCnt++; }
                         else if (srpReg) srp.train(pendingFull.get(i));
                         else clf.trainOnInstance(pendingInst.get(i));
