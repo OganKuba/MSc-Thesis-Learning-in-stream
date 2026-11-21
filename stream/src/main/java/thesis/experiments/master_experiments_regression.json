@@ -16,6 +16,7 @@
   ],
   "variants": [
     { "name": "MeanBaseline", "model": "MEAN_REG", "selector": "NONE" },
+    { "name": "LastValue",    "model": "LAST_VALUE", "selector": "NONE" },
     { "name": "FIMTDD",       "model": "FIMTDD",   "selector": "NONE" },
     { "name": "ARF-Reg",      "model": "ARF_REG",  "selector": "NONE", "ensemble_size": 10 },
     { "name": "SRP-Reg",      "model": "SRP_REG",  "selector": "NONE", "ensemble_size": 10 },

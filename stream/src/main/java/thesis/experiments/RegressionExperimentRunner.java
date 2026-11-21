@@ -53,7 +53,10 @@ public final class RegressionExperimentRunner {
         public int labelBatch = 1;
     }
 
-    /** Model FIMTDD, ARF_REG, SRP_REG or MEAN_REG; selector NONE or S1. */
+    /**
+     * Model FIMTDD, ARF_REG, SRP_REG, MEAN_REG (running mean) or LAST_VALUE (persistence: the
+     * target label_batch rows earlier, i.e. the same position one time step back); selector NONE or S1.
+     */
     public static final class VariantSpec {
         public String name;
         public String model;
@@ -276,12 +279,13 @@ public final class RegressionExperimentRunner {
             res.selCount = useS1 ? selection.length : d;
 
             boolean meanBaseline = "MEAN_REG".equalsIgnoreCase(v.model);
+            boolean lastValue = "LAST_VALUE".equalsIgnoreCase(v.model);
             boolean srpReg = "SRP_REG".equalsIgnoreCase(v.model);
             Classifier clf = null;
             SrpRegEnsemble srp = null;
             if (srpReg) {
                 srp = new SrpRegEnsemble(fullHeader, space, v.ensembleSize, 0.6, 6.0, seed);
-            } else if (!meanBaseline) {
+            } else if (!meanBaseline && !lastValue) {
                 clf = buildRegressor(v, seed);
                 clf.setModelContext(header);
                 clf.prepareForUse();
@@ -301,6 +305,10 @@ public final class RegressionExperimentRunner {
             double byteSum = 0; long byteCnt = 0, peakBytes = 0;
             // delayed targets: train only once the whole time step has been predicted
             int batch = Math.max(1, ds.labelBatch);
+            // persistence baseline: revealed targets by absolute row index modulo the lag (= batch)
+            double[] lastTargets = new double[batch];
+            for (int i = 0; i < collected; i++) lastTargets[i % batch] = wy[i];
+            long revealed = collected;
             List<Instance> pendingFull = new ArrayList<>(batch);
             List<Instance> pendingInst = new ArrayList<>(batch);
 
@@ -314,6 +322,10 @@ public final class RegressionExperimentRunner {
                 double pred;
                 if (meanBaseline) {
                     pred = meanCnt > 0 ? meanSum / meanCnt : 0.0;
+                } else if (lastValue) {
+                    long ref = collected + m - batch;   // this row's index minus the lag
+                    if (ref >= 0 && ref < revealed) pred = lastTargets[(int) (ref % batch)];
+                    else pred = revealed > 0 ? lastTargets[(int) ((revealed - 1) % batch)] : 0.0;
                 } else if (srpReg) {
                     pred = srp.predict(x);
                 } else {
@@ -338,7 +350,10 @@ public final class RegressionExperimentRunner {
                         double yt = pendingFull.get(i).classValue();
                         if (yt < yMin) yMin = yt;
                         if (yt > yMax) yMax = yt;
+                        lastTargets[(int) (revealed % batch)] = yt;
+                        revealed++;
                         if (meanBaseline) { meanSum += pendingFull.get(i).classValue(); meanCnt++; }
+                        else if (lastValue) { /* only the revealed targets above */ }
                         else if (srpReg) srp.train(pendingFull.get(i));
                         else clf.trainOnInstance(pendingInst.get(i));
                     }
@@ -358,7 +373,7 @@ public final class RegressionExperimentRunner {
                 if (m % cfg.ramSampleEvery == 0) {
                     long b = -1;
                     if (srpReg) b = srp.byteSize();
-                    else if (!meanBaseline && clf instanceof MOAObject) b = ModelSize.of((MOAObject) clf);
+                    else if (!meanBaseline && !lastValue && clf instanceof MOAObject) b = ModelSize.of((MOAObject) clf);
                     if (b >= 0) { byteSum += b; byteCnt++; if (b > peakBytes) peakBytes = b; }
                 }
             }
