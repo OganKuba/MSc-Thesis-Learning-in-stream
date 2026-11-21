@@ -10,7 +10,7 @@ from ..common import figures
 CSV = config.REGRESSION_DIR / "E6_regression.csv"
 
 DATASET_ORDER = ["HyperplaneReg-Low", "HyperplaneReg-High", "YahooFinance", "NYCTaxi"]
-VARIANT_ORDER = ["MeanBaseline", "FIMTDD", "ARF-Reg", "SRP-Reg", "ARF-Reg+S1"]
+VARIANT_ORDER = ["MeanBaseline", "LastValue", "FIMTDD", "ARF-Reg", "SRP-Reg", "ARF-Reg+S1"]
 
 
 def _fmt(mean, std):
