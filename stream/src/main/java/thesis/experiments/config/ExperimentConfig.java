@@ -78,7 +78,7 @@ public final class ExperimentConfig {
     /** A method under test: model, selector, detector and their hyper-parameters. */
     public static final class VariantSpec {
         public String name;
-        /** HT, ARF, SRP, MAJORITY, NOCHANGE, DA-SRP-A/AB/ABC or DA-ARF-A/AB/ABC. */
+        /** HT, ARF, SRP, MAJORITY, NOCHANGE, DA-SRP-A/AB/ABC or DA-ARF-0/A/AB/ABC (0 = pools, no reaction). */
         public String model;
         /** NONE, S1, S2, S3 or S4. */
         public String selector = "S1";

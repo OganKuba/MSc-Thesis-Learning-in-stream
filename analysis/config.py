@@ -138,7 +138,7 @@ E2_VARIANT_ORDER = [
 ]
 E3_VARIANT_ORDER = [
     "SRP", "SRP+S1", "SRP+S2", "SRP+S4", "DA-SRP-A", "DA-SRP-AB", "DA-SRP-ABC",
-    "ARF", "ARF+S1", "ARF+S2", "ARF+S4", "DA-ARF-A", "DA-ARF-AB", "DA-ARF-ABC",
+    "ARF", "ARF+S1", "ARF+S2", "ARF+S4", "DA-ARF-0", "DA-ARF-A", "DA-ARF-AB", "DA-ARF-ABC",
 ]
 E4_VARIANT_ORDER = [
     "ARF", "ARF+S1", "ARF+S2", "ARF+S4", "DA-ARF-AB",

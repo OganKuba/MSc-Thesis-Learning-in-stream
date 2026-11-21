@@ -30,9 +30,24 @@ public class DAARFWrapper extends DriftAwareEnsemble {
     @Getter private long extKeepCount;
     @Getter private long extFullCount;
 
+    /** False for the DA-ARF-0 control: per-tree pools without the external reaction (Component A). */
+    private final boolean externalReaction;
+
     public DAARFWrapper(FeatureSelector selector, InstancesHeader fullHeader, int numClasses,
                         DriftAwareParams params, long seed, FeatureImportance importance) {
+        this(selector, fullHeader, numClasses, params, seed, importance, true);
+    }
+
+    /**
+     * @param externalReaction false gives the DA-ARF-0 control: the same per-tree feature pools and
+     *                         intrinsic channel, but global alarms change nothing, so DA-ARF-0 vs ARF
+     *                         isolates the pools and DA-ARF-A vs DA-ARF-0 the external reaction
+     */
+    public DAARFWrapper(FeatureSelector selector, InstancesHeader fullHeader, int numClasses,
+                        DriftAwareParams params, long seed, FeatureImportance importance,
+                        boolean externalReaction) {
         super(selector, fullHeader, numClasses, checkDeltas(params), seed, importance, "_daarf");
+        this.externalReaction = externalReaction;
     }
 
     private static DriftAwareParams checkDeltas(DriftAwareParams p) {
@@ -143,6 +158,10 @@ public class DAARFWrapper extends DriftAwareEnsemble {
      */
     @Override
     protected void onDriftAlarm(Set<Integer> drifting) {
+        if (!externalReaction) {
+            extKeepCount += ensemble.length;
+            return;
+        }
         Set<Integer> unstable = drifting.isEmpty() ? Set.of() : unstableFeatures(drifting);
         int n = ensemble.length;
         if (unstable.isEmpty()) {

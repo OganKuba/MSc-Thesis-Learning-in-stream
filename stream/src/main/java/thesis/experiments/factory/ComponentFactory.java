@@ -124,10 +124,12 @@ public final class ComponentFactory {
             case "DA-SRP-AB" -> newDASRP(v, selector, header, seed, importance, false);
             case "DA-SRP-ABC" -> newDASRP(v, selector, header, seed, importance, true);
             // DA-ARF component C is the top-K vote: A and AB vote with every tree (K = N).
-            case "DA-ARF-A" -> newDAARF(v, selector, header, numClasses, seed, null, 1.0);
-            case "DA-ARF-AB" -> newDAARF(v, selector, header, numClasses, seed, importance, 1.0);
-            case "DA-ARF-ABC" -> newDAARF(v, selector, header, numClasses, seed, importance, v.topKFraction);
-            case "DA-ARF" -> newDAARF(v, selector, header, numClasses, seed, importance, v.topKFraction); // old name of DA-ARF-ABC
+            // DA-ARF-0: control with the per-tree pools but no external reaction (isolates the pools).
+            case "DA-ARF-0" -> newDAARF(v, selector, header, numClasses, seed, null, 1.0, false);
+            case "DA-ARF-A" -> newDAARF(v, selector, header, numClasses, seed, null, 1.0, true);
+            case "DA-ARF-AB" -> newDAARF(v, selector, header, numClasses, seed, importance, 1.0, true);
+            case "DA-ARF-ABC" -> newDAARF(v, selector, header, numClasses, seed, importance, v.topKFraction, true);
+            case "DA-ARF" -> newDAARF(v, selector, header, numClasses, seed, importance, v.topKFraction, true); // old name of DA-ARF-ABC
             default -> throw new IllegalArgumentException("Unknown model: " + v.model);
         };
     }
@@ -155,7 +157,8 @@ public final class ComponentFactory {
     /** DA-ARF pool size: ceil(daarf_subspace_fraction * d), at least 2 and at most d. */
     private static DAARFWrapper newDAARF(VariantSpec v, FeatureSelector selector,
                                          InstancesHeader header, int numClasses,
-                                         int seed, FeatureImportance importance, double topKFraction) {
+                                         int seed, FeatureImportance importance, double topKFraction,
+                                         boolean externalReaction) {
         int origDim = header.numAttributes() - 1;
         int sub = Math.min(origDim, Math.max(2, (int) Math.ceil(v.daArfSubspaceFraction * origDim)));
         DriftAwareParams p = new DriftAwareParams(v.ensembleSize, v.lambda, 1000, topKFraction,
@@ -163,6 +166,6 @@ public final class ComponentFactory {
                 new DriftAwareParams.SubspaceParams(sub, v.importancePower, v.samplingBeta),
                 new DriftAwareParams.TreeParams(v.daArfTreeGracePeriod, v.daArfTreeSplitConfidence,
                         v.daArfUseBackground, v.daArfWarningDelta, v.daArfDriftDelta));
-        return new DAARFWrapper(selector, header, numClasses, p, seed, importance);
+        return new DAARFWrapper(selector, header, numClasses, p, seed, importance, externalReaction);
     }
 }

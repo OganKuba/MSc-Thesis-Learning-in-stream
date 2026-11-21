@@ -339,6 +339,14 @@
           "correction_alpha": 0.15
         },
         {
+          "name": "DA-ARF-0",
+          "model": "DA-ARF-0",
+          "selector": "NONE",
+          "detector": "ADWIN",
+          "topk_fraction": 1.0,
+          "daarf_use_background": true
+        },
+        {
           "name": "DA-ARF-A",
           "model": "DA-ARF-A",
           "selector": "NONE",

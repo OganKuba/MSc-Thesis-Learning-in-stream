@@ -17,12 +17,15 @@ BLOCK = "E3"
 MODELS = {"SRP": "DA-SRP", "ARF": "DA-ARF"}
 REFERENCES = {m: [m, f"{m}+S1", f"{m}+S2", f"{m}+S4"] for m in MODELS}
 
-# EXPERIMENTS_PLAN.md, E3: 12 planned tests (kappa; kappa_T and max drop as extra columns).
+# EXPERIMENTS_PLAN.md, E3: 13 planned tests + 1 descriptive (kappa; kappa_T and max drop as extra columns).
 TESTS = (
     [t for m, da in MODELS.items() for t in (
         Test("H4: B helps", f"{da}-AB", f"{da}-A"),
         Test("H4: C helps", f"{da}-ABC", f"{da}-AB"))]
     + [Test("H4: DA vs ref.", f"{da}-AB", ref) for m, da in MODELS.items() for ref in REFERENCES[m]]
+    # DA-ARF-0 (pools, no external reaction) separates the two parts of DA-ARF-A vs ARF.
+    + [Test("H4: A (reaction) helps", "DA-ARF-A", "DA-ARF-0"),
+       Test("H4: pools vs ARF", "DA-ARF-0", "ARF", holm=False)]
 )
 GROUPS = {"syn": config.SYNTHETIC_DATASETS, "real": config.REAL_DATASETS}
 METRICS = ["kappa", "kappa_temporal", "recovery_max_drop"]

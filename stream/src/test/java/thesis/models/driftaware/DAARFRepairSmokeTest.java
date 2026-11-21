@@ -22,6 +22,7 @@ public class DAARFRepairSmokeTest {
         System.out.println("=".repeat(70));
 
         testResetModeStillFullReplaces();
+        testControlWithoutReactionNeverResetsExternally();
         testResetKeepsPoolSizeWhenFewStableFeatures();
         testPerNodeSubspaceMatchesMOAARF();
 
@@ -82,6 +83,19 @@ public class DAARFRepairSmokeTest {
                 assertProbaValid(p);
             }
         }
+    }
+
+    /** DA-ARF-0: the same pools, but global alarms change nothing (every tree kept). */
+    private static void testControlWithoutReactionNeverResetsExternally() {
+        InstancesHeader h = makeHeader();
+        FeatureImportance imp = new FeatureImportance(F);
+        DriftAwareParams p = new DriftAwareParams(6, 6.0, 200, 0.5, 0.5, 0.95,
+                new DriftAwareParams.SubspaceParams(4, 2.0, 0.7),
+                new DriftAwareParams.TreeParams(50, 0.01, true, 1e-3, 1e-4));
+        DAARFWrapper da = new DAARFWrapper(new IdentitySelector(), h, C, p, 7L, imp, false);
+        warmAndAlarm(da, h, 400, 6);
+        check("no reaction: extFullCount == 0", da.getExtFullCount() == 0);
+        check("no reaction: every tree kept on each alarm", da.getExtKeepCount() == 6L * 6);
     }
 
     private static void testResetModeStillFullReplaces() {
