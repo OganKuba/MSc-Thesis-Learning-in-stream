@@ -249,8 +249,10 @@ final class RunWorker {
         // 1. Detector, importance, selector and model see the row in this order (timed as a step).
         long stepStart = System.nanoTime();
         double err = (p.yHat() == p.yTrue()) ? 0.0 : 1.0;
-        detector.update(err, p.feats());
-        boolean alarm = detector.isGlobalDriftDetected();
+        // Rows with non-finite features skip the detector, as they skip the rankers (KS takes NaN silently).
+        boolean finiteRow = rowAllFinite(p.feats());
+        if (finiteRow) detector.update(err, p.feats());
+        boolean alarm = finiteRow && detector.isGlobalDriftDetected();
         Set<Integer> drifting = alarm ? detector.getDriftingFeatureIndices() : Set.of();
         if (alarm) updateFeatureImportanceFromDetector();
         selector.update(p.feats(), p.yTrue(), alarm, drifting);
