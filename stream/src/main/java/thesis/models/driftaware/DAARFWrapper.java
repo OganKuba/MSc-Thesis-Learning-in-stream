@@ -61,12 +61,14 @@ public class DAARFWrapper extends DriftAwareEnsemble {
     }
 
     /**
-     * Rank-weighted vote of the top-K trees by recent accuracy (rank r gets weight k - r).
-     * With topKFraction = 1 (DA-ARF-A/AB) every tree votes, still rank-weighted. Falls back to a
+     * Without Component C (topKFraction = 1, DA-ARF-A/AB) the vote of MOA ARF: every tree's
+     * normalised vote weighted by its accuracy since creation. With C (DA-ARF-ABC): rank-weighted
+     * vote of the top-K trees by recent accuracy (rank r gets weight k - r), falling back to a
      * plain vote of all trees if no top-K tree gives usable votes.
      */
     @Override
     public double[] predictProba(Instance full) {
+        if (params.topKFraction() >= 1.0) return accuracyWeightedVote(full);
         int n = ensemble.length;
         double[] agg = new double[numClasses];
         Integer[] order = new Integer[n];
@@ -107,6 +109,24 @@ public class DAARFWrapper extends DriftAwareEnsemble {
         for (int i = 0; i < numClasses; i++) { agg[i] /= wSum; aggSum += agg[i]; }
         if (!(aggSum > 0.0)) return agg;
         for (int i = 0; i < numClasses; i++) agg[i] /= aggSum;
+        return agg;
+    }
+
+    /** MOA ARF vote: normalised tree votes weighted by accuracy since creation, normalised. */
+    private double[] accuracyWeightedVote(Instance full) {
+        double[] agg = new double[numClasses];
+        for (Member m : ensemble) {
+            double[] v = m.votes(full, space);
+            if (v == null || v.length == 0) continue;
+            double s = 0.0;
+            for (double x : v) s += x;
+            if (!(s > 0.0)) continue;
+            double w = m.voteWeight();
+            for (int c = 0; c < Math.min(v.length, numClasses); c++) agg[c] += w * v[c] / s;
+        }
+        double t = 0.0;
+        for (double x : agg) t += x;
+        if (t > 0.0) for (int c = 0; c < numClasses; c++) agg[c] /= t;
         return agg;
     }
 

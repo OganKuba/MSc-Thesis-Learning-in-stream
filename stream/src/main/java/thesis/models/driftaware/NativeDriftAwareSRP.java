@@ -258,7 +258,7 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
     }
 
     /**
-     * Plain vote of all learners; with Component C, blended with a rank-weighted vote of the
+     * Accuracy-weighted vote of all learners (as MOA SRP); with Component C, blended with a rank-weighted vote of the
      * top-K learners by mean subspace importance: (1 - alpha) * plain + alpha * topK.
      * Falls back to the plain vote whenever the importance or the top-K vote is degenerate.
      */
@@ -346,14 +346,16 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         return out;
     }
 
-    /** Plain unweighted vote of all learners (normalised per learner). */
+    /** Vote of MOA SRP: per-learner normalised votes weighted by accuracy since creation. */
     private double[] ensembleVote(double[][] votes) {
         double[] agg = new double[numClasses];
         double wSum = 0;
-        for (double[] v : votes) {
+        for (int li = 0; li < votes.length; li++) {
+            double[] v = votes[li];
             if (v == null) continue;
-            for (int c = 0; c < numClasses; c++) agg[c] += v[c];
-            wSum += 1.0;
+            double w = ensemble[li].voteWeight();
+            for (int c = 0; c < numClasses; c++) agg[c] += w * v[c];
+            wSum += w;
         }
         if (!(wSum > 0.0)) return new double[numClasses];
         double sum = 0;

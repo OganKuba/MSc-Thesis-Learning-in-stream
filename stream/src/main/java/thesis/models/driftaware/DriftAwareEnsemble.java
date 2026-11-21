@@ -304,6 +304,7 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         ADWIN drift;
         private final int[] hits;
         private int wIdx, wCount, wHits;
+        private long seen, seenHits;   // since the learner was created
 
         Member(int[] subspace, InstancesHeader reduced, ARFHoeffdingTree tree,
                int accWindow, ADWIN warning, ADWIN drift) {
@@ -320,6 +321,8 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
             int v = correct ? 1 : 0;
             if (wCount == hits.length) wHits -= hits[wIdx]; else wCount++;
             hits[wIdx] = v;
+            seen++;
+            seenHits += v;
             wHits += v;
             wIdx = (wIdx + 1) % hits.length;
         }
@@ -327,6 +330,17 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         void resetWindow() {
             Arrays.fill(hits, 0);
             wIdx = wCount = wHits = 0;
+            seen = seenHits = 0;
+        }
+
+        /**
+         * Vote weight as in MOA ARF/SRP: accuracy (in percent) since the learner was created, or
+         * 1 (an unscaled vote) while it is not positive. A promoted background learner starts at 0,
+         * as MOA's background evaluator is never updated.
+         */
+        double voteWeight() {
+            double acc = seen == 0 ? 0.0 : (double) seenHits / seen;
+            return acc > 0.0 ? acc * 100.0 : 1.0;
         }
 
         double recentAccuracy() { return wCount == 0 ? 0.0 : (double) wHits / wCount; }
