@@ -315,7 +315,8 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         Member background;
         ADWIN warning;
         ADWIN drift;
-        private final int[] hits;
+        private final java.util.BitSet hits;   // one bit per row of the accuracy window
+        private final int accWindow;
         private int wIdx, wCount, wHits;
         private long seen, seenHits;   // since the learner was created
 
@@ -326,22 +327,23 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
             this.tree = tree;
             this.warning = warning;
             this.drift = drift;
-            this.hits = new int[accWindow];
+            this.accWindow = accWindow;
+            this.hits = new java.util.BitSet(accWindow);
         }
 
         /** Adds one prediction outcome to the sliding recent-accuracy window. */
         void updateWindow(boolean correct) {
             int v = correct ? 1 : 0;
-            if (wCount == hits.length) wHits -= hits[wIdx]; else wCount++;
-            hits[wIdx] = v;
+            if (wCount == accWindow) { if (hits.get(wIdx)) wHits--; } else wCount++;
+            hits.set(wIdx, correct);
             seen++;
             seenHits += v;
             wHits += v;
-            wIdx = (wIdx + 1) % hits.length;
+            wIdx = (wIdx + 1) % accWindow;
         }
 
         void resetWindow() {
-            Arrays.fill(hits, 0);
+            hits.clear();
             wIdx = wCount = wHits = 0;
             seen = seenHits = 0;
         }
