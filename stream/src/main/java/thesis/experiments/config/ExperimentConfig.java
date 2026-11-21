@@ -124,8 +124,8 @@ public final class ExperimentConfig {
         // DA-ARF only
         @JsonProperty("daarf_subspace_fraction") public double daArfSubspaceFraction = 0.5;
         @JsonProperty("daarf_use_background") public boolean daArfUseBackground = true;
-        @JsonProperty("daarf_warning_delta") public double daArfWarningDelta = 1e-4;
-        @JsonProperty("daarf_drift_delta") public double daArfDriftDelta = 1e-5;
+        @JsonProperty("daarf_warning_delta") public double daArfWarningDelta = 0.01;   // MOA ARF default
+        @JsonProperty("daarf_drift_delta") public double daArfDriftDelta = 0.001;    // MOA ARF default
         @JsonProperty("daarf_external_mode") public String daArfExternalMode = "RESET";
         @JsonProperty("daarf_tree_grace_period") public int daArfTreeGracePeriod = 50;
         @JsonProperty("daarf_tree_split_confidence") public double daArfTreeSplitConfidence = 0.01;
