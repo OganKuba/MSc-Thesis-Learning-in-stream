@@ -1,12 +1,12 @@
-package thesis.experiments.factory;
+package thesis.experiments;
 
 import com.yahoo.labs.samoa.instances.InstancesHeader;
 import moa.streams.ArffFileStream;
 import moa.streams.InstanceStream;
 import thesis.detection.TwoLevelDriftDetector;
 import thesis.discretization.PiDDiscretizer;
-import thesis.experiments.config.ExperimentConfig.DatasetSpec;
-import thesis.experiments.config.ExperimentConfig.VariantSpec;
+import thesis.experiments.ExperimentConfig.DatasetSpec;
+import thesis.experiments.ExperimentConfig.VariantSpec;
 import thesis.models.ModelWrapper;
 import thesis.models.baseline.ARFWrapper;
 import thesis.models.baseline.HoeffdingTreeWrapper;

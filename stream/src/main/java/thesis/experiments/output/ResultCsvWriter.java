@@ -1,7 +1,7 @@
 package thesis.experiments.output;
 
-import thesis.experiments.config.ExperimentConfig.Block;
-import thesis.experiments.config.ExperimentConfig;
+import thesis.experiments.ExperimentConfig.Block;
+import thesis.experiments.ExperimentConfig;
 
 import java.io.FileWriter;
 import java.io.PrintWriter;

@@ -1,4 +1,4 @@
-package thesis.experiments.config;
+package thesis.experiments;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.DeserializationFeature;

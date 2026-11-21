@@ -1,9 +1,9 @@
 package thesis.experiments;
 
-import thesis.experiments.config.ExperimentConfig;
-import thesis.experiments.config.ExperimentConfig.Block;
-import thesis.experiments.config.ExperimentConfig.DatasetSpec;
-import thesis.experiments.config.ExperimentConfig.VariantSpec;
+import thesis.experiments.ExperimentConfig;
+import thesis.experiments.ExperimentConfig.Block;
+import thesis.experiments.ExperimentConfig.DatasetSpec;
+import thesis.experiments.ExperimentConfig.VariantSpec;
 
 import java.nio.file.Files;
 import java.nio.file.Path;

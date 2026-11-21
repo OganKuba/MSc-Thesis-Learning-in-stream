@@ -2,10 +2,9 @@ package thesis.experiments;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import thesis.experiments.config.ExperimentConfig;
-import thesis.experiments.config.ExperimentConfig.Block;
-import thesis.experiments.config.ExperimentConfig.DatasetSpec;
-import thesis.experiments.config.ExperimentConfig.VariantSpec;
+import thesis.experiments.ExperimentConfig.Block;
+import thesis.experiments.ExperimentConfig.DatasetSpec;
+import thesis.experiments.ExperimentConfig.VariantSpec;
 import thesis.experiments.output.RunArtifacts;
 
 import java.nio.file.Files;

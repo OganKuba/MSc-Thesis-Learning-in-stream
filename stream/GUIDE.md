@@ -77,7 +77,7 @@ metrics/                kappa, accuracy, RAM-Hours, stabilność
    - Na górze ustawienia globalne: `warmup` 1500, `window_size` 1000, `default_max_instances` 100k, seedy 1–5, 12 wątków.
    - Potem lista `blocks` od E1 do E5, a w każdym bloku `datasets` i `variants`.
    - Nazwy wariantów (np. `DA-SRP-ABC`, `ARF+S2`) to te same nazwy, które są w tabelach pracy.
-2. **`experiments/config/ExperimentConfig.java`**
+2. **`experiments/ExperimentConfig.java`**
    - Klasy `Cfg`, `Block`, `DatasetSpec` i `VariantSpec` odpowiadają 1:1 polom w JSON (snake_case → camelCase).
    - Wartości domyślne są przy polach. Nieznany klucz w JSON kończy się błędem.
 3. **`experiments/UnifiedStreamExperimentRunner.java`**, **`RunPlan.java`**, **`RunWorker.java`** (najważniejsze pliki)
@@ -88,7 +88,7 @@ metrics/                kappa, accuracy, RAM-Hours, stabilność
      - **Warm-up:** pierwsze 1500 instancji służy tylko do inicjalizacji selektora i rankingu ważności, bez ewaluacji.
      - `buildFullFeatureRankerFromWarmup` / `updateFullFeatureRanker`: osobny ranker IG na **wszystkich** cechach. Zasila on `FeatureImportance` niezależnie od selektora.
    - `sortDeterministically`: wyniki są sortowane przed zapisem, więc CSV nie zależą od kolejności wątków.
-4. **`experiments/factory/ComponentFactory.java`**: tutaj nazwa z configu staje się obiektem.
+4. **`experiments/ComponentFactory.java`**: tutaj nazwa z configu staje się obiektem.
    - `buildStream`: generator syntetyczny albo ARFF.
    - `buildSelector`: S1/S2/S3/S4/brak, ze stałym K = ⌈√d⌉ albo z adaptive K.
    - `buildDetector`: Level 1 z configu (ADWIN, HDDM_A, HDDM_W, DDM), a Level 2 zawsze KS per cecha.

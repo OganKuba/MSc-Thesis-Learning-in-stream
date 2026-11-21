@@ -1,7 +1,6 @@
 package thesis.experiments;
 
 import thesis.experiments.RunPlan.WorkItem;
-import thesis.experiments.config.ExperimentConfig;
 import thesis.experiments.output.ResultCsvWriter;
 import thesis.experiments.output.RunArtifacts;
 import thesis.models.ModelSize;

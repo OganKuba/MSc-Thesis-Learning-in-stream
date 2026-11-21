@@ -9,7 +9,6 @@ import moa.MOAObject;
 import moa.classifiers.Classifier;
 import moa.options.ClassOption;
 import moa.streams.ArffFileStream;
-import thesis.experiments.config.ExperimentConfig;
 import thesis.models.FeatureSpace;
 import thesis.models.FilteredHeaderBuilder;
 import thesis.models.ModelSize;
