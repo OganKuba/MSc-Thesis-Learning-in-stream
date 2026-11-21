@@ -36,18 +36,27 @@ public final class UnifiedStreamExperimentRunner {
             throw new RuntimeException("Config not found: " + configPath.toAbsolutePath());
         }
         ExperimentConfig cfg = ExperimentConfig.load(configPath);
-        new UnifiedStreamExperimentRunner().run(cfg);
+        int failed = new UnifiedStreamExperimentRunner().run(cfg);
+        if (failed > 0) {
+            System.err.println("[Unified][ERROR] " + failed + " run(s) FAILED; they are in runs_raw.csv with "
+                    + "status FAIL and left out of the summaries (see num_seeds).");
+            System.exit(2);
+        }
     }
 
-    /** Computes each unique run once, copies it to every block that uses it, and writes all outputs. */
-    public void run(ExperimentConfig cfg) throws Exception {
+    /**
+     * Computes each unique run once, copies it to every block that uses it, and writes all outputs.
+     *
+     * @return the number of unique runs that failed
+     */
+    public int run(ExperimentConfig cfg) throws Exception {
         Files.createDirectories(Paths.get(cfg.outputDir));
         warnIfModelSizeUnavailable();
 
         List<WorkItem> work = RunPlan.expandWork(cfg);
         if (work.isEmpty()) {
             System.err.println("[Unified] no work after filtering — exiting.");
-            return;
+            return 0;
         }
 
         // Blocks are comparison views: a run shared by several blocks is computed once.
@@ -60,6 +69,7 @@ public final class UnifiedStreamExperimentRunner {
         List<RunArtifacts> sorted = sortDeterministically(RunPlan.fanOut(groups, computed));
 
         ResultCsvWriter.writeAll(cfg, sorted);
+        return (int) computed.stream().filter(ra -> !ra.ok()).count();
     }
 
     private static void warnIfModelSizeUnavailable() {

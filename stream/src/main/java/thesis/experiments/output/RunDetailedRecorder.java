@@ -388,6 +388,9 @@ public final class RunDetailedRecorder {
         if (recoveryTracking) {
             finishRecovery(instanceIndex, RecoveryOutcome.CANCELLED);
         }
+        // Before a full window has passed there is no baseline one window back (the ring would
+        // hand the accuracy after a single row, 0 or 1): such alarms get no episode.
+        if (accHistoryCount < accHistory.length) return;
         double baseline = laggedAccuracy(0.0);
         driftCounter++;
         currentDriftId = driftCounter;

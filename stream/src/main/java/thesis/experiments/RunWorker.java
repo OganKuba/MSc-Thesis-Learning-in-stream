@@ -77,6 +77,9 @@ final class RunWorker {
             buildComponents();
             attachRecorder();
             long n = runPrequentialLoop();
+            if (n <= warmupCollected) {
+                throw new IllegalStateException("stream ended within the warm-up (" + n + " rows): nothing evaluated");
+            }
             recorder.finalizeAtEnd(n, metrics);
             return new RunArtifacts(buildSuccessResult(n), recorder);
         } catch (Throwable t) {
@@ -187,7 +190,9 @@ final class RunWorker {
                 model.getCurrentSelection(), Set.of());
 
         // Logged after the row, at the same absolute row index as the alarm.
-        if (model instanceof NativeDriftAwareSRP da) da.setDriftListener(s -> daSrpPending = s);
+        // The listener must not capture this worker: the model's measured object graph would then
+        // include the stream, warm-up rows and recorder.
+        if (model instanceof NativeDriftAwareSRP da) da.setDriftListener(daSrpPending::set);
     }
 
     /**
@@ -226,7 +231,8 @@ final class RunWorker {
     private DAARFWrapper daArf;
     private DAARFWrapper.Counters daArfPrev;
     /** DA-SRP reaction to this row's alarm, logged once the row is counted. */
-    private DriftActionSummary daSrpPending;
+    private final java.util.concurrent.atomic.AtomicReference<DriftActionSummary> daSrpPending =
+            new java.util.concurrent.atomic.AtomicReference<>();
 
     /**
      * Prequential loop with delayed labels: every row is predicted on arrival; labels of a time step
@@ -291,10 +297,8 @@ final class RunWorker {
                     selectorDrivesModel ? selector.getSelectedFeatures() : model.getCurrentSelection(),
                     drifting);
         }
-        if (daSrpPending != null) {
-            recorder.onDASRPEvent(labeled, daSrpPending);
-            daSrpPending = null;
-        }
+        DriftActionSummary daSrp = daSrpPending.getAndSet(null);
+        if (daSrp != null) recorder.onDASRPEvent(labeled, daSrp);
         if (daArf != null) {
             DAARFWrapper.Counters cur = daArf.counters();
             if (!cur.equals(daArfPrev)) {
