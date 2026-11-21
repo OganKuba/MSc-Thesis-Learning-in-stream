@@ -98,6 +98,7 @@ public final class RunDetailedRecorder {
     private double tdThreshold;
     private double tdMaxDrop;
     private double tdArea;
+    private long tdAboveSince = -1;   // first row of the current stretch at or above the threshold
     private double lastWindowAcc = Double.NaN;
     private long lastWindowCount;
 
@@ -456,14 +457,18 @@ public final class RunDetailedRecorder {
      * Recovery from a known drift, tracked from its start until the next one starts: the
      * baseline is the full window accuracy just before the start. A drop (below baseline - 0.05)
      * must begin within two windows plus the drift width, else NO_DROP (recovery length 0). After
-     * a drop, RECOVERED once accuracy is back at the threshold; still down when the next drift
-     * starts or the stream ends is UNRECOVERED, with the rows so far as a censored length. A drift
+     * a drop, RECOVERED once accuracy stays at the threshold for a full window (recovery at the
+     * start of that stretch; still above when the episode is cut short also counts); still down
+     * when the next drift starts or the stream ends is UNRECOVERED, with the rows so far as a
+     * censored length. A drift
      * before the first full window has no baseline and is skipped.
      */
     private void trackTrueDrift(long instanceIndex, double acc) {
         if (nextTrueDrift < trueDriftStarts.length && instanceIndex >= trueDriftStarts[nextTrueDrift]) {
-            if (tdTracking) finishTrueDrift(instanceIndex - 1, tdDropObserved
-                    ? RecoveryOutcome.UNRECOVERED : RecoveryOutcome.NO_DROP);
+            if (tdTracking) {
+                RecoveryOutcome o = openTrueDriftOutcome();
+                finishTrueDrift(o == RecoveryOutcome.RECOVERED ? tdAboveSince : instanceIndex - 1, o);
+            }
             nextTrueDrift++;
             if (lastWindowCount >= windowSize && Double.isFinite(lastWindowAcc)) {
                 tdTracking = true;
@@ -475,6 +480,7 @@ public final class RunDetailedRecorder {
                 tdThreshold = tdBaseline - recoveryTolerance;
                 tdMaxDrop = 0.0;
                 tdArea = 0.0;
+                tdAboveSince = -1;
             }
         }
         if (!tdTracking || !Double.isFinite(acc)) return;
@@ -489,8 +495,20 @@ public final class RunDetailedRecorder {
                 finishTrueDrift(instanceIndex, RecoveryOutcome.NO_DROP);
             }
         } else if (acc >= tdThreshold) {
-            finishTrueDrift(instanceIndex, RecoveryOutcome.RECOVERED);
+            // Recovered only once accuracy stays at the threshold for a full window (hysteresis):
+            // a curve hovering at the threshold does not count as back. Recovery time = start of
+            // that stretch.
+            if (tdAboveSince < 0) tdAboveSince = instanceIndex;
+            if (instanceIndex - tdAboveSince + 1 >= windowSize) finishTrueDrift(tdAboveSince, RecoveryOutcome.RECOVERED);
+        } else {
+            tdAboveSince = -1;
         }
+    }
+
+    /** Outcome of an episode cut short (next drift or stream end): back above the threshold or not. */
+    private RecoveryOutcome openTrueDriftOutcome() {
+        if (!tdDropObserved) return RecoveryOutcome.NO_DROP;
+        return tdAboveSince >= 0 ? RecoveryOutcome.RECOVERED : RecoveryOutcome.UNRECOVERED;
     }
 
     private void finishTrueDrift(long instanceIndex, RecoveryOutcome outcome) {
@@ -514,7 +532,8 @@ public final class RunDetailedRecorder {
     public void finalizeAtEnd(long lastInstance, MetricsCollector metrics) {
         double windowAcc = metrics.getAccuracy().getAccuracy();
         if (tdTracking) {
-            finishTrueDrift(lastInstance, tdDropObserved ? RecoveryOutcome.UNRECOVERED : RecoveryOutcome.NO_DROP);
+            RecoveryOutcome o = openTrueDriftOutcome();
+            finishTrueDrift(o == RecoveryOutcome.RECOVERED ? tdAboveSince : lastInstance, o);
         }
         if (recoveryTracking) {
             finishRecovery(lastInstance,
