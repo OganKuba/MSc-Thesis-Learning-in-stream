@@ -73,20 +73,9 @@ public class RAMHours {
         if (peakBytes < 0 || usedBytes > peakBytes) peakBytes = usedBytes;
     }
 
-    /** Samples JVM heap in use (includes everything, not only the model). */
-    public void sampleFromRuntime() {
-        Runtime r = Runtime.getRuntime();
-        long total = r.totalMemory();
-        long free  = r.freeMemory();
-        long used  = total - free;
-        sample(used < 0 ? 0L : used);
-    }
-
-
     public double getRamHours()     { return unavailable ? Double.NaN : accumulatedGBHours; }
     public long getPeakBytes()      { return peakBytes < 0 ? 0 : peakBytes; }
     public double getPeakMB()       { return unavailable ? Double.NaN : getPeakBytes() / (1024.0 * 1024.0); }
-    public double getPeakGB()       { return unavailable ? Double.NaN : getPeakBytes() / (1024.0 * 1024.0 * 1024.0); }
     public double getElapsedHours() { return started ? (System.nanoTime() - startNanos) / 3_600_000_000_000.0 : 0.0; }
 
     public void reset() {

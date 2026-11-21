@@ -244,11 +244,11 @@ public class EvaluationSmokeTest {
 
     private static void testRamHoursSampleFromRuntimeAutoStarts() throws InterruptedException {
         RAMHours r = new RAMHours();
-        r.sampleFromRuntime();
+        r.sample(1_000_000L);
         Thread.sleep(10);
-        r.sampleFromRuntime();
-        boolean ok = r.getRamHours() >= 0.0 && r.getPeakBytes() > 0;
-        report("RAMHours.sampleFromRuntime auto-starts", ok);
+        r.sample(1_000_000L);
+        boolean ok = r.getRamHours() > 0.0 && r.getPeakBytes() == 1_000_000L;
+        report("RAMHours.sample auto-starts", ok);
     }
 
     private static void testRamHoursReset() {
@@ -289,6 +289,7 @@ public class EvaluationSmokeTest {
 
     private static void testMetricsCollectorSurvivesNegativeRamSample() {
         MetricsCollector mc = new MetricsCollector(2, 100, 10);
+        mc.setModelSizeSupplier(() -> 1000L);
         for (int i = 0; i < 50; i++) mc.update(0, 0, 1000);
         boolean threw = false;
         try {

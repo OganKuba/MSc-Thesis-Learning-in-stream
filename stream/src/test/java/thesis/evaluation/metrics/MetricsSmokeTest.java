@@ -247,6 +247,7 @@ public class MetricsSmokeTest {
 
     private static void testCollectorRunSurvivesNegativeRamSample() {
         MetricsCollector mc = new MetricsCollector(2, 100, 10);
+        mc.setModelSizeSupplier(() -> 1000L);
         for (int i = 0; i < 50; i++) mc.update(0, 0, 1000);
         boolean threw = false;
         try {

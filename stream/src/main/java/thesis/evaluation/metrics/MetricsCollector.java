@@ -1,6 +1,7 @@
 package thesis.evaluation.metrics;
 
 import lombok.Getter;
+import thesis.models.ModelSize;
 
 import java.util.function.LongSupplier;
 
@@ -68,10 +69,9 @@ public class MetricsCollector {
         if (instances % ramSampleEvery == 0) sampleRam();
     }
 
-    /** Model size if a supplier is set (the normal case), else JVM heap in use. */
+    /** Model size from the supplier; without one, RAM-Hours and peak are unavailable (NaN). */
     private void sampleRam() {
-        if (modelSizeSupplier != null) ram.sampleModelSize(modelSizeSupplier.getAsLong());
-        else ram.sampleFromRuntime();
+        ram.sampleModelSize(modelSizeSupplier != null ? modelSizeSupplier.getAsLong() : ModelSize.UNAVAILABLE);
     }
 
     public void setModelSizeSupplier(LongSupplier supplier) {
