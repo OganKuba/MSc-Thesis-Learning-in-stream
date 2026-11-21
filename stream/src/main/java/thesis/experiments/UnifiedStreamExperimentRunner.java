@@ -63,11 +63,11 @@ public final class UnifiedStreamExperimentRunner {
     }
 
     private static void warnIfModelSizeUnavailable() {
-        if (ModelSize.agentAvailable()) return;
-        System.err.println("[Unified][WARN] sizeof agent not loaded — ram_hours_gb and peak_mb "
+        if (ModelSize.deepMeasurementWorks()) return;
+        System.err.println("[Unified][WARN] model size cannot be measured — ram_hours_gb and peak_mb "
                 + "will be NaN for every run.");
-        System.err.println("[Unified][WARN] re-launch with: "
-                + "-javaagent:<m2>/com/github/fracpete/sizeofag/1.1.0/sizeofag-1.1.0.jar "
+        System.err.println("[Unified][WARN] re-launch with: " + ModelSize.REQUIRED_JVM_OPTS
+                + " -javaagent:<m2>/com/github/fracpete/sizeofag/1.1.0/sizeofag-1.1.0.jar "
                 + "(run_experiments.sh does this for you).");
     }
 

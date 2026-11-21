@@ -400,8 +400,10 @@ public final class RegressionExperimentRunner {
             res.wallMs = System.currentTimeMillis() - t0;
             double wallH = res.wallMs / 3_600_000.0;
             // Mean sampled model size x wall hours, in decimal MB/GB (unlike RAMHours in E1-E5).
-            res.peakMB = peakBytes / 1e6;
-            res.ramHoursGB = byteCnt > 0 ? (byteSum / byteCnt) / 1e9 * wallH : 0.0;
+            // Baselines keep no model; for the others no size sample means sizeof is unavailable.
+            boolean noModel = meanBaseline || lastValue;
+            res.peakMB = byteCnt > 0 ? peakBytes / 1e6 : (noModel ? 0.0 : Double.NaN);
+            res.ramHoursGB = byteCnt > 0 ? (byteSum / byteCnt) / 1e9 * wallH : (noModel ? 0.0 : Double.NaN);
             res.throughput = res.wallMs > 0 ? m / (res.wallMs / 1000.0) : 0.0;
             return res;
         } catch (Throwable t) {

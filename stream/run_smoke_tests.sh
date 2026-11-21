@@ -18,7 +18,7 @@ LOMBOK="$M2/org/projectlombok/lombok/1.18.30/lombok-1.18.30.jar"
 # Some metric tests measure model size, which needs the sizeof agent.
 AGENT="$M2/com/github/fracpete/sizeofag/1.1.0/sizeofag-1.1.0.jar"
 AGENT_OPT=""
-[[ -f "$AGENT" ]] && AGENT_OPT="-javaagent:$AGENT"
+[[ -f "$AGENT" ]] && AGENT_OPT="--add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.util.concurrent=ALL-UNNAMED --add-opens java.base/java.util.concurrent.atomic=ALL-UNNAMED -javaagent:$AGENT"
 
 BUILD_DIR="target/smoke-classes"
 echo "[smoke] compiling to $BUILD_DIR ..."
