@@ -75,6 +75,7 @@
           "type": "synthetic",
           "generator": "SEA",
           "n": 100000,
+          "num_drifts": 3,
           "noise_features": 5
         },
         {
@@ -211,6 +212,7 @@
           "type": "synthetic",
           "generator": "SEA",
           "n": 100000,
+          "num_drifts": 3,
           "noise_features": 5
         },
         {
@@ -371,6 +373,7 @@
           "type": "synthetic",
           "generator": "SEA",
           "n": 100000,
+          "num_drifts": 3,
           "noise_features": 5
         },
         {
