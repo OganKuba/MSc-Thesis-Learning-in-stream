@@ -113,12 +113,11 @@ public class DAARFWrapper extends DriftAwareEnsemble {
     /**
      * External reaction: among trees whose pool contains an unstable drifting feature, the
      * lowest-accuracy ones (at most EXTERNAL_RESET_FRACTION of the ensemble) are reset; all
-     * others are kept. Alarms without localized features are ignored.
+     * others are kept. An alarm without localized or unstable features keeps every tree.
      */
     @Override
     protected void onDriftAlarm(Set<Integer> drifting) {
-        if (drifting.isEmpty()) return;
-        Set<Integer> unstable = unstableFeatures(drifting);
+        Set<Integer> unstable = drifting.isEmpty() ? Set.of() : unstableFeatures(drifting);
         int n = ensemble.length;
         if (unstable.isEmpty()) {
             extKeepCount += n;
@@ -155,10 +154,7 @@ public class DAARFWrapper extends DriftAwareEnsemble {
     }
 
     private Set<Integer> unstableFeatures(Set<Integer> drifting) {
-        if (importance == null) return drifting;
-        double[] scores = importance.getImportance();
-        if (scores == null || scores.length != origDim) return drifting;
-        return lowImportanceDrifting(drifting, scores);
+        return importance == null ? drifting : lowImportanceDrifting(drifting, importance.getImportance());
     }
 
     /** Up to {@code limit} candidates with the lowest recent accuracy; ties go to the lower index. */
