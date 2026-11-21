@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.StringJoiner;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
@@ -85,16 +86,14 @@ public final class ResultCsvWriter {
     private static void writeRunsRaw(ExperimentConfig cfg, List<RunArtifacts> sorted) throws Exception {
         Path out = Paths.get(cfg.outputDir, "runs_raw.csv");
         try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
-            w.println("block,dataset,variant,model,selector,detector,seed,instances,"
+            w.println(RUN_ID_HEADER + "instances,"
                     + "accuracy,kappa,kappa_cumulative,accuracy_cumulative,kappa_temporal_final,drift_count,ram_hours_gb,peak_mb,throughput,step_throughput,wall_ms,"
                     + "ext_keep_count,ext_full_count,da_kept,da_surgical,da_full,da_no_replacement,"
                     + "status,error");
             for (RunArtifacts ra : sorted) {
                 RunResult r = ra.result();
-                w.printf(Locale.ROOT,
-                        "%s,%s,%s,%s,%s,%s,%d,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%.9e,%.6f,%.2f,%.2f,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
-                        r.blockId(), r.dataset(), r.variant(), r.model(), r.selector(), r.detector(),
-                        r.seed(), r.instances(),
+                w.printf(Locale.ROOT, "%s%d,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%.9e,%.6f,%.2f,%.2f,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
+                        runIdPrefix(r), r.instances(),
                         r.accuracy(), r.kappa(), r.kappaCumulative(), r.accuracyCumulative(),
                         r.kappaTemporalFinal(), r.driftCount(),
                         r.ramHoursGB(), r.peakMB(), r.throughput(), r.stepThroughput(), r.wallMillis(),
@@ -244,7 +243,7 @@ public final class ResultCsvWriter {
                 fmt(meanNan(msel)));
     }
 
-    /** The six event CSVs of each block, from the OK runs' recorders. */
+    /** The event CSVs of each block, from the OK runs' recorders. */
     private static void writeDetailedPerBlockCsvs(ExperimentConfig cfg, List<RunArtifacts> sorted) throws Exception {
         Map<String, List<RunArtifacts>> byBlock = new LinkedHashMap<>();
         for (RunArtifacts ra : sorted) {
@@ -266,96 +265,89 @@ public final class ResultCsvWriter {
         }
     }
 
-    private static void writeWindows(Path out, List<RunArtifacts> runs) throws Exception {
+    /** Run-identity columns that start every per-run row (the header and the values). */
+    private static final String RUN_ID_HEADER = "block,dataset,variant,model,selector,detector,seed,";
+
+    private static String runIdPrefix(RunResult r) {
+        return String.format(Locale.ROOT, "%s,%s,%s,%s,%s,%s,%d,",
+                r.blockId(), r.dataset(), r.variant(), r.model(), r.selector(), r.detector(), r.seed());
+    }
+
+    /** Formats the columns of one event row that follow the run-identity prefix. */
+    @FunctionalInterface
+    private interface RowFormat<T> { String columns(T row); }
+
+    /**
+     * Writes a CSV with the run-identity columns plus {@code columns}: for each run, its event rows
+     * (sorted by {@code order}, or as recorded when null), one line each.
+     */
+    private static <T> void writeEventCsv(Path out, String columns, List<RunArtifacts> runs,
+                                          Function<RunDetailedRecorder, List<T>> events,
+                                          Comparator<T> order, RowFormat<T> format) throws Exception {
         try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
-            w.println("block,dataset,variant,model,selector,detector,seed,"
-                    + "window_id,start_instance,end_instance,"
-                    + "accuracy,kappa,kappa_temporal,"
-                    + "ram_hours_gb,peak_mb,throughput,predict_latency_us,"
-                    + "drift_count_in_window,total_drift_count");
+            w.println(RUN_ID_HEADER + columns);
             for (RunArtifacts ra : runs) {
-                RunResult r = ra.result();
-                for (RunDetailedRecorder.WindowRow row : ra.recorder().windows) {
-                    w.printf(Locale.ROOT,
-                            "%s,%s,%s,%s,%s,%s,%d,%d,%d,%d,%.6f,%.6f,%.6f,%.9e,%.6f,%.2f,%.3f,%d,%d%n",
-                            r.blockId(), r.dataset(), r.variant(), r.model(), r.selector(), r.detector(),
-                            r.seed(), row.windowId, row.startInstance, row.endInstance,
-                            row.accuracy, row.kappa, row.kappaTemporal,
-                            row.ramHoursGB, row.peakMB, row.throughput, row.predictLatencyMicros,
-                            row.driftCountInWindow, row.totalDriftCount);
-                }
+                String prefix = runIdPrefix(ra.result());
+                List<T> rows = new ArrayList<>(events.apply(ra.recorder()));
+                if (order != null) rows.sort(order);
+                for (T row : rows) w.println(prefix + format.columns(row));
             }
         }
+    }
+
+    private static void writeWindows(Path out, List<RunArtifacts> runs) throws Exception {
+        writeEventCsv(out,
+                "window_id,start_instance,end_instance,"
+                        + "accuracy,kappa,kappa_temporal,"
+                        + "ram_hours_gb,peak_mb,throughput,predict_latency_us,"
+                        + "drift_count_in_window,total_drift_count",
+                runs, rec -> rec.windows, null,
+                row -> String.format(Locale.ROOT, "%d,%d,%d,%.6f,%.6f,%.6f,%.9e,%.6f,%.2f,%.3f,%d,%d",
+                        row.windowId, row.startInstance, row.endInstance,
+                        row.accuracy, row.kappa, row.kappaTemporal,
+                        row.ramHoursGB, row.peakMB, row.throughput, row.predictLatencyMicros,
+                        row.driftCountInWindow, row.totalDriftCount));
     }
 
     private static void writeDriftAlarms(Path out, List<RunArtifacts> runs) throws Exception {
-        try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
-            w.println("block,dataset,variant,model,selector,detector,seed,"
-                    + "instance_index,global_alarm,drifting_features,num_drifting_features,"
-                    + "error_at_alarm,window_accuracy_before,window_accuracy_after");
-            for (RunArtifacts ra : runs) {
-                RunResult r = ra.result();
-                List<RunDetailedRecorder.DriftAlarmRow> rows = new ArrayList<>(ra.recorder().driftAlarms);
-                rows.sort(Comparator.comparingLong(a -> a.instanceIndex));
-                for (RunDetailedRecorder.DriftAlarmRow row : rows) {
-                    w.printf(Locale.ROOT,
-                            "%s,%s,%s,%s,%s,%s,%d,%d,%d,%s,%d,%s,%s,%s%n",
-                            r.blockId(), r.dataset(), r.variant(), r.model(), r.selector(), r.detector(),
-                            r.seed(), row.instanceIndex,
-                            row.globalAlarm ? 1 : 0,
-                            joinPipe(row.driftingFeatures), row.numDriftingFeatures,
-                            fmt(row.errorAtAlarm),
-                            fmt(row.windowAccuracyBefore), fmt(row.windowAccuracyAfter));
-                }
-            }
-        }
+        writeEventCsv(out,
+                "instance_index,global_alarm,drifting_features,num_drifting_features,"
+                        + "error_at_alarm,window_accuracy_before,window_accuracy_after",
+                runs, rec -> rec.driftAlarms, Comparator.comparingLong(a -> a.instanceIndex),
+                row -> String.format(Locale.ROOT, "%d,%d,%s,%d,%s,%s,%s",
+                        row.instanceIndex,
+                        row.globalAlarm ? 1 : 0,
+                        joinPipe(row.driftingFeatures), row.numDriftingFeatures,
+                        fmt(row.errorAtAlarm),
+                        fmt(row.windowAccuracyBefore), fmt(row.windowAccuracyAfter)));
     }
 
     private static void writeFeatureSelections(Path out, List<RunArtifacts> runs) throws Exception {
-        try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
-            w.println("block,dataset,variant,model,selector,detector,seed,"
-                    + "instance_index,trigger_type,selected_features,selected_feature_count,"
-                    + "changed_features,jaccard_to_previous,stability_ratio");
-            for (RunArtifacts ra : runs) {
-                RunResult r = ra.result();
-                List<RunDetailedRecorder.SelectionRow> rows = new ArrayList<>(ra.recorder().selections);
-                rows.sort(Comparator.comparingLong(a -> a.instanceIndex));
-                for (RunDetailedRecorder.SelectionRow row : rows) {
-                    w.printf(Locale.ROOT,
-                            "%s,%s,%s,%s,%s,%s,%d,%d,%s,%s,%d,%s,%s,%s%n",
-                            r.blockId(), r.dataset(), r.variant(), r.model(), r.selector(), r.detector(),
-                            r.seed(), row.instanceIndex,
-                            row.triggerType,
-                            joinPipe(row.selectedFeatures), row.selectedFeatureCount,
-                            joinPipe(row.changedFeatures),
-                            fmt(row.jaccardToPrevious),
-                            fmt(row.stabilityRatio));
-                }
-            }
-        }
+        writeEventCsv(out,
+                "instance_index,trigger_type,selected_features,selected_feature_count,"
+                        + "changed_features,jaccard_to_previous,stability_ratio",
+                runs, rec -> rec.selections, Comparator.comparingLong(a -> a.instanceIndex),
+                row -> String.format(Locale.ROOT, "%d,%s,%s,%d,%s,%s,%s",
+                        row.instanceIndex,
+                        row.triggerType,
+                        joinPipe(row.selectedFeatures), row.selectedFeatureCount,
+                        joinPipe(row.changedFeatures),
+                        fmt(row.jaccardToPrevious),
+                        fmt(row.stabilityRatio)));
     }
 
     private static void writeFeatureImportance(Path out, List<RunArtifacts> runs) throws Exception {
-        try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
-            w.println("block,dataset,variant,model,selector,detector,seed,"
-                    + "instance_index,feature_index,importance,rank,is_selected,is_drifting");
-            for (RunArtifacts ra : runs) {
-                RunResult r = ra.result();
-                List<RunDetailedRecorder.ImportanceRow> rows = new ArrayList<>(ra.recorder().importanceSnapshots);
-                rows.sort((a, b) -> {
+        writeEventCsv(out,
+                "instance_index,feature_index,importance,rank,is_selected,is_drifting",
+                runs, rec -> rec.importanceSnapshots,
+                (a, b) -> {
                     int c = Long.compare(a.instanceIndex, b.instanceIndex);
                     return c != 0 ? c : Integer.compare(a.featureIndex, b.featureIndex);
-                });
-                for (RunDetailedRecorder.ImportanceRow row : rows) {
-                    w.printf(Locale.ROOT,
-                            "%s,%s,%s,%s,%s,%s,%d,%d,%d,%s,%d,%d,%d%n",
-                            r.blockId(), r.dataset(), r.variant(), r.model(), r.selector(), r.detector(),
-                            r.seed(), row.instanceIndex, row.featureIndex,
-                            fmt(row.importance), row.rank,
-                            row.isSelected ? 1 : 0, row.isDrifting ? 1 : 0);
-                }
-            }
-        }
+                },
+                row -> String.format(Locale.ROOT, "%d,%d,%s,%d,%d,%d",
+                        row.instanceIndex, row.featureIndex,
+                        fmt(row.importance), row.rank,
+                        row.isSelected ? 1 : 0, row.isDrifting ? 1 : 0));
     }
 
     /**
@@ -364,60 +356,40 @@ public final class ResultCsvWriter {
      * (descriptive only, as each variant has its own alarms).
      */
     private static void writeRecoveryTime(Path out, List<RunArtifacts> runs,
-            java.util.function.Function<RunDetailedRecorder, List<RunDetailedRecorder.RecoveryRow>> episodes)
+            Function<RunDetailedRecorder, List<RunDetailedRecorder.RecoveryRow>> episodes)
             throws Exception {
-        try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
-            w.println("block,dataset,variant,model,selector,detector,seed,"
-                    + "drift_id,drift_instance,outcome,drop_instance,instances_to_drop,"
-                    + "recovered_instance,recovery_length,"
-                    + "baseline_accuracy_before_drift,threshold_accuracy,"
-                    + "max_drop,area_under_recovery_curve");
-            for (RunArtifacts ra : runs) {
-                RunResult r = ra.result();
-                List<RunDetailedRecorder.RecoveryRow> rows = new ArrayList<>(episodes.apply(ra.recorder()));
-                rows.sort(Comparator.comparingLong(a -> a.driftInstance));
-                for (RunDetailedRecorder.RecoveryRow row : rows) {
-                    w.printf(Locale.ROOT,
-                            "%s,%s,%s,%s,%s,%s,%d,%d,%d,%s,%d,%d,%d,%d,%s,%s,%s,%s%n",
-                            r.blockId(), r.dataset(), r.variant(), r.model(), r.selector(), r.detector(),
-                            r.seed(), row.driftId, row.driftInstance,
-                            row.outcome, row.dropInstance, row.instancesToDrop,
-                            row.recoveredInstance, row.recoveryLength,
-                            fmt(row.baselineAccuracyBeforeDrift),
-                            fmt(row.thresholdAccuracy),
-                            fmt(row.maxDrop),
-                            fmt(row.areaUnderRecoveryCurve));
-                }
-            }
-        }
+        writeEventCsv(out,
+                "drift_id,drift_instance,outcome,drop_instance,instances_to_drop,"
+                        + "recovered_instance,recovery_length,"
+                        + "baseline_accuracy_before_drift,threshold_accuracy,"
+                        + "max_drop,area_under_recovery_curve",
+                runs, episodes, Comparator.comparingLong(a -> a.driftInstance),
+                row -> String.format(Locale.ROOT, "%d,%d,%s,%d,%d,%d,%d,%s,%s,%s,%s",
+                        row.driftId, row.driftInstance,
+                        row.outcome, row.dropInstance, row.instancesToDrop,
+                        row.recoveredInstance, row.recoveryLength,
+                        fmt(row.baselineAccuracyBeforeDrift),
+                        fmt(row.thresholdAccuracy),
+                        fmt(row.maxDrop),
+                        fmt(row.areaUnderRecoveryCurve)));
     }
 
     /** DA-SRP and DA-ARF use the count columns differently; see RunDetailedRecorder.onDAARFEvent. */
     private static void writeAdaptationEvents(Path out, List<RunArtifacts> runs) throws Exception {
-        try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
-            w.println("block,dataset,variant,model,selector,detector,seed,"
-                    + "instance_index,event_type,"
-                    + "kept_count,surgical_count,full_replacement_count,no_replacement_count,"
-                    + "ext_keep_count,ext_full_count,"
-                    + "per_learner_action,per_learner_overlap,per_learner_subspace");
-            for (RunArtifacts ra : runs) {
-                RunResult r = ra.result();
-                List<RunDetailedRecorder.AdaptationRow> rows = new ArrayList<>(ra.recorder().adaptations);
-                rows.sort(Comparator.comparingLong(a -> a.instanceIndex));
-                for (RunDetailedRecorder.AdaptationRow row : rows) {
-                    w.printf(Locale.ROOT,
-                            "%s,%s,%s,%s,%s,%s,%d,%d,%s,%d,%d,%d,%d,%d,%d,%s,%s,%s%n",
-                            r.blockId(), r.dataset(), r.variant(), r.model(), r.selector(), r.detector(),
-                            r.seed(), row.instanceIndex, row.eventType,
-                            row.keptCount, row.surgicalCount,
-                            row.fullReplacementCount, row.noReplacementCount,
-                            row.extKeepCount, row.extFullCount,
-                            row.perLearnerAction == null ? "" : row.perLearnerAction,
-                            row.perLearnerOverlap == null ? "" : row.perLearnerOverlap,
-                            row.perLearnerSubspace == null ? "" : row.perLearnerSubspace);
-                }
-            }
-        }
+        writeEventCsv(out,
+                "instance_index,event_type,"
+                        + "kept_count,surgical_count,full_replacement_count,no_replacement_count,"
+                        + "ext_keep_count,ext_full_count,"
+                        + "per_learner_action,per_learner_overlap,per_learner_subspace",
+                runs, rec -> rec.adaptations, Comparator.comparingLong(a -> a.instanceIndex),
+                row -> String.format(Locale.ROOT, "%d,%s,%d,%d,%d,%d,%d,%d,%s,%s,%s",
+                        row.instanceIndex, row.eventType,
+                        row.keptCount, row.surgicalCount,
+                        row.fullReplacementCount, row.noReplacementCount,
+                        row.extKeepCount, row.extFullCount,
+                        row.perLearnerAction == null ? "" : row.perLearnerAction,
+                        row.perLearnerOverlap == null ? "" : row.perLearnerOverlap,
+                        row.perLearnerSubspace == null ? "" : row.perLearnerSubspace));
     }
 
     private static String joinPipe(int[] vs) {

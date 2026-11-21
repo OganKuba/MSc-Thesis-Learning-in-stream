@@ -4,7 +4,6 @@ import com.yahoo.labs.samoa.instances.Instance;
 import com.yahoo.labs.samoa.instances.InstancesHeader;
 import moa.streams.InstanceStream;
 import thesis.detection.TwoLevelDriftDetector;
-import thesis.discretization.PiDDiscretizer;
 import thesis.metrics.MetricsCollector;
 import thesis.experiments.RunPlan.WorkItem;
 import thesis.experiments.ExperimentConfig.DatasetSpec;
@@ -21,9 +20,7 @@ import thesis.models.driftaware.DriftAwareEnsemble;
 import thesis.models.driftaware.FeatureImportance;
 import thesis.models.driftaware.NativeDriftAwareSRP;
 import thesis.selection.FeatureSelector;
-import thesis.selection.ranking.InformationGainRanker;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -50,10 +47,7 @@ final class RunWorker {
 
     private FeatureSelector selector;
     private FeatureImportance importance;
-    private PiDDiscretizer fullRankingPid;
-    /** The last kswinWindow labelled rows (the detector's post window at an alarm) and their labels. */
-    private final ArrayDeque<double[]> recentRows = new ArrayDeque<>();
-    private final ArrayDeque<Integer> recentLabels = new ArrayDeque<>();
+    private FullFeatureImportance fullImportance;
     private ModelWrapper model;
     private TwoLevelDriftDetector detector;
     private MetricsCollector metrics;
@@ -124,7 +118,8 @@ final class RunWorker {
         selector = ComponentFactory.buildSelector(wi.v(), numFeatures, numClasses);
         selector.initialize(warmupWindow, warmupLabels);
         importance = new FeatureImportance(numFeatures, wi.v().w1, wi.v().w2);
-        buildFullFeatureRankerFromWarmup();
+        fullImportance = new FullFeatureImportance(numFeatures, numClasses, wi.v().pidB2, wi.v().kswinWindow, importance);
+        fullImportance.seedFromWarmup(warmupWindow, warmupLabels);
         model = ComponentFactory.buildModel(wi.v(), selector, header, numClasses, wi.seed(), importance,
                 wi.ds().persistenceLag);
         detector = ComponentFactory.buildDetector(wi.v(), numFeatures);
@@ -132,52 +127,6 @@ final class RunWorker {
         metrics = new MetricsCollector(numClasses, cfg.windowSize, cfg.ramSampleEvery, wi.ds().persistenceLag);
         metrics.setModelSizeSupplier(this::pipelineByteSize);
         selectorDrivesModel = !(model instanceof DriftAwareEnsemble);
-    }
-
-    /**
-     * Full-feature PiD feeding FeatureImportance (independent of the selector). It sees every
-     * labelled row and is never decayed; its bins are reused for the post-alarm IG, and its own
-     * counts give the initial IG over the warm-up.
-     */
-    private void buildFullFeatureRankerFromWarmup() {
-        fullRankingPid = ComponentFactory.newPid(numFeatures, numClasses, wi.v().pidB2);
-        for (int i = 0; i < warmupWindow.length; i++) {
-            if (!rowAllFinite(warmupWindow[i])) continue;
-            fullRankingPid.update(warmupWindow[i], warmupLabels[i]);
-        }
-        double[] scores = fullFeatureScores();
-        if (scores != null) importance.update(scores, new double[numFeatures]);
-    }
-
-    /**
-     * IG per feature from the full-feature PiD's own counts, grouped by its current Layer 2
-     * bins, so every row counts under the same bins; null until PiD and IG are ready. (Counting
-     * rows by the bin index they had when they arrived would mix bins from different merges.)
-     */
-    private double[] fullFeatureScores() {
-        if (fullRankingPid == null || !fullRankingPid.isReady()) return null;
-        InformationGainRanker ig = new InformationGainRanker(numFeatures, fullRankingPid.getB2(), numClasses);
-        for (int f = 0; f < numFeatures; f++) ig.setFeatureCounts(f, fullRankingPid.getL2ClassCounts(f));
-        return ig.isReady() ? ig.getFeatureScores() : null;
-    }
-
-    /**
-     * IG per feature over the last kswinWindow labelled rows, i.e. the rows after the alarm that
-     * the KS statistics D also come from, counted under the full-feature PiD's current Layer 2
-     * bins; null until PiD is ready. The cumulative counts would mostly describe the old concept.
-     */
-    private double[] postAlarmScores() {
-        if (fullRankingPid == null || !fullRankingPid.isReady() || recentRows.isEmpty()) return null;
-        int[][][] counts = new int[numFeatures][fullRankingPid.getB2()][numClasses];
-        var labels = recentLabels.iterator();
-        for (double[] row : recentRows) {
-            int y = labels.next();
-            int[] bins = fullRankingPid.discretizeAll(row);
-            for (int f = 0; f < numFeatures; f++) if (bins[f] >= 0) counts[f][bins[f]][y]++;
-        }
-        InformationGainRanker ig = new InformationGainRanker(numFeatures, fullRankingPid.getB2(), numClasses);
-        for (int f = 0; f < numFeatures; f++) ig.setFeatureCounts(f, counts[f]);
-        return ig.getFeatureScores();
     }
 
     private void attachRecorder() {
@@ -214,10 +163,7 @@ final class RunWorker {
     private long pipelineByteSize() {
         List<Object> parts = new ArrayList<>(List.of(model, selector, detector));
         if (model instanceof DriftAwareEnsemble da && da.usesImportance()) {
-            parts.add(fullRankingPid);
-            parts.add(recentRows);
-            parts.add(recentLabels);
-            parts.add(importance);
+            fullImportance.addMemoryParts(parts);
         }
         return ModelSize.ofGraph(parts.toArray());
     }
@@ -266,17 +212,17 @@ final class RunWorker {
 
     /** Everything that needs the true label: rankers, detector, selector, model, metrics, recorder. */
     private void learnFromLabel(Pending p) {
-        updateFullFeatureRanker(p.feats(), p.yTrue());
+        fullImportance.addRow(p.feats(), p.yTrue());
 
         // 1. Detector, importance, selector and model see the row in this order (timed as a step).
         long stepStart = System.nanoTime();
         double err = (p.yHat() == p.yTrue()) ? 0.0 : 1.0;
         // Rows with non-finite features skip the detector, as they skip the rankers (KS takes NaN silently).
-        boolean finiteRow = rowAllFinite(p.feats());
+        boolean finiteRow = FullFeatureImportance.rowAllFinite(p.feats());
         if (finiteRow) detector.update(err, p.feats());
         boolean alarm = finiteRow && detector.isGlobalDriftDetected();
         Set<Integer> drifting = alarm ? detector.getDriftingFeatureIndices() : Set.of();
-        if (alarm) updateFeatureImportanceFromDetector();
+        if (alarm) fullImportance.updateOnAlarm(detector.getLastStatistics());
         selector.update(p.feats(), p.yTrue(), alarm, drifting);
         model.train(p.x(), p.yTrue(), alarm, drifting);
         long stepNanos = p.predictNanos() + (System.nanoTime() - stepStart);
@@ -304,36 +250,6 @@ final class RunWorker {
                 daArfPrev = cur;
             }
         }
-    }
-
-    /**
-     * Adds a labelled row to the full-feature PiD and to the recent-row window; rows with
-     * non-finite values are skipped.
-     */
-    private void updateFullFeatureRanker(double[] feats, int classLabel) {
-        if (fullRankingPid == null) return;
-        if (feats == null || feats.length != numFeatures || !rowAllFinite(feats)) return;
-        fullRankingPid.update(feats, classLabel);
-        recentRows.addLast(feats.clone());
-        recentLabels.addLast(classLabel);
-        if (recentRows.size() > wi.v().kswinWindow) {
-            recentRows.removeFirst();
-            recentLabels.removeFirst();
-        }
-    }
-
-    /** On a global alarm: importance from the post-alarm IG and the alarm's KS statistics D. */
-    private void updateFeatureImportanceFromDetector() {
-        if (importance == null) return;
-        double[] scores = postAlarmScores();
-        if (scores == null) return;
-        importance.update(scores, finiteOrZero(detector.getLastStatistics()));
-    }
-
-    private static boolean rowAllFinite(double[] row) {
-        if (row == null) return false;
-        for (double v : row) if (!Double.isFinite(v)) return false;
-        return true;
     }
 
     /** Final metrics; throughput counts all rows, warm-up included, over the run's wall time. */
@@ -392,12 +308,5 @@ final class RunWorker {
         if (ds.maxInstances > 0) return ds.maxInstances;
         if (ds.isArff() && cfg.realDatasetsReadAll) return Long.MAX_VALUE;
         return cfg.defaultMaxInstances;
-    }
-
-    /** Level 2 KS statistics with non-finite entries (e.g. from NaN features) read as "no change". */
-    private static double[] finiteOrZero(double[] statistics) {
-        double[] out = statistics.clone();
-        for (int i = 0; i < out.length; i++) if (!Double.isFinite(out[i])) out[i] = 0.0;
-        return out;
     }
 }
