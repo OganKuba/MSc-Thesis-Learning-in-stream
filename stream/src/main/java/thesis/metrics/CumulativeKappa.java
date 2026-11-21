@@ -1,4 +1,4 @@
-package thesis.evaluation.metrics;
+package thesis.metrics;
 
 /**
  * Cohen's kappa over all predictions so far (no window); same edge cases as {@link CohenKappa}.

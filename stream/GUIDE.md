@@ -44,7 +44,7 @@ Numery stron pochodzą z obecnego `main.pdf` (odczytane z `main.aux`).
 | `DriftAwareEnsemble` + `DAARFWrapper` | §3.11 DA-ARF; §3.11.1 A, §3.11.2 B, §3.11.3 C; Rys. 3.9–3.10 | 97–100 |
 | Nazwy klas i metod (`runPrequentialLoop`, `usesSharedStateDetector`, …) | §3.13.2 *Implementation of Proposed Modules* (`main.tex:3327–3350`); Dodatek B, Tab. 2.1 *Implementation modules* | 102, 187 |
 | Seedy, wątki, JSON, HDDM_W | §3.13.1 *Software Environment*; §3.13.3 *Reproducibility Settings* | 101–103 |
-| `evaluation/metrics/*` | §3.14.1 *Evaluation Protocol*; §3.14.2 *Performance Metrics* | 104–105 |
+| `metrics/*` | §3.14.1 *Evaluation Protocol*; §3.14.2 *Performance Metrics* | 104–105 |
 | `analysis/tables/hypothesis.py`, `analysis/tables/cd.py` (Python; testy nie są już w Javie) | §3.14.4 *Statistical Analysis* | 107 |
 | `RegressionExperimentRunner` | §3.15 *Applicability to Regression*; Tab. 3.3 *Regression variants* | 64, 108 |
 | Ograniczenia implementacji (pomiar RAM, czas) | §3.16.6 *Implementation and Measurement Limitations* | 112 |
@@ -65,7 +65,7 @@ selection/              S1–S4 + klasy bazowe
   ranking/              Information Gain, adaptive K (G-test + BH-FDR)
 discretization/         PiD: 2-warstwowa dyskretyzacja online (potrzebna do IG)
 detection/              dwupoziomowy detektor dryfu
-evaluation/metrics/     kappa, accuracy, RAM-Hours, stabilność
+metrics/                kappa, accuracy, RAM-Hours, stabilność
 ```
 
 ---
@@ -160,7 +160,7 @@ evaluation/metrics/     kappa, accuracy, RAM-Hours, stabilność
 👉 **Sprawdź z pracą:** definicje komponentów A/B/C, próg `tau`, frakcję resetu i regułę głosowania. To najważniejsze miejsce do weryfikacji.
 
 ### Etap 7: metryki i wyniki
-18. **`evaluation/metrics/`**:
+18. **`metrics/`**:
     - `MetricsCollector` zbiera accuracy i kappa (okienkowe i skumulowane), `TemporalKappa`, `RAMHours`, latencję;
     - `CohenKappa` liczy kappę;
     - `FeatureStabilityRatio` mierzy stabilność wybranych cech.

@@ -1,4 +1,4 @@
-package thesis.evaluation.metrics;
+package thesis.metrics;
 
 public class EvaluationSmokeTest {
 

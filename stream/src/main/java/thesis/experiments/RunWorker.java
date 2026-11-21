@@ -5,7 +5,7 @@ import com.yahoo.labs.samoa.instances.InstancesHeader;
 import moa.streams.InstanceStream;
 import thesis.detection.TwoLevelDriftDetector;
 import thesis.discretization.PiDDiscretizer;
-import thesis.evaluation.metrics.MetricsCollector;
+import thesis.metrics.MetricsCollector;
 import thesis.experiments.RunPlan.WorkItem;
 import thesis.experiments.config.ExperimentConfig;
 import thesis.experiments.config.ExperimentConfig.DatasetSpec;

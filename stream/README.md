@@ -20,7 +20,7 @@ Inputs are the ARFF files produced by `../preprocessing`; outputs go to `results
 | `models` | `ModelWrapper`, `FeatureSpace`, `FilteredHeaderBuilder`, `ModelSize` |
 | `models.baseline` | `HoeffdingTreeWrapper`, `ARFWrapper`, `SRPWrapper` (on the selector's subset), majority / no-change |
 | `models.driftaware` | `NativeDriftAwareSRP` (DA-SRP), `DAARFWrapper` (DA-ARF), shared `DriftAwareEnsemble`, `FeatureImportance` |
-| `evaluation.metrics` | `MetricsCollector`, Cohen / cumulative / temporal kappa, RAM-Hours |
+| `metrics` | `MetricsCollector`, Cohen / cumulative / temporal kappa, RAM-Hours |
 
 Smoke tests (plain `main` classes) live in `src/test/java`.
 

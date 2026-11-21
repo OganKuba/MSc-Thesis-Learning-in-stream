@@ -1,7 +1,7 @@
 package thesis.experiments.output;
 
-import thesis.evaluation.metrics.FeatureStabilityRatio;
-import thesis.evaluation.metrics.MetricsCollector;
+import thesis.metrics.FeatureStabilityRatio;
+import thesis.metrics.MetricsCollector;
 import thesis.models.driftaware.DAARFWrapper;
 import thesis.models.driftaware.DriftActionSummary;
 

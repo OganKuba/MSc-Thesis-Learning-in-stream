@@ -1,4 +1,4 @@
-package thesis.evaluation.metrics;
+package thesis.metrics;
 
 import com.yahoo.labs.samoa.instances.DenseInstance;
 import com.yahoo.labs.samoa.instances.Instance;
