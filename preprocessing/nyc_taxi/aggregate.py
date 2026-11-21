@@ -74,8 +74,22 @@ def _complete_hours(df: pd.DataFrame) -> pd.DataFrame:
     """One row per (zone, hour): hours without pickups get trip_count = 0 and NaN averages."""
     index = pd.MultiIndex.from_product([config.NYC_DEMAND_ZONES, _hour_grid()], names=["zone_id", "timestamp"])
     df = df.set_index(["zone_id", "timestamp"]).reindex(index).reset_index()
-    df["trip_count"] = df["trip_count"].fillna(0).astype(int)
+    df["trip_count"] = df["trip_count"].fillna(0)
+    # TLC timestamps are naive local times: on the autumn DST day both real 01:00-01:59 hours carry
+    # the same label and merge into one row with about twice the demand. They cannot be told apart,
+    # so the count is halved (demand per real hour); the trip averages are unaffected.
+    ambiguous = _ambiguous_hours(df["timestamp"])
+    df.loc[ambiguous, "trip_count"] = (df.loc[ambiguous, "trip_count"] / 2).round()
+    df["trip_count"] = df["trip_count"].astype(int)
     return df[OUTPUT_COLS]
+
+
+def _ambiguous_hours(ts: pd.Series) -> pd.Series:
+    """True for naive local hours that occur twice (autumn DST fall-back)."""
+    idx = pd.DatetimeIndex(ts)
+    single = idx.tz_localize("America/New_York", ambiguous="NaT", nonexistent="NaT")
+    either = idx.tz_localize("America/New_York", ambiguous=True, nonexistent="NaT")
+    return pd.Series(single.isna() & either.notna(), index=ts.index)
 
 
 def aggregate_all() -> pd.DataFrame:
