@@ -180,7 +180,12 @@ public final class RegressionExperimentRunner {
         return c;
     }
 
-    /** SRP for regression: FIMT-DD members on fixed random subspaces, Poisson bagging, mean prediction. */
+    /**
+     * Random-patches bagging for regression (MOA's StreamingRandomPatches is classification-only):
+     * FIMT-DD members (grace 50, split confidence 0.01 as ARF-Reg's trees, seeded from the run
+     * seed) on fixed random subspaces, Poisson bagging, mean prediction; no per-member drift
+     * detector, adaptation only through FIMT-DD's Page-Hinkley test.
+     */
     static final class SrpRegEnsemble {
         final FeatureSpace space;
         final int[][] subspaces;
@@ -199,7 +204,10 @@ public final class RegressionExperimentRunner {
             for (int i = 0; i < ensembleSize; i++) {
                 subspaces[i] = randomSubspace(d, m, rnd);
                 headers[i] = FilteredHeaderBuilder.build(space, subspaces[i], "-srpreg-" + i);
-                Classifier c = (Classifier) ClassOption.cliStringToObject("trees.FIMTDD", Classifier.class, null);
+                // Same tree settings as the ARF-Reg members (ARFFIMTDD -g 50 -c 0.01), own seed each.
+                Classifier c = (Classifier) ClassOption.cliStringToObject("trees.FIMTDD -g 50 -c 0.01",
+                        Classifier.class, null);
+                c.setRandomSeed(rnd.nextInt());
                 c.setModelContext(headers[i]); c.prepareForUse();
                 members[i] = c;
             }
