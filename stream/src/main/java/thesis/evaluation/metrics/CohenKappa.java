@@ -4,7 +4,7 @@ import lombok.Getter;
 
 /**
  * Cohen's kappa over a sliding window of the last {@code windowSize} predictions:
- * (p_o - p_e) / (1 - p_e), with p_e from the window's class margins. Clamped to [-1, 1].
+ * (p_o - p_e) / (1 - p_e), with p_e from the window's class margins.
  */
 public class CohenKappa {
 
@@ -73,9 +73,7 @@ public class CohenKappa {
         double denom = 1.0 - pe;
         if (Math.abs(denom) < 1e-12) return po >= 1.0 - 1e-12 ? 1.0 : 0.0;
         double k = (po - pe) / denom;
-        if (k > 1.0) k = 1.0;
-        if (k < -1.0) k = -1.0;
-        return k;
+        return k;   // not clamped: below -1 is possible and meaningful, as in MOA
     }
 
     public double getAccuracy() { return total == 0 ? 0.0 : (double) correct / total; }

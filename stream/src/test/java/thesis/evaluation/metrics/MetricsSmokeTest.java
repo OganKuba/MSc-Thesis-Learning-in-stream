@@ -30,6 +30,7 @@ public class MetricsSmokeTest {
         testRamHoursMonotone();
         testRamHoursPeakMB();
         testRamHoursNegativeSampleClampedNotThrown();
+        testTemporalKappaNotClampedBelowMinusOne();
         testRamHoursModelSizeAccumulates();
         testRamHoursUnmeasurableModelYieldsNaN();
         testCollectorUsesModelSizeSupplier();
@@ -185,6 +186,20 @@ public class MetricsSmokeTest {
         r.sample(120L * 1024 * 1024);
         report("RAMHours peakMB tracks max (peak=" + r.getPeakMB() + ")",
                 Math.abs(r.getPeakMB() - 200.0) < 1e-6);
+    }
+
+    /**
+     * Long runs of one label (persistence right 98 of 100 times) and a model that is always wrong:
+     * kappa_T = (0 - 0.98) / 0.02 = -49, as in MOA and Zliobaite et al. (2015); no clamping to -1.
+     */
+    private static void testTemporalKappaNotClampedBelowMinusOne() {
+        TemporalKappa t = new TemporalKappa(100, 1);
+        for (int i = 0; i < 101; i++) {
+            int y = (i / 50) % 2;
+            t.update(y, 1 - y);
+        }
+        double k = t.getKappaTemporal();
+        report("Temporal kappa below -1 is kept (got " + k + ")", Math.abs(k - (-49.0)) < 1e-9);
     }
 
     private static void testRamHoursNegativeSampleClampedNotThrown() {

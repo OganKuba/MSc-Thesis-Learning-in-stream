@@ -72,9 +72,7 @@ public class TemporalKappa {
         double denom = 1.0 - pnc;
         if (Math.abs(denom) < 1e-12) return po >= 1.0 - 1e-12 ? 1.0 : 0.0;
         double k = (po - pnc) / denom;
-        if (k > 1.0) k = 1.0;
-        if (k < -1.0) k = -1.0;
-        return k;
+        return k;   // not clamped: below -1 is possible and meaningful, as in MOA
     }
 
     public double getNoChangeAccuracy() {
