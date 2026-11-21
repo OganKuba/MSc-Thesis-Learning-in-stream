@@ -45,7 +45,7 @@ Numery stron pochodzą z obecnego `main.pdf` (odczytane z `main.aux`).
 | Nazwy klas i metod (`runPrequentialLoop`, `usesSharedStateDetector`, …) | §3.13.2 *Implementation of Proposed Modules* (`main.tex:3327–3350`); Dodatek B, Tab. 2.1 *Implementation modules* | 102, 187 |
 | Seedy, wątki, JSON, HDDM_W | §3.13.1 *Software Environment*; §3.13.3 *Reproducibility Settings* | 101–103 |
 | `evaluation/metrics/*` | §3.14.1 *Evaluation Protocol*; §3.14.2 *Performance Metrics* | 104–105 |
-| `evaluation/stats/*`, `BlockStatisticalAnalysis` | §3.14.4 *Statistical Analysis* | 107 |
+| `analysis/tables/hypothesis.py`, `analysis/tables/cd.py` (Python; testy nie są już w Javie) | §3.14.4 *Statistical Analysis* | 107 |
 | `RegressionExperimentRunner` | §3.15 *Applicability to Regression*; Tab. 3.3 *Regression variants* | 64, 108 |
 | Ograniczenia implementacji (pomiar RAM, czas) | §3.16.6 *Implementation and Measurement Limitations* | 112 |
 
@@ -66,7 +66,6 @@ selection/              S1–S4 + klasy bazowe
 discretization/         PiD: 2-warstwowa dyskretyzacja online (potrzebna do IG)
 detection/              dwupoziomowy detektor dryfu
 evaluation/metrics/     kappa, accuracy, RAM-Hours, stabilność
-evaluation/stats/       Friedman, Nemenyi, Wilcoxon, diagram CD
 ```
 
 ---
@@ -168,9 +167,8 @@ evaluation/stats/       Friedman, Nemenyi, Wilcoxon, diagram CD
 19. **`experiments/output/`**:
     - `RunDetailedRecorder`: zapis przebiegu na bieżąco (okna, alarmy, selekcje, ważność, zdarzenia adaptacji, czas powrotu po dryfie);
     - `RunResult`, `RunArtifacts`: wynik jednego przebiegu;
-    - `ResultCsvWriter`: `runs_raw.csv`, `master_summary.csv`, podsumowania bloków i CSV per blok (`windows.csv`, `drift_alarms.csv`, `feature_selections.csv`, `feature_importance.csv`, `recovery_time.csv`, `adaptation_events.csv`);
-    - `BlockStatisticalAnalysis`: testy Friedmana, Nemenyiego i Wilcoxona, rangi i diagram CD (`stat_tests/`).
-20. **`evaluation/stats/`**: implementacje tych testów.
+    - `ResultCsvWriter`: `runs_raw.csv`, `master_summary.csv`, podsumowania bloków i CSV per blok (`windows.csv`, `drift_alarms.csv`, `feature_selections.csv`, `feature_importance.csv`, `recovery_time.csv` (recovery od znanych dryfów), `alarm_recovery.csv` (od alarmów, opisowo), `adaptation_events.csv`);
+    - testy statystyczne liczy Python (`analysis/tables/hypothesis.py`, `cd.py`).
 
 ### Etap 8: E6, regresja
 21. **`experiments/RegressionExperimentRunner.java`**: osobny, niezależny runner. FIMT-DD, ARF-Reg, SRP-Reg i średnia krocząca na 2 hiperpłaszczyznach i 2 zbiorach rzeczywistych. ARF-Reg+S1 używa G-testu z BH-FDR na zdyskretyzowanym targecie. Metryki: RMSE, MAE, R², RRSE.

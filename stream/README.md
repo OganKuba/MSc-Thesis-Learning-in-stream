@@ -11,7 +11,7 @@ Inputs are the ARFF files produced by `../preprocessing`; outputs go to `results
 | `experiments` | `UnifiedStreamExperimentRunner` (E1–E5: thread pool), `RunPlan` (run expansion and sharing), `RunWorker` (one run, `runPrequentialLoop()`), `RegressionExperimentRunner` (E6), JSON configs |
 | `experiments.config` | `ExperimentConfig` — snake_case JSON bound by Jackson; unknown keys are rejected |
 | `experiments.factory` | `ComponentFactory` — streams, selectors, detectors, models from a config variant |
-| `experiments.output` | `ResultCsvWriter`, `RunDetailedRecorder` (per-instance logs, recovery), `BlockStatisticalAnalysis` (Friedman, Nemenyi, Wilcoxon, CD diagrams), `RunResult` |
+| `experiments.output` | `ResultCsvWriter`, `RunDetailedRecorder` (per-instance logs, recovery), `RunResult`; statistical tests are in the Python analysis (`analysis/tables/`) |
 | `stream` | `SyntheticStreamFactory` — SEA, STAGGER, Hyperplane, RandomRBF, LED, custom feature drift, noise features |
 | `detection` | `TwoLevelDriftDetector`: Level 1 ADWIN / HDDM_A / HDDM_W / DDM, Level 2 `PerFeatureKSWIN` + BH-FDR |
 | `discretization` | `PiDDiscretizer` (TV-PiD: equal-width Layer 1, class-aware Layer 2) |
@@ -21,7 +21,6 @@ Inputs are the ARFF files produced by `../preprocessing`; outputs go to `results
 | `models.baseline` | `HoeffdingTreeWrapper`, `ARFWrapper`, `SRPWrapper` (on the selector's subset), majority / no-change |
 | `models.driftaware` | `NativeDriftAwareSRP` (DA-SRP), `DAARFWrapper` (DA-ARF), shared `DriftAwareEnsemble`, `FeatureImportance` |
 | `evaluation.metrics` | `MetricsCollector`, Cohen / cumulative / temporal kappa, RAM-Hours |
-| `evaluation.stats` | Friedman, Nemenyi, Wilcoxon, CD-diagram export |
 
 Smoke tests (plain `main` classes) live in `src/test/java`.
 
@@ -71,8 +70,8 @@ Per-dataset protocol keys (default 1 = plain test-then-train, previous-row NoCha
 - `runs_raw.csv` — one row per block/dataset/variant/seed
 - `master_summary.csv` and `E*/E*_*.csv` — mean/std over seeds
 - `E*/windows.csv`, `drift_alarms.csv`, `feature_selections.csv`, `feature_importance.csv`,
-  `recovery_time.csv`, `adaptation_events.csv` — per-run details
-- `E*/stat_tests/` — Friedman, Nemenyi, Wilcoxon, ranks, CD diagrams
+  `recovery_time.csv` (recovery from known drifts), `alarm_recovery.csv` (from alarms, descriptive),
+  `adaptation_events.csv` — per-run details
 
 ## Reproducibility
 

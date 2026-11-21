@@ -89,9 +89,8 @@ Krótkie nazwy tabel w kolumnie „Tabele” rozwijają się do `tab_<blok>_<naz
   - `metric_table`: kappa, accuracy, temporal kappa dla danego bloku;
   - `resource_table`: RAM-Hours, czas, rozmiar modelu;
   - `adaptation_actions_table`, `alarm_effectiveness_table`.
-- **`stats.py`:**
-  - `write_stat_tables` robi naraz tabele Friedmana, rang, Wilcoxona i Nemenyiego dla bloku;
-  - `export_cd_diagrams` eksportuje diagramy CD.
+- **`cd.py`:**
+  - `write_cd_diagrams`: diagram CD (Nemenyi po istotnym Friedmanie) dla każdej rodziny modeli i metryki z `CD_DIAGRAM_METRICS`, na tych samych średnich per zbiór co `hypothesis.friedman_family`.
 
 ### 6. `plots/` (generyczne wykresy)
 - **`bars.py`:** słupki metryk z odchyleniem standardowym, wykres recovery, scatter wariantów.
@@ -131,7 +130,7 @@ Nazwa pliku `.tex` / `.pdf` jest w kodzie dosłownie albo jako `f"{block.lower()
 
 ## Wygenerowane, ale nieużywane w pracy
 Lista jest w podsumowaniu refaktoru: część wykresów E3 i timeline'ów, `cross_rq_summary`, `tab_e1/e2_avg_ranks_kappa`
-oraz tabele Nemenyiego i Wilcoxona dla `kappa_temporal` i `recovery_time`. Ich kod jest zachowany. Możesz je wyłączyć w
+(tabele Nemenyiego i Wilcoxona wszystkich par z Javy zostały usunięte razem z `stat_tests/`). Możesz je wyłączyć w
 `config.PER_DATASET_FIGURES` albo usunąć.
 
 ## Checklista „kod vs praca”
