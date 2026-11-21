@@ -155,16 +155,20 @@ public final class RegressionExperimentRunner {
         throw new IllegalArgumentException("unknown dataset type: " + ds.type);
     }
 
-    /** MOA regressor from its CLI string (MEAN_REG and SRP_REG are built elsewhere). */
+    /**
+     * MOA regressor from its CLI string, seeded with the run seed (MEAN_REG and SRP_REG are built
+     * elsewhere; MOA's StreamingRandomPatches is classification-only).
+     */
     private static Classifier buildRegressor(VariantSpec v, int seed) throws Exception {
         String cli;
         switch (v.model.toUpperCase(Locale.ROOT)) {
             case "FIMTDD":   cli = "trees.FIMTDD"; break;
             case "ARF_REG":  cli = "meta.AdaptiveRandomForestRegressor -s " + v.ensembleSize; break;
-            case "SRP_REG":  cli = "meta.StreamingRandomPatches -l (trees.ARFFIMTDD) -s " + v.ensembleSize; break;
             default: throw new IllegalArgumentException("unknown model: " + v.model);
         }
-        return (Classifier) ClassOption.cliStringToObject(cli, Classifier.class, null);
+        Classifier c = (Classifier) ClassOption.cliStringToObject(cli, Classifier.class, null);
+        c.setRandomSeed(seed);
+        return c;
     }
 
     /** SRP for regression: FIMT-DD members on fixed random subspaces, Poisson bagging, mean prediction. */
