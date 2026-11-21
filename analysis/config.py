@@ -34,7 +34,7 @@ ARFF_FILES = {
 
 SYNTHETIC_DATASETS = {
     "SEA", "STAGGER", "Hyperplane", "RandomRBF",
-    "FeatureDrift", "CustomFeatureDrift", "LED",
+    "FeatureDrift", "LED",
     "SEA-Low", "SEA-HiDyn",
     "FeatureDrift-Low", "FeatureDrift-HiDyn",
     "RandomRBF-Low", "RandomRBF-HiDyn",
@@ -43,7 +43,7 @@ SYNTHETIC_DATASETS = {
 REAL_DATASETS = {"YahooFinance", "NYCTaxi", "NHTS"}
 
 DATASET_ORDER = [
-    "SEA", "STAGGER", "Hyperplane", "RandomRBF", "FeatureDrift", "LED",
+    "SEA", "Hyperplane", "RandomRBF", "FeatureDrift", "LED",
     "SEA-Low", "SEA-HiDyn",
     "FeatureDrift-Low", "FeatureDrift-HiDyn",
     "RandomRBF-Low", "RandomRBF-HiDyn",
@@ -58,7 +58,6 @@ NOISE_FEATURES = {
     "Hyperplane": 5,
     "RandomRBF": 5,
     "FeatureDrift": 5,
-    "CustomFeatureDrift": 5,
     "SEA-Low": 5,
     "SEA-HiDyn": 5,
     "FeatureDrift-Low": 5,
@@ -66,18 +65,16 @@ NOISE_FEATURES = {
     "RandomRBF-Low": 5,
     "RandomRBF-HiDyn": 5,
     "SEA-Grad": 5,
-    "STAGGER": 0,
     "STAGGER-HiDyn": 0,
     # LED: positions 0-3 and 7-10 swap segments at each drift; 11-23 are irrelevant throughout.
     "LED": 13,
 }
 
 # Ground-truth drift centres ("continuous" = incremental drift with no change points).
-# SEA/STAGGER positions hold since the EXP-2 generator fix (nested positions are relative).
+# SEA positions hold since the EXP-2 generator fix (nested positions are relative).
 DRIFT_POINTS_E1E3 = {
     "NHTS": [1156958, 2073892],   # first rows of the 2017 and 2022 editions (nhts.arff after 8ae6060)
     "SEA": [25000, 50000, 75000],
-    "STAGGER": [20000, 40000, 60000],
     "Hyperplane": "continuous",
     "RandomRBF": "continuous",
     "FeatureDrift": "continuous",
@@ -116,12 +113,9 @@ DRIFT_POINTS_BY_BLOCK = {
     "E5": DRIFT_POINTS_E4E5,
 }
 
-# Datasets where kappa/accuracy saturate at ~1.0 and are left out of those tables.
-SATURATED_DATASETS_BY_BLOCK = {
-    "E1": {"STAGGER"},
-    "E2": {"STAGGER"},
-    "E3": {"STAGGER"},
-}
+# Datasets where kappa/accuracy saturate at ~1.0 and are left out of those tables
+# (none now: STAGGER is only in E5, as STAGGER-HiDyn).
+SATURATED_DATASETS_BY_BLOCK: dict[str, set[str]] = {}
 SATURATED_METRICS = {"kappa_mean", "accuracy_mean"}
 
 # Datasets that get per-dataset figures.

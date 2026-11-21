@@ -11,9 +11,9 @@ from .. import config
 from ..common import aggregate, figures, ordering
 
 
-def plot_alarm_counts(block: str, drift_alarms: pd.DataFrame):
-    """Mean alarms per run per (dataset, variant), log scale."""
-    counts = aggregate.alarms_per_run(drift_alarms)
+def plot_alarm_counts(block: str, drift_alarms: pd.DataFrame, runs: pd.DataFrame | None = None):
+    """Mean global alarms per run per (dataset, variant), log scale; runs = windows.csv for zero-alarm runs."""
+    counts = aggregate.alarms_per_run(drift_alarms, runs)
     if counts.empty:
         return
     figures.setup_style()

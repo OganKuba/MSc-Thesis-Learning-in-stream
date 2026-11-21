@@ -246,7 +246,7 @@ def latex_metric(metric: str) -> str:
 def _booktabs_raw(df: pd.DataFrame) -> str:
     """Booktabs tabular of pre-formatted strings (Greek letters mapped to math mode)."""
     def cell(x):
-        s = latex.escape(x)
+        s = latex.escape(x).replace("<0.001", "$<$0.001")
         return (s.replace("ΔκT", r"$\Delta\kappa_T$").replace("Δκ", r"$\Delta\kappa$")
                  .replace("κT", r"$\kappa_T$")
                  .replace("κ", r"$\kappa$").replace("Δ", r"$\Delta$"))

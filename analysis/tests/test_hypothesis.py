@@ -264,6 +264,7 @@ def test_per_run_metrics_saturated_nan_and_kt_excludes_short_window(monkeypatch)
     rec = pd.DataFrame({"dataset": ["SEA", "SEA"], "variant": ["A", "A"], "seed": [1, 1],
                         "max_drop": [0.1, 0.3]})
     monkeypatch.setattr(H, "_runs_raw", lambda: raw)
+    monkeypatch.setitem(H.config.SATURATED_DATASETS_BY_BLOCK, "E1", {"STAGGER"})
     out = H.per_run_metrics("E1", {"windows": _windows(), "recovery_time": rec}).set_index("dataset")
     assert len(out) == 2  # FAIL and other block rows excluded
     assert np.isnan(out.loc["STAGGER", "kappa"])

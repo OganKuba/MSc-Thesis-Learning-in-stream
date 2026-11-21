@@ -188,11 +188,13 @@ def resource_table(summary: pd.DataFrame):
     body = latex.df_to_booktabs(out, ndigits=2, index_name="Variant").replace("×", r"$\times$")
     latex.write_table(
         "tab_e4_resources", body,
-        caption=(r"E4 drift intensity: accuracy against cost. \emph{RAMh/100k} is RAM-Hours in "
-                 + config.RAMH_UNIT_TEX + r" normalised to a 100k-instance stream. The $\times$S1 "
-                 r"columns give the cost relative to the same model with S1 at each dynamics level "
-                 r"(RAM-Hours ratio; time ratio = S1 throughput / method throughput), for RQ1's "
-                 r"question whether the gain justifies the overhead."),
+        caption=(r"E4 drift intensity: $\kappa$ against cost, averaged over the block's datasets. "
+                 r"\emph{RAMh/100k} is RAM-Hours in " + config.RAMH_UNIT_TEX
+                 + r" normalised to a 100k-instance stream. The $\times$S1 columns give the cost "
+                 r"relative to the same model with S1 at each dynamics level, as a ratio of means: "
+                 r"the method's mean over the datasets of that level divided by the S1 mean "
+                 r"(RAM-Hours ratio; time ratio = S1 mean throughput / method mean throughput), for "
+                 r"RQ1's question whether the gain justifies the overhead."),
         label="tab:e4_resources")
 
 
@@ -214,7 +216,7 @@ def run():
     resource_table(summary)
     plot_kappa_by_dynamics(per_run)
     timeseries.plot_kappa_timeseries(BLOCK, data["windows"])
-    alarms.plot_alarm_counts(BLOCK, data["drift_alarms"])
+    alarms.plot_alarm_counts(BLOCK, data["drift_alarms"], data["windows"])
     bars.plot_recovery(BLOCK, data["recovery_time"])
     adaptation.plot_adaptation_stacked(BLOCK, events)
     adaptation.plot_adaptation_timeline(BLOCK, events)

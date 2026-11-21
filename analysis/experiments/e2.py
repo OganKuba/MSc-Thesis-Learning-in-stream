@@ -78,8 +78,7 @@ def delta_vs_raw_table(summary: pd.DataFrame):
         "tab_e2_delta_vs_raw", delta_df,
         caption=(r"E2 $\Delta\kappa$ of every feature-selection strategy against the "
                  r"\emph{same-model baseline without feature selection}: rows ARF+S$k$ are "
-                 r"measured against raw ARF, rows SRP+S$k$ against raw SRP. E1 identified that "
-                 r"baseline as the strongest reference. Negative means the selector costs more "
+                 r"measured against raw ARF, rows SRP+S$k$ against raw SRP. Negative means the selector costs more "
                  r"accuracy than it buys. The change relative to the static S1 strategy is the "
                  r"difference between a row and the S1 row of the same model."),
         label="tab:e2_delta_vs_raw", bold_max_per_row=False,
@@ -173,40 +172,6 @@ def plot_adaptive_vs_static(summary: pd.DataFrame):
     figures.save_fig(fig, "e2_adaptive_vs_static")
 
 
-def plot_selection_timeline(feat_sel: pd.DataFrame):
-    """Selected feature indices over time for the adaptive variants (first seed)."""
-    if feat_sel is None or len(feat_sel) == 0:
-        return
-    figures.setup_style()
-    datasets = [d for d in ordering.per_dataset_targets(BLOCK, feat_sel) if d in feat_sel.dataset.unique()]
-    for ds in datasets:
-        sub = feat_sel[feat_sel.dataset == ds]
-        adaptive = [v for v in ordering.ordered_variants(BLOCK, sub) if ADAPTIVE.search(v)]
-        if not adaptive:
-            continue
-        adaptive = adaptive[:4]
-        fig, axes = plt.subplots(len(adaptive), 1, figsize=(11, 1.6 * len(adaptive) + 1.2),
-                                 sharex=True, squeeze=False)
-        axes = axes[:, 0]
-        max_feat = 0
-        seed = sorted(sub.seed.unique())[0] if "seed" in sub.columns else None
-        for v, ax in zip(adaptive, axes):
-            vd = sub[sub.variant == v]
-            if seed is not None:
-                vd = vd[vd.seed == seed]
-            vd = vd.sort_values("instance_index")
-            for _, r in vd.iterrows():
-                for f in loaders.parse_pipe_int(r.selected_features):
-                    ax.plot(r.instance_index, f, "s", color="C0", markersize=2)
-                    max_feat = max(max_feat, f)
-            ax.set_ylabel(f"{v}\nfeat idx", fontsize=8)
-            ax.set_ylim(-0.5, max(max_feat + 0.5, 1))
-        axes[-1].set_xlabel("Instance #")
-        fig.suptitle(f"E2: Selection timeline (seed={seed}) — {ds}")
-        fig.tight_layout()
-        figures.save_fig(fig, f"e2_selection_timeline_{ds}", subdir="e2_timelines")
-
-
 def run():
     print("\n[E2] Adaptive feature selection")
     data = loaders.load_block(BLOCK)
@@ -223,8 +188,10 @@ def run():
     plot_adaptive_vs_static(summary)
     bars.plot_feature_selection_overview(BLOCK, data["feature_selections"])
     importance.plot_importance_heatmap(BLOCK, data["feature_importance"])
-    plot_selection_timeline(data["feature_selections"])
-    alarms.plot_alarm_counts(BLOCK, data["drift_alarms"])
+    timeseries.plot_selection_timeline(
+        BLOCK, data["feature_selections"], variant_filter=lambda v: bool(ADAPTIVE.search(v)),
+        feat_imp=data["feature_importance"])
+    alarms.plot_alarm_counts(BLOCK, data["drift_alarms"], data["windows"])
     timeseries.plot_kappa_timeseries(BLOCK, data["windows"], top_n=6)
     bars.plot_recovery(BLOCK, data["recovery_time"])
     hypothesis_tests(data)

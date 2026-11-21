@@ -36,6 +36,38 @@ def _ensure_master(master: pd.DataFrame | None,
     return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
 
 
+def dedupe_runs(master: pd.DataFrame) -> pd.DataFrame:
+    """One row per (dataset, variant): the same configuration run in several blocks (e.g. ARF in
+    E1, E2 and E3, with the same seeds) is bit-identical and must count once in cross-block means."""
+    if master.empty:
+        return master
+    return master.drop_duplicates(["dataset", "variant"], keep="first").reset_index(drop=True)
+
+
+def common_scope(master: pd.DataFrame, ref_datasets) -> tuple[pd.DataFrame, list[str]]:
+    """Rows on the reference datasets, for variants that have a kappa on all of them.
+
+    Variant means over this frame run over the same datasets and are comparable head-to-head.
+    Returns the frame and the sorted dataset list.
+    """
+    ref = set(ref_datasets) & set(master.dataset) if len(master) else set()
+    if not ref or "kappa_mean" not in master.columns:
+        return master.iloc[0:0], []
+    sub = master[master.dataset.isin(ref)].dropna(subset=["kappa_mean"])
+    covered = sub.groupby("variant").dataset.nunique()
+    keep = covered[covered == len(ref)].index
+    sub = sub[sub.variant.isin(keep)]
+    dropped = sorted(set(master.variant) - set(keep))
+    if dropped:
+        print(f"  [cross] variants not run on all {len(ref)} common datasets, left out: {dropped}")
+    return sub, [d for d in config.DATASET_ORDER if d in ref] + sorted(ref - set(config.DATASET_ORDER))
+
+
+def _scope_text(datasets: list[str]) -> str:
+    return (f"means over the {len(datasets)} datasets all listed variants were run on ("
+            + ", ".join(datasets) + "); variants missing on any of them are left out")
+
+
 def table_best_methods(master: pd.DataFrame, e1_summary: pd.DataFrame | None):
     if master.empty:
         return
@@ -77,7 +109,7 @@ def table_best_methods(master: pd.DataFrame, e1_summary: pd.DataFrame | None):
     )
 
 
-def table_resource_vs_kappa(master: pd.DataFrame):
+def table_resource_vs_kappa(master: pd.DataFrame, datasets: list[str]):
     if (master.empty or "ram_hours_gb_mean" not in master.columns
             or "instances_mean" not in master.columns):
         return
@@ -87,10 +119,8 @@ def table_resource_vs_kappa(master: pd.DataFrame):
         kappa=("kappa_mean", "mean"),
         ramh_per_100k=("ramh_per_100k", "mean"),
         thr=("throughput_mean", "mean"),
-        n=("kappa_mean", "size"),
     ).reset_index().sort_values("kappa", ascending=False)
     agg["thr"] = agg["thr"].map(lambda x: "-" if pd.isna(x) else f"{x:.0f}")
-    agg["n"] = agg["n"].map(lambda x: f"{int(x)}")
     agg = agg.rename(columns={"ramh_per_100k": "RAMh/100k"})
     body = latex.df_to_booktabs(agg.set_index("variant"),
                                        ndigits=4, index_name="Variant")
@@ -99,14 +129,14 @@ def table_resource_vs_kappa(master: pd.DataFrame):
         caption=(
             r"Cross-experiment: mean $\kappa$, RAM-Hours per 100k instances (in units of "
             + config.RAMH_UNIT_TEX + r", column \emph{RAMh/100k}) and throughput "
-            r"(instances/sec) per variant ($n$ = entries in master\_summary). Unequal $n$ "
-            r"means that rows are not controlled head-to-head comparisons."
+            r"(instances/sec) per variant, " + _scope_text(datasets) + ". Each (dataset, variant) "
+            r"run counts once even if several blocks contain it."
         ),
         label="tab:cross_resource_vs_kappa",
     )
 
 
-def plot_pareto(master: pd.DataFrame):
+def plot_pareto(master: pd.DataFrame, datasets: list[str]):
     figures.setup_style()
     if (master.empty or "ram_hours_gb_mean" not in master.columns
             or "instances_mean" not in master.columns):
@@ -142,12 +172,13 @@ def plot_pareto(master: pd.DataFrame):
     ax.set_xscale("log")
     ax.set_xlabel(r"RAM-Hours per 100k instances ($10^{-6}$ GB$\cdot$h, log scale)")
     ax.set_ylabel(r"Mean $\kappa$")
-    ax.set_title(r"Cross-experiment Pareto: $\kappa$ vs RAMh/100k (★ = Pareto-optimal)")
+    ax.set_title(r"Cross-experiment Pareto: $\kappa$ vs RAMh/100k (★ = Pareto-optimal)"
+                 f"\nmeans over the {len(datasets)} common datasets", fontsize=11)
     fig.tight_layout()
     figures.save_fig(fig, "cross_pareto_front")
 
 
-def plot_synthetic_vs_real(master: pd.DataFrame):
+def plot_synthetic_vs_real(master: pd.DataFrame, datasets: list[str]):
     figures.setup_style()
     if master.empty:
         return
@@ -169,7 +200,8 @@ def plot_synthetic_vs_real(master: pd.DataFrame):
     ax.plot([lim_lo, lim_hi], [lim_lo, lim_hi], "k--", alpha=0.4, label="equal")
     ax.set_xlabel(r"Mean $\kappa$ on synthetic")
     ax.set_ylabel(r"Mean $\kappa$ on real")
-    ax.set_title("Cross-experiment generalization: synthetic vs real")
+    ax.set_title("Cross-experiment generalization: synthetic vs real\n"
+                 f"(means over the {len(datasets)} common datasets)", fontsize=11)
     figures.legend_below(ax, ncol=4, title="Variant")
     fig.tight_layout()
     figures.save_fig(fig, "cross_synthetic_vs_real")
@@ -190,7 +222,7 @@ def plot_rq_summary(per_block: dict[str, dict]):
                                        categories=ordering.ordered_variants("E1", df),
                                        ordered=True)
         sns.barplot(data=df, x="dataset", y="kappa_mean", hue="variant", ax=ax, errorbar=None)
-        ax.set_title("RQ1: baselines (E1)")
+        ax.set_title("E1: baselines (cost of S1, basis of RQ1)")
         ax.set_ylabel(r"$\kappa$")
         plt.setp(ax.get_xticklabels(), rotation=30, ha="right")
         figures.legend_below(ax, ncol=2, title="Variant")
@@ -208,7 +240,7 @@ def plot_rq_summary(per_block: dict[str, dict]):
         ax.set_xticks(x)
         ax.set_xticklabels(common, rotation=30, ha="right")
         ax.set_ylabel(r"$\kappa$")
-        ax.set_title("RQ2: adaptive vs static (E2)")
+        ax.set_title("E2: adaptive vs static selection (RQ3, RQ1)")
         figures.legend_below(ax, ncol=2)
 
     ax = axes[0][2]
@@ -219,7 +251,7 @@ def plot_rq_summary(per_block: dict[str, dict]):
         ax.bar(order, means[order],
                color=sns.color_palette(config.PALETTE, len(order)))
         ax.set_ylabel(r"Mean $\kappa$ across datasets")
-        ax.set_title("RQ3: DA-SRP / DA-ARF ablation (E3)")
+        ax.set_title("E3: DA-SRP / DA-ARF ablation (RQ4)")
         plt.setp(ax.get_xticklabels(), rotation=20, ha="right")
 
     ax = axes[1][0]
@@ -236,7 +268,7 @@ def plot_rq_summary(per_block: dict[str, dict]):
         ax.set_xticks(range(len(config.DYNAMICS_ORDER)))
         ax.set_xticklabels(config.DYNAMICS_ORDER)
         ax.set_ylabel(r"Mean $\kappa$")
-        ax.set_title("RQ4: kappa vs dynamics (E4)")
+        ax.set_title("E4: kappa vs dynamics (RQ1)")
         figures.legend_below(ax, ncol=2)
 
     ax = axes[1][1]
@@ -247,35 +279,27 @@ def plot_rq_summary(per_block: dict[str, dict]):
                 color=sns.color_palette(config.PALETTE, len(agg)))
         ax.invert_yaxis()
         ax.set_xlabel(r"Mean $\kappa$")
-        ax.set_title("RQ5: detector variants (E5)")
+        ax.set_title("E5: detector variants (RQ2)")
 
     ax = axes[1][2]
+    # Only datasets run in E1, E2 and E3; E4/E5 use other streams, so no E4/E5 bars here.
+    sums = [e1, e2, e3]
+    common = (set.intersection(*(set(s.dataset) for s in sums))
+              if all(s is not None and len(s) for s in sums) else set())
     rows = []
-    for tag, df in [
-        ("E1-HT", e1), ("E1-ARF", e1), ("E1-SRP", e1),
-        ("E1-HT+S1", e1), ("E1-ARF+S1", e1), ("E1-SRP+S1", e1),
-        ("E2-best", e2),
-        ("E3-DA-SRP-A", e3), ("E3-DA-SRP-ABC", e3),
-        ("E4-best", e4), ("E5-best", e5),
-    ]:
-        if df is None or len(df) == 0:
-            continue
-        if tag.startswith("E1-"):
-            v = tag.split("-", 1)[1]
-            rows.append({"label": tag, "kappa": df[df.variant == v].kappa_mean.mean()})
-        elif tag == "E2-best":
-            rows.append({"label": tag, "kappa": df.groupby("dataset").kappa_mean.max().mean()})
-        elif tag.startswith("E3-"):
-            v = tag.split("-", 1)[1]
-            rows.append({"label": tag, "kappa": df[df.variant == v].kappa_mean.mean()})
-        elif tag in {"E4-best", "E5-best"}:
-            rows.append({"label": tag, "kappa": df.groupby("dataset").kappa_mean.max().mean()})
+    if common:
+        sel = [s[s.dataset.isin(common)] for s in sums]
+        for v in ["HT", "ARF", "SRP", "HT+S1", "ARF+S1", "SRP+S1"]:
+            rows.append({"label": f"E1-{v}", "kappa": sel[0][sel[0].variant == v].kappa_mean.mean()})
+        rows.append({"label": "E2-best", "kappa": sel[1].groupby("dataset").kappa_mean.max().mean()})
+        for v in ["DA-SRP-A", "DA-SRP-ABC"]:
+            rows.append({"label": f"E3-{v}", "kappa": sel[2][sel[2].variant == v].kappa_mean.mean()})
     if rows:
-        s = pd.DataFrame(rows)
+        s = pd.DataFrame(rows).dropna()
         ax.bar(s.label, s.kappa,
                color=sns.color_palette(config.PALETTE, len(s)))
         ax.set_ylabel(r"Mean $\kappa$")
-        ax.set_title("Summary across experiments")
+        ax.set_title(f"Summary on the {len(common)} datasets common to E1-E3")
         plt.setp(ax.get_xticklabels(), rotation=25, ha="right")
 
     fig.suptitle("Research questions summary", fontsize=14)
@@ -288,10 +312,13 @@ def run():
     print("\n[Cross] Cross-experiment synthesis")
     per_block = {block: loaders.load_block(block) for block in config.BLOCKS}
     master = loaders.load_master_summary()
-    df = _ensure_master(master, per_block)
+    df = dedupe_runs(_ensure_master(master, per_block))
     table_best_methods(df, per_block["E1"].get("summary"))
-    table_resource_vs_kappa(df)
-    plot_pareto(df)
-    plot_synthetic_vs_real(df)
+    e1 = per_block["E1"].get("summary")
+    ref = set(e1.dataset) if e1 is not None and len(e1) else set(df.dataset)
+    scope, datasets = common_scope(df, ref)
+    table_resource_vs_kappa(scope, datasets)
+    plot_pareto(scope, datasets)
+    plot_synthetic_vs_real(scope, datasets)
     plot_rq_summary(per_block)
 

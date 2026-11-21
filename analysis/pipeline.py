@@ -6,11 +6,11 @@ import time
 import warnings
 
 from . import config, loaders
-from .experiments import cross, cumulative, e1, e2, e3, e4, e5, e6_regression, mean_windowed_kappa
+from .experiments import cross, cumulative, e1, e2, e3, e4, e5, e6_regression
 
-GENERATED_SUFFIXES = {".pdf", ".png", ".svg", ".tex"}
+GENERATED_SUFFIXES = {".pdf", ".png", ".svg", ".tex", ".csv"}
 
-STEPS = [e1, e2, e3, e4, e5, cross, cumulative, mean_windowed_kappa, e6_regression]
+STEPS = [e1, e2, e3, e4, e5, cross, cumulative, e6_regression]
 
 
 def clean_outputs() -> int:

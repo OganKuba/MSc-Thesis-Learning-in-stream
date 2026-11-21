@@ -1,6 +1,8 @@
 """E1: baseline learners with and without static feature selection."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pandas as pd
 
@@ -26,7 +28,11 @@ GROUPS = {"syn": config.SYNTHETIC_DATASETS, "real": config.REAL_DATASETS}
 
 def hypothesis_tests(data: dict):
     per_run = hypothesis.per_run_metrics(BLOCK, data)
-    res = hypothesis.run_family(per_run, TESTS, ["kappa", "kappa_temporal"], groups=GROUPS)
+    res = hypothesis.run_family(per_run, TESTS, ["kappa"], groups=GROUPS)
+    # kappa_temporal is descriptive (EXPERIMENTS_PLAN): same tests, no Holm.
+    desc = hypothesis.run_family(per_run, [replace(t, holm=False) for t in TESTS],
+                                 ["kappa_temporal"], groups=GROUPS)
+    res = pd.concat([res, desc], ignore_index=True)
     hypothesis.write_hypothesis_table(
         BLOCK, res, extra_metrics=("kappa_temporal",), groups=tuple(GROUPS),
         caption_extra=(r"Tests 13--15 compare each learner with S1 against the same learner "
@@ -49,12 +55,15 @@ def metric_tables(summary: pd.DataFrame):
 
 def resource_table(summary: pd.DataFrame):
     """RAM-Hours and throughput of the raw and S1 baselines per dataset."""
-    cols = [c for c in ["ram_hours_gb_mean", "throughput_mean", "peak_mb_mean", "wall_ms_mean"]
+    cols = [c for c in ["ram_hours_gb_mean", "instances_mean", "throughput_mean", "peak_mb_mean",
+                        "wall_ms_mean"]
             if c in summary.columns]
     if not cols:
         return
     base = summary[summary.variant.isin(RESOURCE_VARIANTS)]
     agg = base.groupby(["dataset", "variant"], as_index=False)[cols].mean()
+    if "ram_hours_gb_mean" in agg.columns and "instances_mean" in agg.columns:
+        agg["ram_hours_gb_mean"] = aggregate.ramh_per_100k(agg) / config.RAMH_SCALE
 
     rows = []
     for ds in ordering.ordered_datasets(agg):
@@ -75,10 +84,11 @@ def resource_table(summary: pd.DataFrame):
     latex.write_table(
         "tab_e1_resources", body,
         caption=(
-            r"E1 resource usage: RAM-Hours (in units of " + config.RAMH_UNIT_TEX
-            + r", columns \emph{-RAMh}) and throughput (instances/sec, columns \emph{-thr}) for raw and "
-            r"S1 baseline models. RAM-Hours are measured on the deep size of the learner "
-            r"itself (MOA \texttt{measureByteSize}), not on the JVM heap."
+            r"E1 resource usage: RAM-Hours per 100k instances (in units of " + config.RAMH_UNIT_TEX
+            + r", columns \emph{-RAMh}; normalised because the streams differ in length) and "
+            r"throughput (instances/sec, columns \emph{-thr}) for raw and S1 baseline models. "
+            r"RAM-Hours are measured on the \texttt{sizeof} of the whole pipeline (model, and for S1 "
+            r"the selector), not on the JVM heap."
         ),
         label="tab:e1_resources",
     )
@@ -123,7 +133,7 @@ def run():
     resource_table(summary)
     summary_bars(summary)
     timeseries.plot_kappa_timeseries(BLOCK, data["windows"])
-    alarms.plot_alarm_counts(BLOCK, data["drift_alarms"])
+    alarms.plot_alarm_counts(BLOCK, data["drift_alarms"], data["windows"])
     bars.plot_recovery(BLOCK, data["recovery_time"])
     recovery_table(data["recovery_time"])
     importance.plot_importance_heatmap(BLOCK, data["feature_importance"])

@@ -190,11 +190,12 @@ def run():
         title=("E3: what a DA-SRP learner does vs how many just-drifted features "
                "sit in its subspace"))
     timeseries.plot_selection_timeline(BLOCK, data["feature_selections"],
-                                       variant_filter=lambda v: v.startswith("DA-"))
+                                       variant_filter=lambda v: v.startswith("DA-"),
+                                       feat_imp=data["feature_importance"])
     for ds in ["FeatureDrift", "NYCTaxi"]:
         timeseries.plot_causality_overlay(BLOCK, data["windows"], data["drift_alarms"], events,
                                           dataset=ds, variant="DA-SRP-ABC")
     timeseries.plot_kappa_timeseries(BLOCK, data["windows"], variants_only=TIMESERIES_VARIANTS)
     bars.plot_recovery(BLOCK, data["recovery_time"])
-    alarms.plot_alarm_counts(BLOCK, data["drift_alarms"])
+    alarms.plot_alarm_counts(BLOCK, data["drift_alarms"], data["windows"])
     hypothesis_tests(data)

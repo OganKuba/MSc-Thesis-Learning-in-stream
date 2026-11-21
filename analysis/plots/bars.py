@@ -45,20 +45,31 @@ def _add_sd_whiskers(ax, df: pd.DataFrame, metric_col: str, datasets, variants):
     if not metric_col.endswith("_mean") or std_col not in df.columns:
         return
     std_pv = df.pivot_table(index="variant", columns="dataset", values=std_col, observed=False)
-    # One bar container per hue level, in variant order.
-    for container, variant in zip(ax.containers, variants):
-        if variant not in std_pv.index:
+    for patch, variant, dataset in bar_cells(ax, datasets, variants):
+        if variant not in std_pv.index or dataset not in std_pv.columns:
             continue
-        for patch, dataset in zip(container.patches, datasets):
-            if dataset not in std_pv.columns:
-                continue
-            sd = std_pv.loc[variant, dataset]
-            height = patch.get_height()
-            if not np.isfinite(sd) or sd <= 0 or not np.isfinite(height):
-                continue
-            ax.errorbar(patch.get_x() + patch.get_width() / 2.0, height, yerr=sd,
-                        fmt="none", ecolor="black", elinewidth=0.7, capsize=1.6,
-                        capthick=0.7, alpha=0.65, zorder=5)
+        sd = std_pv.loc[variant, dataset]
+        height = patch.get_height()
+        if not np.isfinite(sd) or sd <= 0 or not np.isfinite(height):
+            continue
+        ax.errorbar(patch.get_x() + patch.get_width() / 2.0, height, yerr=sd,
+                    fmt="none", ecolor="black", elinewidth=0.7, capsize=1.6,
+                    capthick=0.7, alpha=0.65, zorder=5)
+
+
+def bar_cells(ax, datasets, variants):
+    """(patch, variant, dataset) of a dodged seaborn barplot, matched by the bar's x-centre.
+
+    One container per hue level (in variant order); a bar of hue k over category i is centred at
+    i + (k + 0.5 - n/2) * width, so a cell seaborn skipped does not shift the later bars.
+    """
+    n = len(variants)
+    for k, (container, variant) in enumerate(zip(ax.containers, variants)):
+        for patch in container.patches:
+            centre = patch.get_x() + patch.get_width() / 2.0
+            i = int(round(centre - (k + 0.5 - n / 2.0) * patch.get_width()))
+            if 0 <= i < len(datasets):
+                yield patch, variant, datasets[i]
 
 
 def plot_recovery(block: str, recovery: pd.DataFrame):
@@ -122,10 +133,26 @@ def plot_feature_selection_overview(block: str, feat_sel: pd.DataFrame):
     figures.save_fig(fig, fname)
 
 
+def scatter_rows(summary: pd.DataFrame, x_col: str) -> pd.DataFrame:
+    """Rows with finite kappa and x_col, cut to the datasets all variants share (if any)."""
+    rows = summary.assign(kappa_mean=pd.to_numeric(summary.kappa_mean, errors="coerce"),
+                          **{x_col: pd.to_numeric(summary[x_col], errors="coerce")})
+    rows = rows.dropna(subset=["kappa_mean", x_col])
+    shared = set.intersection(*(set(g.dataset) for _, g in rows.groupby("variant"))) if len(rows) else set()
+    return rows[rows.dataset.isin(shared)] if shared else rows
+
+
 def plot_variant_scatter(summary: pd.DataFrame, x_col: str, xlabel: str,
                          title: str, fname: str):
-    """Mean kappa against another per-variant mean, one labelled point per variant."""
+    """Mean kappa against another per-variant mean, one labelled point per variant.
+
+    Both means run over the same datasets: those where x_col and kappa are finite for every
+    variant (or, if no dataset qualifies for all, the finite rows of each variant).
+    """
     figures.setup_style()
+    summary = scatter_rows(summary, x_col)
+    if summary.empty:
+        return
     agg = summary.groupby("variant").agg(
         kappa=("kappa_mean", "mean"),
         x=(x_col, "mean"),

@@ -164,15 +164,15 @@ def run():
     plot_kappa_heatmap(summary)
     bars.plot_variant_scatter(
         summary, "drift_alarms_mean", "Mean drift alarms per run",
-        "E5: alarms vs kappa per variant (lower-right = noisy, upper-left = quiet & accurate)",
+        "E5: alarms vs kappa per variant (lower-right = noisy & inaccurate, upper-left = quiet & accurate)",
         "e5_alarms_vs_kappa")
     if "recovery_time_mean" in summary.columns:
         bars.plot_variant_scatter(
-            summary, "recovery_time_mean", "Mean recovery time (rows)",
-            "E5: recovery vs kappa per variant (lower-right = fast recovery & accurate)",
+            summary, "recovery_time_mean", "Mean recovery time (rows; datasets with known drifts)",
+            "E5: recovery vs kappa per variant (upper-left = fast recovery & accurate)",
             "e5_recovery_vs_kappa")
     timeseries.plot_kappa_timeseries(BLOCK, data["windows"])
-    alarms.plot_alarm_counts(BLOCK, drift_alarms)
+    alarms.plot_alarm_counts(BLOCK, drift_alarms, data["windows"])
     alarms.plot_alarm_timeline(BLOCK, drift_alarms)
     alarms.plot_alarm_effectiveness(
         BLOCK, drift_alarms,

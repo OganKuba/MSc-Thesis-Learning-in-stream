@@ -15,6 +15,7 @@ def plot_kappa_timeseries(block: str, windows: pd.DataFrame, top_n: int | None =
         return
     drift_points = config.DRIFT_POINTS_BY_BLOCK[block]
     prefix = block.lower()
+    windows = aggregate.full_windows(windows)
     figures.setup_style()
     for ds in ordering.per_dataset_targets(block, windows):
         sub = windows[windows.dataset == ds]
@@ -46,8 +47,21 @@ def plot_kappa_timeseries(block: str, windows: pd.DataFrame, top_n: int | None =
         figures.save_fig(fig, f"{prefix}_kappa_timeseries_{ds}", subdir=f"{prefix}_timeseries")
 
 
-def plot_selection_timeline(block: str, feat_sel: pd.DataFrame, variant_filter=None):
-    """Indices of the selected features over time (first seed, up to 4 variants)."""
+def n_features(dataset: str, feat_imp: pd.DataFrame | None, feat_sel: pd.DataFrame) -> int:
+    """Number of features of a dataset: max feature_index + 1 in feature_importance.csv,
+    else the largest selected index + 1."""
+    if feat_imp is not None and len(feat_imp) and "feature_index" in feat_imp.columns:
+        fi = feat_imp[feat_imp.dataset == dataset]
+        if len(fi):
+            return int(fi.feature_index.max()) + 1
+    top = [max(loaders.parse_pipe_int(s), default=-1) for s in feat_sel.selected_features]
+    return max(top, default=-1) + 1
+
+
+def plot_selection_timeline(block: str, feat_sel: pd.DataFrame, variant_filter=None,
+                            feat_imp: pd.DataFrame | None = None):
+    """Indices of the selected features over time (first seed, all variants passing the filter);
+    feat_imp (feature_importance.csv) gives the true feature count for the noise band."""
     if feat_sel is None or len(feat_sel) == 0:
         return
     drift_points = config.DRIFT_POINTS_BY_BLOCK[block]
@@ -59,13 +73,11 @@ def plot_selection_timeline(block: str, feat_sel: pd.DataFrame, variant_filter=N
             variants = [v for v in variants if variant_filter(v)]
         if not variants:
             continue
-        variants = variants[:4]
         seed = ordering.pick_seed(sub)
         gt = drift_points.get(ds)
         fig, axes = plt.subplots(len(variants), 1, figsize=(11, 1.7 * len(variants) + 1.0),
                                  sharex=True, squeeze=False)
         axes = axes[:, 0]
-        max_feat = 0
         for v, ax in zip(variants, axes):
             vd = sub[sub.variant == v]
             if seed is not None:
@@ -76,13 +88,13 @@ def plot_selection_timeline(block: str, feat_sel: pd.DataFrame, variant_filter=N
                 if feats:
                     ax.plot([r.instance_index] * len(feats), feats, "s",
                             color="C0", markersize=2.5)
-                    max_feat = max(max_feat, max(feats))
             figures.add_drift_lines(ax, gt)
             ax.set_ylabel(f"{v}\nfeat idx", fontsize=8)
         # Shade the injected-noise feature band on every lane.
-        noise_idx = aggregate.noise_feature_indices(ds, max_feat + 1)
+        total = n_features(ds, feat_imp, sub)
+        noise_idx = aggregate.noise_feature_indices(ds, total)
         for ax in axes:
-            ax.set_ylim(-0.5, max(max_feat + 0.5, 1))
+            ax.set_ylim(-0.5, max(total - 0.5, 1))
             if noise_idx:
                 ax.axhspan(min(noise_idx) - 0.5, max(noise_idx) + 0.5,
                            color="red", alpha=0.08, zorder=0)
@@ -100,7 +112,7 @@ def plot_causality_overlay(block: str, windows: pd.DataFrame, drift_alarms: pd.D
     """Windowed kappa with alarms (top) and adaptation actions (bottom)."""
     if windows is None or windows.empty:
         return
-    wsub = windows[(windows.dataset == dataset) & (windows.variant == variant)]
+    wsub = aggregate.full_windows(windows[(windows.dataset == dataset) & (windows.variant == variant)])
     if wsub.empty or "kappa" not in wsub.columns:
         return
     figures.setup_style()
@@ -113,7 +125,8 @@ def plot_causality_overlay(block: str, windows: pd.DataFrame, drift_alarms: pd.D
     ax0.plot(kagg.end_instance, kagg.kappa, color="C0", linewidth=1.4, label=r"$\kappa$ (window)")
     figures.add_drift_lines(ax0, gt)
     if drift_alarms is not None and not drift_alarms.empty:
-        asub = drift_alarms[(drift_alarms.dataset == dataset) & (drift_alarms.variant == variant)]
+        galarms = aggregate.global_alarms(drift_alarms)
+        asub = galarms[(galarms.dataset == dataset) & (galarms.variant == variant)]
         seed = ordering.pick_seed(asub)
         if seed is not None:
             asub = asub[asub.seed == seed]

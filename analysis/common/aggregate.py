@@ -50,14 +50,28 @@ def add_generator_dynamics(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def alarms_per_run(drift_alarms: pd.DataFrame) -> pd.DataFrame:
-    """Mean alarm count per (dataset, variant), averaged across seeds."""
-    if drift_alarms is None or len(drift_alarms) == 0:
+def global_alarms(drift_alarms: pd.DataFrame) -> pd.DataFrame:
+    """Rows of drift_alarms.csv that are global alarms (the ones that trigger adaptation)."""
+    if drift_alarms is None or drift_alarms.empty or "global_alarm" not in drift_alarms.columns:
+        return drift_alarms
+    return drift_alarms[drift_alarms.global_alarm == 1]
+
+
+def alarms_per_run(drift_alarms: pd.DataFrame, runs: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Mean global-alarm count per (dataset, variant), averaged across seeds.
+
+    runs: any frame with dataset, variant and seed columns (windows.csv); its runs without an
+    alarm count as 0 instead of dropping out of the mean.
+    """
+    keys = ["dataset", "variant", "seed"]
+    alarms = global_alarms(drift_alarms)
+    if alarms is None or len(alarms) == 0:
         return pd.DataFrame()
-    counts = (drift_alarms
-              .groupby(["dataset", "variant", "seed"])
-              .size()
-              .reset_index(name="alarm_count"))
+    counts = alarms.groupby(keys).size().rename("alarm_count")
+    if runs is not None and not runs.empty and set(keys) <= set(runs.columns):
+        index = pd.MultiIndex.from_frame(runs[keys].drop_duplicates())
+        counts = counts.reindex(index.union(counts.index), fill_value=0)
+    counts = counts.reset_index()
     return counts.groupby(["dataset", "variant"], as_index=False).alarm_count.mean()
 
 
@@ -66,7 +80,7 @@ def alarm_delta(drift_alarms: pd.DataFrame) -> pd.DataFrame:
     need = {"window_accuracy_before", "window_accuracy_after"}
     if drift_alarms is None or drift_alarms.empty or not need.issubset(drift_alarms.columns):
         return pd.DataFrame()
-    df = drift_alarms.copy()
+    df = global_alarms(drift_alarms).copy()
     df["delta_acc"] = (pd.to_numeric(df.window_accuracy_after, errors="coerce")
                        - pd.to_numeric(df.window_accuracy_before, errors="coerce"))
     return df.dropna(subset=["delta_acc"])

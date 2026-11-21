@@ -47,11 +47,14 @@ def resource_table(block: str, summary: pd.DataFrame, block_title: str):
     name = f"tab_{block.lower()}_resources"
     latex.write_table(
         name, body,
-        caption=(block_title + r": accuracy against cost, averaged over the block's datasets. "
+        caption=(block_title + r": $\kappa$ against cost, averaged over the block's datasets. "
                  r"\emph{RAMh/100k} is RAM-Hours in " + config.RAMH_UNIT_TEX +
                  r" normalised to a 100k-instance stream (the raw metric integrates memory over "
                  r"time, so unnormalised it would mostly reflect how long each stream is); "
-                 r"\emph{peak MB} is the deep size of the learner, which needs no normalisation."),
+                 r"\emph{peak MB} is the deep size (\texttt{sizeof}) of the whole adaptive pipeline: "
+                 r"model, selector and detector, plus the full-feature PiD discretiser and importance "
+                 r"estimator for the DA ensembles; it needs no normalisation. RAM-Hours are "
+                 r"measured on the same quantity."),
         label=f"tab:{name[4:]}",
     )
 
