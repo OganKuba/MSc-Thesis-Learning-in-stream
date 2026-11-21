@@ -4,7 +4,8 @@ import lombok.Getter;
 
 /**
  * RAM-Hours (Bifet et al., 2010): memory in GB integrated over wall-clock hours, by the
- * trapezoid rule between consecutive samples. Also tracks the peak sample.
+ * trapezoid rule between consecutive samples. Also tracks the peak sample. Time spent measuring
+ * the model size is left out of the integral, so the cost of the sizeof walk is not counted.
  */
 public class RAMHours {
 
@@ -35,7 +36,13 @@ public class RAMHours {
      * unavailable: RAM-Hours and peak then read NaN.
      */
     public void sampleModelSize(long modelBytes) {
+        sampleModelSize(modelBytes, 0L);
+    }
+
+    /** As {@link #sampleModelSize(long)}; {@code measureNanos} = time the size measurement took. */
+    public void sampleModelSize(long modelBytes, long measureNanos) {
         if (!started) start();
+        lastNanos += Math.max(0L, measureNanos);
         if (modelBytes < 0) {
             unavailable = true;
             return;

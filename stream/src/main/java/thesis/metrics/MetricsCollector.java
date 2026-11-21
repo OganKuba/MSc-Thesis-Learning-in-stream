@@ -22,6 +22,8 @@ public class MetricsCollector {
     @Getter private long driftCount;
 
     private LongSupplier modelSizeSupplier;
+    /** Total time spent in the model-size supplier; left out of RAM-Hours and throughput. */
+    @Getter private long sizeMeasureNanos;
 
     public MetricsCollector(int numClasses, int windowSize, int ramSampleEvery) {
         this(numClasses, windowSize, ramSampleEvery, 1);
@@ -71,7 +73,11 @@ public class MetricsCollector {
 
     /** Model size from the supplier; without one, RAM-Hours and peak are unavailable (NaN). */
     private void sampleRam() {
-        ram.sampleModelSize(modelSizeSupplier != null ? modelSizeSupplier.getAsLong() : ModelSize.UNAVAILABLE);
+        long start = System.nanoTime();
+        long bytes = modelSizeSupplier != null ? modelSizeSupplier.getAsLong() : ModelSize.UNAVAILABLE;
+        long took = System.nanoTime() - start;
+        sizeMeasureNanos += took;
+        ram.sampleModelSize(bytes, took);
     }
 
     public void setModelSizeSupplier(LongSupplier supplier) {

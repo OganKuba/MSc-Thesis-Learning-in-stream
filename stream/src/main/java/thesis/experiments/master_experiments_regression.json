@@ -5,7 +5,7 @@
   "warmup": 1500,
   "window_size": 1000,
   "num_threads": 10,
-  "ram_sample_every": 500,
+  "ram_sample_every": 1000,
   "default_max_instances": 100000,
   "seeds": [1, 2, 3, 4, 5],
   "datasets": [

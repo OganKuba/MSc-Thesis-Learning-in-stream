@@ -76,7 +76,7 @@ public final class RegressionExperimentRunner {
         public int warmup = 1500;
         public int windowSize = 1000;
         public int numThreads = 8;
-        public int ramSampleEvery = 500;
+        public int ramSampleEvery = 1000;
         /** Cap for synthetic streams without max_instances; ARFF streams are read to the end. */
         public long defaultMaxInstances = 100_000;
         public List<Integer> seeds = new ArrayList<>();
@@ -358,11 +358,14 @@ public final class RegressionExperimentRunner {
         }
     }
 
-    /** Sampled model sizes of a run (mean and peak). */
+    /** Sampled model sizes of a run (mean and peak) and the time spent measuring them. */
     private static final class SizeSampler {
-        double byteSum; long byteCnt, peakBytes;
+        double byteSum; long byteCnt, peakBytes, measureNanos;
 
-        void sample(long bytes) {
+        void sample(Predictor model) {
+            long start = System.nanoTime();
+            long bytes = model.byteSize();
+            measureNanos += System.nanoTime() - start;
             if (bytes < 0) return;
             byteSum += bytes; byteCnt++;
             if (bytes > peakBytes) peakBytes = bytes;
@@ -402,14 +405,16 @@ public final class RegressionExperimentRunner {
             acc.writeTo(res);
 
             res.wallMs = System.currentTimeMillis() - t0;
-            double wallH = res.wallMs / 3_600_000.0;
-            // Mean sampled model size x wall hours, in decimal MB/GB (unlike RAMHours in E1-E5).
+            // Processing time = wall time minus the sizeof walks, for RAM-Hours and throughput.
+            double procMs = Math.max(0.0, res.wallMs - sizes.measureNanos / 1e6);
+            double wallH = procMs / 3_600_000.0;
+            // Mean sampled model size x processing hours, in decimal MB/GB (unlike RAMHours in E1-E5).
             // Baselines keep no model; for the others no size sample means sizeof is unavailable.
             boolean noModel = model.noModel();
             res.peakMB = sizes.byteCnt > 0 ? sizes.peakBytes / 1e6 : (noModel ? 0.0 : Double.NaN);
             res.ramHoursGB = sizes.byteCnt > 0
                     ? (sizes.byteSum / sizes.byteCnt) / 1e9 * wallH : (noModel ? 0.0 : Double.NaN);
-            res.throughput = res.wallMs > 0 ? acc.m / (res.wallMs / 1000.0) : 0.0;
+            res.throughput = procMs > 0 ? acc.m / (procMs / 1000.0) : 0.0;
             return res;
         } catch (Throwable t) {
             res.status = "FAIL";
@@ -492,7 +497,7 @@ public final class RegressionExperimentRunner {
             // 4. Close the window.
             acc.closeWindowIfFull(cfg.windowSize);
 
-            if (acc.m % cfg.ramSampleEvery == 0) sizes.sample(model.byteSize());
+            if (acc.m % cfg.ramSampleEvery == 0) sizes.sample(model);
         }
     }
 

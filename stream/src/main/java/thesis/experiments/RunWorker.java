@@ -252,11 +252,14 @@ final class RunWorker {
         }
     }
 
-    /** Final metrics; throughput counts all rows, warm-up included, over the run's wall time. */
+    /**
+     * Final metrics; throughput counts all rows, warm-up included, over the run's wall time
+     * minus the time spent measuring the model size.
+     */
     private RunResult buildSuccessResult(long n) {
         MetricsCollector.Snapshot snap = metrics.snapshot();
         long wall = System.currentTimeMillis() - t0;
-        double secs = wall / 1000.0;
+        double secs = Math.max(0.0, wall / 1000.0 - metrics.getSizeMeasureNanos() / 1e9);
         double thr = secs > 0.0 ? (double) n / secs : 0.0;
         double stepThr = snap.avgStepMicros() > 0.0 ? 1_000_000.0 / snap.avgStepMicros() : 0.0;
         long extKeep = 0, extFull = 0;

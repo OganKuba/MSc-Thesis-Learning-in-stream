@@ -23,7 +23,7 @@ public final class ExperimentConfig {
     /** Rows in the sliding windows of accuracy and kappa. */
     public int windowSize = 1000;
     /** Rows between memory samples for RAM-Hours. */
-    public int ramSampleEvery = 200;
+    public int ramSampleEvery = 1000;
     public int numThreads = 12;
     /** Row cap for synthetic datasets without max_instances. */
     public long defaultMaxInstances = Long.MAX_VALUE;
