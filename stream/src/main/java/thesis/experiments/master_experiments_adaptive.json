@@ -5,7 +5,7 @@
   "ram_sample_every": 200,
   "num_threads": 12,
   "default_max_instances": 100000,
-  "skip_missing_arff": true,
+  "skip_missing_arff": false,
   "real_datasets_read_all": true,
   "seeds": [
     1,
