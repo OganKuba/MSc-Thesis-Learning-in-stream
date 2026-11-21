@@ -3,6 +3,7 @@ package thesis.models.driftaware;
 import com.yahoo.labs.samoa.instances.Instance;
 import com.yahoo.labs.samoa.instances.InstancesHeader;
 import lombok.Getter;
+import moa.classifiers.trees.ARFHoeffdingTree;
 import thesis.selection.FeatureSelector;
 
 import java.util.Arrays;
@@ -57,6 +58,14 @@ public class DAARFWrapper extends DriftAwareEnsemble {
     public Counters counters() {
         return new Counters(extKeepCount, extFullCount, extSurgicalCount, extNoReplacementCount,
                 getIntrinsicFullResetCount(), getBkgPromotions());
+    }
+
+    /** As MOA ARF builds its trees (-e 2000000): memory checked every 2 million training weight. */
+    @Override
+    protected ARFHoeffdingTree newTree(int dim, InstancesHeader header) {
+        ARFHoeffdingTree t = super.newTree(dim, header);
+        t.memoryEstimatePeriodOption.setValue(2_000_000);
+        return t;
     }
 
     /** ARF default: each split considers ceil(0.6 * pool) features of the tree's pool. */
