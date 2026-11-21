@@ -15,6 +15,7 @@ public class SelectionSmokeTest {
         System.out.println("=".repeat(70));
 
         testKnownValues();
+        testShortWindowNoiseIsCorrected();
         testNoiseNearZeroInformativeHigh();
         testEmptyBinsDoNotInflateScore();
         testRareClassStaysFinite();
@@ -48,8 +49,27 @@ public class SelectionSmokeTest {
         r.setFeatureCounts(0, new int[][]{{50, 0}, {0, 50}});    // the bin decides the class: 1 bit
         r.setFeatureCounts(1, new int[][]{{25, 25}, {25, 25}});  // independent: 0 bits
         double[] s = r.getFeatureScores();
-        report("IG = 1 bit for a perfect split, 0 for independence (s=" + Arrays.toString(s) + ")",
-                Math.abs(s[0] - 1.0) < 1e-12 && s[1] == 0.0);
+        // Miller-Madow: 1 bit minus (2-1)(2-1) / (2 * 100 * ln 2).
+        double expected = 1.0 - 1.0 / (2.0 * 100 * Math.log(2.0));
+        report("IG = 1 bit (minus the Miller-Madow bias) for a perfect split, 0 for independence (s="
+                        + Arrays.toString(s) + ")",
+                Math.abs(s[0] - expected) < 1e-12 && s[1] == 0.0);
+    }
+
+    /** 200 rows, 8 bins, 5 classes, no dependence: the plug-in IG averages ~0.1 bit, corrected ~0. */
+    private static void testShortWindowNoiseIsCorrected() {
+        int reps = 200;
+        double sum = 0.0;
+        java.util.Random rnd = new java.util.Random(11);
+        for (int t = 0; t < reps; t++) {
+            int[][] c = new int[8][5];
+            for (int i = 0; i < 200; i++) c[rnd.nextInt(8)][rnd.nextInt(5)]++;
+            InformationGainRanker r = new InformationGainRanker(1, 8, 5);
+            r.setFeatureCounts(0, c);
+            sum += r.getFeatureScores()[0];
+        }
+        double mean = sum / reps;
+        report("noise IG on 200 rows is ~0 after Miller-Madow (mean=" + mean + ")", mean < 0.03);
     }
 
     private static void testNoiseNearZeroInformativeHigh() {

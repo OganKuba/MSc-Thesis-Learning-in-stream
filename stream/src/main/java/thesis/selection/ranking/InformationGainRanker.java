@@ -71,7 +71,12 @@ public class InformationGainRanker {
         return scores;
     }
 
-    /** IG of one feature; 0 without samples, never negative. */
+    /**
+     * IG of one feature with the Miller-Madow bias correction: the plug-in estimate exceeds the
+     * true IG by about (B - 1)(C - 1) / (2 n ln 2) bits (B occupied bins, C occupied classes), which
+     * on short windows (e.g. 200 rows, 8 bins) is as large as a real signal. 0 without samples,
+     * never negative.
+     */
     private double score(int featureIdx) {
         double n = featureTotals[featureIdx];
         if (n <= 0.0) return 0.0;
@@ -104,7 +109,11 @@ public class InformationGainRanker {
             hYgivenX += pb * hYb;
         }
 
-        double ig = (hY - hYgivenX) / LOG2;
+        int occBins = 0, occClasses = 0;
+        for (int b = 0; b < numBins; b++) if (featureBinTotals[featureIdx][b] > 0.0) occBins++;
+        for (int c = 0; c < numClasses; c++) if (cm[c] > 0.0) occClasses++;
+        double bias = (occBins - 1) * (double) (occClasses - 1) / (2.0 * n * LOG2);
+        double ig = (hY - hYgivenX) / LOG2 - Math.max(0.0, bias);
         return ig > 0.0 ? ig : 0.0;
     }
 }
