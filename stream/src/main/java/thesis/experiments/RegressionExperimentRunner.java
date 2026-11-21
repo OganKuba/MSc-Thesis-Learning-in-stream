@@ -34,7 +34,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * E6 regression check, independent of E1-E5: FIMT-DD, ARF-Reg, SRP-Reg and a running mean on two
  * drifting-hyperplane and two real streams. ARF-Reg+S1 reuses the G-test + BH-FDR feature count
- * with the target discretised into equal-frequency bins. Metrics: windowed/cumulative RMSE, MAE, R^2, RRSE.
+ * with the target discretised into equal-frequency bins. Metrics: RMSE, MAE, R^2 as means over the
+ * windows, and cumulative RMSE, MAE, R^2, RRSE.
  */
 public final class RegressionExperimentRunner {
 
@@ -90,7 +91,11 @@ public final class RegressionExperimentRunner {
         }
     }
 
-    /** Result of one run; rmse/mae/r2 are from the last complete window, *Cum over the whole run. */
+    /**
+     * Result of one run; rmse/mae/r2 are the means of the per-window values over the run's full
+     * windows (as accuracy and kappa in E1-E5; windows with zero target variance are left out of
+     * r2), *Cum over the whole run.
+     */
     static final class Res {
         String block, dataset, variant, model, selector; int seed; long instances;
         double rmse, mae, r2, rmseCum, maeCum, r2Cum, rrseCum;
@@ -298,7 +303,8 @@ public final class RegressionExperimentRunner {
             // metric accumulators
             double seCum = 0, aeCum = 0, sy = 0, syy = 0; long m = 0;
             double seW = 0, aeW = 0, syW = 0, syyW = 0; long mw = 0;
-            double lastRmse = Double.NaN, lastMae = Double.NaN, lastR2 = Double.NaN;
+            // sums of the per-window metrics over the run's full windows
+            double sumRmse = 0, sumMae = 0, sumR2 = 0; long nWin = 0, nWinR2 = 0;
             // running-mean baseline predictor state
             double meanSum = 0; long meanCnt = 0;
             // range of the targets revealed so far (warm-up included): predictions are clipped to it
@@ -367,9 +373,10 @@ public final class RegressionExperimentRunner {
                 // 4. Close the window; R^2 = 1 - SSE / SST within the window.
                 if (mw >= cfg.windowSize) {
                     double denom = syyW - syW * syW / mw;
-                    lastRmse = Math.sqrt(seW / mw);
-                    lastMae = aeW / mw;
-                    lastR2 = denom > 0 ? 1.0 - seW / denom : Double.NaN;
+                    sumRmse += Math.sqrt(seW / mw);
+                    sumMae += aeW / mw;
+                    nWin++;
+                    if (denom > 0) { sumR2 += 1.0 - seW / denom; nWinR2++; }
                     seW = aeW = syW = syyW = 0; mw = 0;
                 }
 
@@ -382,7 +389,9 @@ public final class RegressionExperimentRunner {
             }
 
             res.instances = m;
-            res.rmse = lastRmse; res.mae = lastMae; res.r2 = lastR2;
+            res.rmse = nWin > 0 ? sumRmse / nWin : Double.NaN;
+            res.mae = nWin > 0 ? sumMae / nWin : Double.NaN;
+            res.r2 = nWinR2 > 0 ? sumR2 / nWinR2 : Double.NaN;
             res.rmseCum = Math.sqrt(seCum / Math.max(1, m));
             res.maeCum = aeCum / Math.max(1, m);
             double denomCum = syy - sy * sy / Math.max(1, m);
