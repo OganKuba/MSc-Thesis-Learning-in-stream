@@ -88,42 +88,52 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
      * @param scoresOriginal   per-feature scores used to rank replacements, or null for uniform
      */
     public DriftActionSummary handleDrift(Set<Integer> driftingOriginal, double[] scoresOriginal) {
-        boolean hasScores = scoresOriginal != null && scoresOriginal.length == origDim;
+        double[] scores = (scoresOriginal != null && scoresOriginal.length == origDim) ? scoresOriginal : null;
         if (driftingOriginal == null || driftingOriginal.isEmpty()) {
-            if (options.unlocalizedFallbackFraction() > 0.0) return handleUnlocalized(hasScores ? scoresOriginal : null);
+            if (options.unlocalizedFallbackFraction() > 0.0) return handleUnlocalized(scores);
             return new DriftActionSummary(ensemble.length);
         }
-        Set<Integer> unstable = hasScores ? lowImportanceDrifting(driftingOriginal, scoresOriginal) : driftingOriginal;
+        Set<Integer> unstable = scores != null ? lowImportanceDrifting(driftingOriginal, scores) : driftingOriginal;
         boolean[] mask = new boolean[origDim];
         for (int idx : unstable) if (idx >= 0 && idx < origDim) mask[idx] = true;
 
         DriftActionSummary summary = new DriftActionSummary(ensemble.length);
-        for (int li = 0; li < ensemble.length; li++) {
-            int[] sub = ensemble[li].subspace;
-            if (sub.length == 0) { summary.record(li, DriftActionSummary.Action.KEEP, 0, 0, 0); continue; }
-            int overlap = 0;
-            for (int s : sub) if (s >= 0 && s < origDim && mask[s]) overlap++;
-            double frac = overlap / (double) sub.length;
-            if (overlap == 0) {
-                summary.record(li, DriftActionSummary.Action.KEEP, 0, sub.length, 0);
-            } else if (frac < options.tau()) {
-                int[] result = hasScores ? surgicalReplace(sub, scoresOriginal, mask) : surgicalReplaceUniform(sub, mask);
-                int swaps = countDifferences(result, sub);
-                if (swaps == 0) {
-                    summary.record(li, DriftActionSummary.Action.NO_REPLACEMENT, overlap, sub.length, 0);
-                } else {
-                    rebuildSubspace(li, result);
-                    summary.record(li, DriftActionSummary.Action.SURGICAL, overlap, sub.length, swaps);
-                }
-            } else {
-                int[] newSub = sampleSubspace(unstable);
-                rebuildSubspace(li, newSub);
-                resetLearner(li, newSub);
-                summary.record(li, DriftActionSummary.Action.FULL, overlap, sub.length, sub.length);
-            }
-        }
+        for (int li = 0; li < ensemble.length; li++) reactLearner(li, unstable, mask, scores, summary);
         accumulate(summary);
         return summary;
+    }
+
+    /** Chooses and applies KEEP / SURGICAL / FULL for one learner (learners are visited in index order: RNG order). */
+    private void reactLearner(int li, Set<Integer> unstable, boolean[] mask, double[] scores, DriftActionSummary summary) {
+        int[] sub = ensemble[li].subspace;
+        if (sub.length == 0) { summary.record(li, DriftActionSummary.Action.KEEP, 0, 0, 0); return; }
+        int overlap = 0;
+        for (int s : sub) if (s >= 0 && s < origDim && mask[s]) overlap++;
+        if (overlap == 0) {
+            summary.record(li, DriftActionSummary.Action.KEEP, 0, sub.length, 0);
+        } else if (overlap / (double) sub.length < options.tau()) {
+            applySurgical(li, sub, overlap, mask, scores, summary);
+        } else {
+            applyFull(li, sub.length, overlap, unstable, summary);
+        }
+    }
+
+    private void applySurgical(int li, int[] sub, int overlap, boolean[] mask, double[] scores, DriftActionSummary summary) {
+        int[] result = surgicalReplace(sub, scores, mask);
+        int swaps = countDifferences(result, sub);
+        if (swaps == 0) {
+            summary.record(li, DriftActionSummary.Action.NO_REPLACEMENT, overlap, sub.length, 0);
+        } else {
+            rebuildSubspace(li, result);
+            summary.record(li, DriftActionSummary.Action.SURGICAL, overlap, sub.length, swaps);
+        }
+    }
+
+    private void applyFull(int li, int oldSize, int overlap, Set<Integer> avoid, DriftActionSummary summary) {
+        int[] newSub = sampleSubspace(avoid);
+        rebuildSubspace(li, newSub);
+        resetLearner(li, newSub);
+        summary.record(li, DriftActionSummary.Action.FULL, overlap, oldSize, oldSize);
     }
 
     /** Alarm without localised features: refresh the lowest-scored (or random) fraction of learners. */
@@ -131,36 +141,28 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         int n = ensemble.length;
         DriftActionSummary summary = new DriftActionSummary(n);
         int target = Math.max(1, Math.min(n, (int) Math.ceil(n * options.unlocalizedFallbackFraction())));
-        boolean[] refresh;
-        if (scores != null) {
-            double[] subScore = new double[n];
-            Arrays.fill(subScore, Double.POSITIVE_INFINITY);
-            for (int li = 0; li < n; li++) {
-                int[] sub = ensemble[li].subspace;
-                if (sub.length == 0) continue;
-                double s = 0;
-                int c = 0;
-                for (int f : sub) if (f >= 0 && f < origDim && Double.isFinite(scores[f])) { s += scores[f]; c++; }
-                subScore[li] = (c == 0) ? Double.POSITIVE_INFINITY : s / c;
-            }
-            refresh = lowestScored(subScore, target);
-        } else {
-            refresh = uniformlyChosen(n, target);
-        }
+        boolean[] refresh = scores != null ? lowestScored(meanSubspaceScores(scores), target) : uniformlyChosen(n, target);
         for (int li = 0; li < n; li++) {
-            int[] sub = ensemble[li].subspace;
-            if (sub.length == 0 || !refresh[li]) {
-                summary.record(li, DriftActionSummary.Action.KEEP, 0, sub.length, 0);
-                continue;
-            }
-            int[] newSub = sampleSubspace(Set.of());
-            rebuildSubspace(li, newSub);
-            resetLearner(li, newSub);
-            summary.record(li, DriftActionSummary.Action.FULL, 0, sub.length, sub.length);
+            int oldSize = ensemble[li].subspace.length;
+            if (oldSize == 0 || !refresh[li]) summary.record(li, DriftActionSummary.Action.KEEP, 0, oldSize, 0);
+            else applyFull(li, oldSize, 0, Set.of(), summary);
         }
         totalKept += summary.getKeptCount();
         totalFull += summary.getFullCount();
         return summary;
+    }
+
+    /** Mean score of each learner's subspace; +inf (never refreshed first) for empty or unscored ones. */
+    private double[] meanSubspaceScores(double[] scores) {
+        double[] subScore = new double[ensemble.length];
+        Arrays.fill(subScore, Double.POSITIVE_INFINITY);
+        for (int li = 0; li < ensemble.length; li++) {
+            double s = 0;
+            int c = 0;
+            for (int f : ensemble[li].subspace) if (f >= 0 && f < origDim && Double.isFinite(scores[f])) { s += scores[f]; c++; }
+            if (c > 0) subScore[li] = s / c;
+        }
+        return subScore;
     }
 
     private void accumulate(DriftActionSummary s) {
@@ -200,48 +202,27 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
     }
 
     /**
-     * Swaps drifting positions (weakest first) for the best non-drifting candidates; stops at the
-     * first candidate that is not an acceptable replacement.
+     * Swaps drifting positions for non-drifting candidates of the same attribute type (the tree is
+     * kept). With scores: weakest position first, best candidate first, and a swap only if
+     * acceptable (candidates are sorted, so the first refusal ends that position's search).
+     * Without scores (null): random candidates and positions.
      */
     private int[] surgicalReplace(int[] currentSub, double[] scores, boolean[] driftingMask) {
         int[] cand = replacementCandidates(currentSub, driftingMask);
         if (cand.length == 0) return currentSub.clone();
-        sortIndicesByScoreDesc(cand, scores);
-        int[] sortedPos = driftingPositions(currentSub, driftingMask);
-        sortPositionsByCurrentScoreAsc(sortedPos, currentSub, scores);
+        if (scores != null) sortIndicesByScoreDesc(cand, scores); else shuffle(cand);
+        int[] positions = driftingPositions(currentSub, driftingMask);
+        if (scores != null) sortPositionsByCurrentScoreAsc(positions, currentSub, scores); else shuffle(positions);
 
-        // Each position takes the best unused candidate of its own attribute type (the tree is kept);
-        // with a single type this is the old greedy pairing that stops at the first unacceptable one.
         int[] result = currentSub.clone();
         boolean[] used = new boolean[cand.length];
-        for (int pos : sortedPos) {
+        for (int pos : positions) {
             for (int ci = 0; ci < cand.length; ci++) {
                 if (used[ci] || !space.sameType(cand[ci], result[pos])) continue;
-                if (acceptableReplacement(scores[cand[ci]], scores[result[pos]])) {
+                if (scores == null || acceptableReplacement(scores[cand[ci]], scores[result[pos]])) {
                     result[pos] = cand[ci];
                     used[ci] = true;
                 }
-                break;   // candidates are sorted: a weaker one cannot be acceptable either
-            }
-        }
-        return result;
-    }
-
-    /** Without scores: swaps drifting positions for random non-drifting features. */
-    private int[] surgicalReplaceUniform(int[] currentSub, boolean[] driftingMask) {
-        int[] cand = replacementCandidates(currentSub, driftingMask);
-        if (cand.length == 0) return currentSub.clone();
-        shuffle(cand);
-        int[] sortedPos = driftingPositions(currentSub, driftingMask);
-        shuffle(sortedPos);
-
-        int[] result = currentSub.clone();
-        boolean[] used = new boolean[cand.length];
-        for (int pos : sortedPos) {
-            for (int ci = 0; ci < cand.length; ci++) {
-                if (used[ci] || !space.sameType(cand[ci], result[pos])) continue;
-                result[pos] = cand[ci];
-                used[ci] = true;
                 break;
             }
         }
@@ -283,8 +264,14 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         if (importance == null || options.correctionAlpha() <= 0.0) return base;
         double[] impOrig = importance.getImportance();
         if (impOrig == null || !isAllFinite(impOrig) || !hasAnyPositive(impOrig)) return base;
+        double[] topK = topKVote(votes, impOrig);
+        if (topK == null) return base;
+        double[] blended = blend(base, topK, options.correctionAlpha());
+        return blended != null ? blended : base;
+    }
 
-        // Component C: rank learners by mean subspace importance, rank-weighted vote of the top K.
+    /** Component C: rank-weighted vote of the top-K learners by mean subspace importance; null if degenerate. */
+    private double[] topKVote(double[][] votes, double[] impOrig) {
         int n = ensemble.length;
         double[] raw = new double[n];
         int positive = 0;
@@ -297,7 +284,7 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
             raw[li] = (c == 0) ? 0.0 : w / c;
             if (raw[li] > 0.0) positive++;
         }
-        if (positive == 0) return base;
+        if (positive == 0) return null;
         Integer[] order = new Integer[n];
         for (int i = 0; i < n; i++) order[i] = i;
         Arrays.sort(order, (a, b) -> Double.compare(raw[b], raw[a]));
@@ -317,24 +304,26 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
             wSum += w;
             used++;
         }
-        if (used == 0 || !(wSum > 0.0)) return base;
+        if (used == 0 || !(wSum > 0.0)) return null;
         double aggSum = 0;
         for (int i = 0; i < numClasses; i++) { agg[i] /= wSum; aggSum += agg[i]; }
-        if (!(aggSum > 0.0)) return base;
+        if (!(aggSum > 0.0)) return null;
         for (int i = 0; i < numClasses; i++) agg[i] /= aggSum;
+        return agg;
+    }
 
-        // Blend with the plain vote.
+    /** (1 - alpha) * normalised plain vote + alpha * top-K vote, renormalised; null if degenerate. */
+    private double[] blend(double[] base, double[] topK, double alpha) {
         double baseSum = 0;
         for (double v : base) baseSum += v;
-        if (!(baseSum > 0.0)) return base;
-        double[] baseNorm = new double[numClasses];
-        for (int i = 0; i < numClasses; i++) baseNorm[i] = base[i] / baseSum;
-
-        double alpha = options.correctionAlpha();
+        if (!(baseSum > 0.0)) return null;
         double[] blended = new double[numClasses];
         double bsum = 0;
-        for (int i = 0; i < numClasses; i++) { blended[i] = (1 - alpha) * baseNorm[i] + alpha * agg[i]; bsum += blended[i]; }
-        if (!(bsum > 0.0) || !isAllFinite(blended)) return base;
+        for (int i = 0; i < numClasses; i++) {
+            blended[i] = (1 - alpha) * (base[i] / baseSum) + alpha * topK[i];
+            bsum += blended[i];
+        }
+        if (!(bsum > 0.0) || !isAllFinite(blended)) return null;
         for (int i = 0; i < numClasses; i++) blended[i] /= bsum;
         return blended;
     }
