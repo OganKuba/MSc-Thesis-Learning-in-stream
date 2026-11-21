@@ -15,7 +15,7 @@ import pandas as pd
 from scipy import stats as sps
 
 from .. import config, loaders
-from ..common import latex
+from ..common import aggregate, latex
 
 # Lower is better for these metrics; everything else is higher-is-better.
 LOWER_IS_BETTER = {"recovery_max_drop", "detection_delay"}
@@ -47,7 +47,8 @@ def _runs_raw() -> pd.DataFrame | None:
 def per_run_metrics(block: str, data: dict) -> pd.DataFrame:
     """One row per (dataset, variant, seed) with kappa, kappa_temporal and recovery_max_drop.
 
-    kappa comes from runs_raw.csv; kappa_temporal is the mean windowed temporal kappa and
+    kappa (mean windowed kappa over the run's full windows) comes from runs_raw.csv;
+    kappa_temporal is the mean windowed temporal kappa over the same windows and
     recovery_max_drop the mean max accuracy drop over all post-alarm episodes of the run, the same
     definitions the runner uses for its summaries and stat_tests.
     """
@@ -59,7 +60,7 @@ def per_run_metrics(block: str, data: dict) -> pd.DataFrame:
     out = raw[keys + ["kappa"]].copy()
     windows = data.get("windows")
     if windows is not None and "kappa_temporal" in windows.columns:
-        kt = windows.groupby(keys, as_index=False).kappa_temporal.mean()
+        kt = aggregate.full_windows(windows).groupby(keys, as_index=False).kappa_temporal.mean()
         out = out.merge(kt, on=keys, how="left")
     recovery = data.get("recovery_time")
     if recovery is not None and "max_drop" in recovery.columns:

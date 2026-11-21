@@ -320,7 +320,7 @@ final class RunWorker {
         }
         return new RunResult(wi.block().id, wi.ds().name, wi.v().name, wi.v().model,
                 wi.v().selector, wi.v().detector, wi.seed(), n,
-                snap.accuracyWindow(), snap.kappa(), snap.kappaCumulative(),
+                recorder.meanWindowedAccuracy(), recorder.meanWindowedKappa(), snap.kappaCumulative(),
                 snap.accuracyOverall(), snap.kappaTemporal(),
                 snap.driftCount(),
                 snap.ramHoursGB(), snap.peakMB(), thr, stepThr, wall,

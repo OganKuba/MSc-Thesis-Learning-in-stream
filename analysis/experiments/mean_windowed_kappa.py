@@ -4,7 +4,7 @@ from __future__ import annotations
 import pandas as pd
 
 from .. import config
-from ..common import latex
+from ..common import aggregate, latex
 
 # The four streams shown in the E1 timeseries figures.
 DATASETS = ["SEA", "Hyperplane", "YahooFinance", "NHTS"]
@@ -21,7 +21,7 @@ def run():
     if not path.exists():
         print(f"  [mean-windowed-kappa] missing {path}, skipping")
         return
-    df = pd.read_csv(path)
+    df = aggregate.full_windows(pd.read_csv(path))
     # Run-level mean per seed, then mean/std across seeds.
     per_seed = df.groupby(["dataset", "variant", "seed"])["kappa"].mean().reset_index()
     agg = per_seed.groupby(["dataset", "variant"])["kappa"].agg(["mean", "std"]).reset_index()

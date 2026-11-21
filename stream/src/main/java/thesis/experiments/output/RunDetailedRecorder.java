@@ -514,12 +514,31 @@ public final class RunDetailedRecorder {
         return c;
     }
 
-    public double meanWindowedTemporalKappa() {
-        if (windows.isEmpty()) return Double.NaN;
-        double s = 0.0;
-        int n = 0;
-        for (WindowRow w : windows) if (Double.isFinite(w.kappaTemporal)) { s += w.kappaTemporal; n++; }
-        return n == 0 ? Double.NaN : s / n;
+    /** Mean windowed accuracy over the run (see {@link #meanOverWindows}). */
+    public double meanWindowedAccuracy() { return meanOverWindows(w -> w.accuracy); }
+
+    /** Mean windowed kappa over the run (see {@link #meanOverWindows}). */
+    public double meanWindowedKappa() { return meanOverWindows(w -> w.kappa); }
+
+    /** Mean windowed temporal kappa over the run (see {@link #meanOverWindows}). */
+    public double meanWindowedTemporalKappa() { return meanOverWindows(w -> w.kappaTemporal); }
+
+    /**
+     * Mean of a windowed metric over the run's full windows (windowSize rows each, so no row is
+     * counted twice). The last, shorter window is left out: its value covers the last windowSize
+     * rows, half of them already in the previous window. A run without a full window uses all.
+     */
+    private double meanOverWindows(java.util.function.ToDoubleFunction<WindowRow> metric) {
+        double s = 0.0, sAll = 0.0;
+        int n = 0, nAll = 0;
+        for (WindowRow w : windows) {
+            double v = metric.applyAsDouble(w);
+            if (!Double.isFinite(v)) continue;
+            sAll += v; nAll++;
+            if (w.endInstance - w.startInstance + 1 >= windowSize) { s += v; n++; }
+        }
+        if (n > 0) return s / n;
+        return nAll == 0 ? Double.NaN : sAll / nAll;
     }
 
     public double averageStabilityRatio() {

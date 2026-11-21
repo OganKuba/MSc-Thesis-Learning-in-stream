@@ -19,6 +19,21 @@ ACTION_LABEL = {
 ALARM_USEFUL_DELTA = 0.01
 
 
+def full_windows(windows: pd.DataFrame) -> pd.DataFrame:
+    """Rows of windows.csv that span a full window (the run's longest window length).
+
+    The last window of a run is usually shorter, but its metrics cover the last window_size
+    rows, half of them already in the previous window; the runner leaves it out of its run
+    means too (RunDetailedRecorder.meanOverWindows).
+    """
+    if windows is None or windows.empty or "start_instance" not in windows.columns:
+        return windows
+    keys = [k for k in ["block", "dataset", "variant", "seed"] if k in windows.columns]
+    length = windows.end_instance - windows.start_instance + 1
+    longest = length.groupby([windows[k] for k in keys]).transform("max")
+    return windows[length >= longest]
+
+
 def ramh_per_100k(df: pd.DataFrame) -> pd.Series:
     """RAM-Hours normalised to a 100k-instance stream, in RAMH_SCALE units."""
     instances = pd.to_numeric(df["instances_mean"], errors="coerce")
