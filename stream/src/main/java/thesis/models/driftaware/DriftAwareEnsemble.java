@@ -170,9 +170,7 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         if (importance != null) {
             double[] w = sharpenAndBlend(importance.getImportance(),
                     params.subspace().importancePower(), params.subspace().samplingBeta());
-            int[] s = WeightedSubspaceSampler.sample(w, effective, rng, exclude);
-            Arrays.sort(s);
-            return s;
+            return WeightedSubspaceSampler.sample(w, effective, rng, exclude);   // ascending
         }
         return uniformSubspace(effective, exclude);
     }

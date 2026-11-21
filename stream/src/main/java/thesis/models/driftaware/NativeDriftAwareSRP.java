@@ -84,14 +84,9 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         if (driftListener != null) driftListener.accept(new DriftEvent(instanceCounter, drifting, s));
     }
 
-    /** Importance if it has a positive entry, else the IG scores, else null (uniform actions). */
+    /** Current importance (always sums to 1), or null without importance (uniform actions). */
     private double[] resolveScores() {
-        if (importance == null) return null;
-        double[] imp = importance.getImportance();
-        if (imp != null && imp.length == origDim && hasAnyPositive(imp)) return imp;
-        double[] mi = importance.getMIScores();
-        if (mi != null && mi.length == origDim && hasAnyPositive(mi)) return mi;
-        return null;
+        return importance == null ? null : importance.getImportance();
     }
 
     /**

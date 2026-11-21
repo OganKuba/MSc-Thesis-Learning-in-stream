@@ -14,7 +14,6 @@ public class ImportanceSamplerSmokeTest {
         System.out.println("=== ImportanceSamplerSmokeTest ===");
         testFeatureImportanceUniformByDefault();
         testFeatureImportanceUpdateAndNormalize();
-        testFeatureImportanceBoostNormalizes();
         testFeatureImportanceDegenerateFallback();
         testFeatureImportanceStabilityIsOneMinusKs();
         testWeightedSamplerNoReplacement();
@@ -48,24 +47,13 @@ public class ImportanceSamplerSmokeTest {
                 Math.abs(sum - 1.0) < 1e-9 && monotone);
     }
 
-    private static void testFeatureImportanceBoostNormalizes() {
-        FeatureImportance imp = new FeatureImportance(4);
-        imp.boost(Set.of(2), 5.0);
-        double[] v = imp.getImportance();
-        double sum = 0.0; for (double x : v) sum += x;
-        boolean ok = Math.abs(sum - 1.0) < 1e-9 && v[2] > v[0];
-        report("FeatureImportance.boost increases target and re-normalizes", ok);
-    }
-
     private static void testFeatureImportanceDegenerateFallback() {
         FeatureImportance imp = new FeatureImportance(3);
         imp.update(new double[]{0.0, 0.0, 0.0}, new double[]{1e30, 1e30, 1e30});
         double[] v = imp.getImportance();
         double sum = 0.0; for (double x : v) sum += x;
-        report("FeatureImportance degenerate input → uniform fallback (fallbacks="
-                        + imp.getDegenerateUniformFallbacks() + ")",
-                Math.abs(sum - 1.0) < 1e-9
-                        && imp.getDegenerateUniformFallbacks() >= 0);
+        report("FeatureImportance degenerate input → uniform fallback (got " + Arrays.toString(v) + ")",
+                Math.abs(sum - 1.0) < 1e-9 && Math.abs(v[0] - 1.0 / 3) < 1e-9);
     }
 
     private static void testFeatureImportanceStabilityIsOneMinusKs() {

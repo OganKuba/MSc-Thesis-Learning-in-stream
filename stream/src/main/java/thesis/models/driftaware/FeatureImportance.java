@@ -3,7 +3,6 @@ package thesis.models.driftaware;
 import lombok.Getter;
 
 import java.util.Arrays;
-import java.util.Set;
 
 /**
  * Feature importance = w1 * normalised IG + w2 * normalised KS stability, summing to 1, where
@@ -17,9 +16,7 @@ public class FeatureImportance {
     private final double w1;
     private final double w2;
 
-    private double[] miScores;
     private double[] importance;
-    @Getter private long degenerateUniformFallbacks;
 
     public FeatureImportance(int numFeatures) { this(numFeatures, 0.7, 0.3); }
 
@@ -30,7 +27,6 @@ public class FeatureImportance {
         this.numFeatures = numFeatures;
         this.w1 = w1;
         this.w2 = w2;
-        this.miScores = new double[numFeatures];
         this.importance = new double[numFeatures];
         Arrays.fill(this.importance, 1.0 / numFeatures);
     }
@@ -69,34 +65,13 @@ public class FeatureImportance {
         }
         if (sumImp <= 0.0 || !Double.isFinite(sumImp)) {
             Arrays.fill(imp, 1.0 / numFeatures);
-            degenerateUniformFallbacks++;
         } else {
             for (int i = 0; i < numFeatures; i++) imp[i] /= sumImp;
         }
-        this.miScores = miScores.clone();
         this.importance = imp;
     }
 
-    /** Multiplies the importance of the given features by {@code factor} and renormalises. */
-    public void boost(Set<Integer> features, double factor) {
-        if (features == null || features.isEmpty()) return;
-        if (!(factor > 0.0) || !Double.isFinite(factor))
-            throw new IllegalArgumentException("factor must be > 0");
-        double sum = 0.0;
-        for (int i = 0; i < numFeatures; i++) {
-            if (features.contains(i)) importance[i] *= factor;
-            sum += importance[i];
-        }
-        if (sum <= 0.0 || !Double.isFinite(sum)) {
-            Arrays.fill(importance, 1.0 / numFeatures);
-            degenerateUniformFallbacks++;
-            return;
-        }
-        for (int i = 0; i < numFeatures; i++) importance[i] /= sum;
-    }
-
     public double[] getImportance() { return importance.clone(); }
-    public double[] getMIScores()   { return miScores.clone(); }
 
     /** Divides by the maximum (negatives become 0); all zeros if the maximum is not positive. */
     private static double[] maxNormalize(double[] x) {
