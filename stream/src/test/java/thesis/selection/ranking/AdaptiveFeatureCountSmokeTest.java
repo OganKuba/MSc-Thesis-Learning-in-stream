@@ -69,6 +69,20 @@ public class AdaptiveFeatureCountSmokeTest {
         System.out.println((nanOk ? "SMOKE PASS" : "SMOKE FAIL") + ": untested features (bh=" + Arrays.toString(bh)
                 + ", hysteresis=" + Arrays.toString(keep) + ", p below minSamples=" + low + ")");
         if (!nanOk) System.exit(1);
+
+        // Sparse rows are merged with neighbours until each holds >= 5 x classes (10 here): the
+        // 8-row table with four rows of 3 equals the 5-row table with those four rows summed.
+        int[][] sparse = {{25, 5}, {1, 2}, {2, 1}, {1, 2}, {2, 1}, {10, 20}, {15, 15}, {5, 25}};
+        int[] sparseTot = new int[8];
+        for (int b = 0; b < 8; b++) sparseTot[b] = sparse[b][0] + sparse[b][1];
+        int[][] merged = {{25, 5}, {6, 6}, {10, 20}, {15, 15}, {5, 25}};
+        int[] mergedTot = {30, 12, 30, 30, 30};
+        double pSparse = AdaptiveFeatureCount.gTestPValue(sparseTot, sparse, 8, 1);
+        double pMerged = AdaptiveFeatureCount.gTestPValue(mergedTot, merged, 5, 1);
+        boolean mergeOk = Math.abs(pSparse - pMerged) < 1e-15;
+        System.out.println((mergeOk ? "SMOKE PASS" : "SMOKE FAIL") + ": sparse rows merged (p=" + pSparse
+                + " vs " + pMerged + ")");
+        if (!mergeOk) System.exit(1);
     }
 
     private static boolean contains(int[] a, int v) {

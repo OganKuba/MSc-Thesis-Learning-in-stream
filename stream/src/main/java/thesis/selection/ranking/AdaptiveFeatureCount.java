@@ -83,7 +83,8 @@ public final class AdaptiveFeatureCount {
 
     /**
      * Williams-corrected G-test p-value of feature-vs-class independence on label-free equal-width
-     * bins merged into at most {@code targetBins} groups; NaN (not tested) below {@code minSamples}.
+     * bins merged into at most {@code targetBins} groups, neighbouring groups then merged until each
+     * row has at least 5 x (number of classes) rows; NaN (not tested) below {@code minSamples}.
      */
     public static double gTestPValue(int[] binTotals, int[][] binClass, int targetBins, int minSamples) {
         int b1 = binTotals.length;
@@ -102,6 +103,36 @@ public final class AdaptiveFeatureCount {
             n += binTotals[i];
         }
         if (n < minSamples) return Double.NaN;
+
+        // 1b. Merge neighbouring groups (still label-free) until every row holds at least 5 per
+        // class column: on short windows sparse rows make the Williams-corrected G far too
+        // conservative (e.g. 200 rows, 10 classes).
+        int minRow = 5 * nClasses;
+        long[] mTot = new long[groups];
+        long[][] mCell = new long[groups][nClasses];
+        int rows = 0;
+        long accTot = 0;
+        long[] acc = new long[nClasses];
+        for (int g = 0; g < groups; g++) {
+            if (rowTot[g] == 0) continue;
+            accTot += rowTot[g];
+            for (int c = 0; c < nClasses; c++) acc[c] += cell[g][c];
+            if (accTot >= minRow) {
+                mTot[rows] = accTot;
+                System.arraycopy(acc, 0, mCell[rows], 0, nClasses);
+                rows++;
+                accTot = 0;
+                acc = new long[nClasses];
+            }
+        }
+        if (accTot > 0) {   // a short tail joins the last row (or is the only row)
+            int r = rows > 0 ? rows - 1 : rows++;
+            mTot[r] += accTot;
+            for (int c = 0; c < nClasses; c++) mCell[r][c] += acc[c];
+        }
+        groups = rows;
+        rowTot = mTot;
+        cell = mCell;
 
         // 2. Degrees of freedom from the occupied rows and columns only.
         long[] colTot = new long[nClasses];
