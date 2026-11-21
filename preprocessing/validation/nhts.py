@@ -38,7 +38,7 @@ def _mode_map_checks(report: Report) -> None:
 def run(report: Report, paths: Paths) -> None:
     _mode_map_checks(report)
     feats = pd.read_csv(paths("NHTS_FEATURES"), low_memory=False)
-    n_features = len(hf.OUTPUT_COLS) - 2  # minus edition_boundary and the target
+    n_features = len(hf.OUTPUT_COLS) - len(hf.NOT_IN_ARFF) - 1  # minus the target
     check_arff(report, DATASET, paths("NHTS_ARFF"), n_features, "mode_target", CLASSES, expected_rows=len(feats))
 
     edition = feats["edition_boundary"].cumsum().map(dict(enumerate(config.NHTS_EDITIONS)))

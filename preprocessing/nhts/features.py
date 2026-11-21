@@ -41,6 +41,12 @@ _NUMERIC_FEATURES = [
     "hh_workers", "avg_speed", "urban_x_vehicles",
 ]
 _CATEGORICAL_FEATURES = ["trip_purpose", "age_group", "worker", "driver", "education", "urban_rural"]
+# Written as NOMINAL attributes in the ARFF (category codes, not quantities).
+NOMINAL_FEATURES = _CATEGORICAL_FEATURES
+# Kept in the features CSV (validation uses the speed) but not in the ARFF: trip_duration and
+# avg_speed are outcomes of the chosen mode (the target), and edition_boundary only marks editions.
+NOT_IN_ARFF = ["edition_boundary", "trip_duration", "avg_speed"]
+_MAX_SPEED_MPH = 150
 
 OUTPUT_COLS = [
     "trip_distance", "trip_duration", "num_persons", "trip_purpose",
@@ -110,7 +116,7 @@ def _add_household_features(df):
 def _add_avg_speed(df):
     # Undefined (NaN, imputed later) when distance or duration is missing or duration is 0.
     duration_h = df["trip_duration"].where(df["trip_duration"] > 0) / 60.0
-    df["avg_speed"] = df["trip_distance"] / duration_h
+    df["avg_speed"] = (df["trip_distance"] / duration_h).clip(0, _MAX_SPEED_MPH)
     return df
 
 
