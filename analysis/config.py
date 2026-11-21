@@ -23,7 +23,6 @@ SUMMARY_FILES = {
     "E5": "E5_detectors.csv",
 }
 MASTER_SUMMARY_FILE = RESULTS_DIR / "master_summary.csv"
-STAT_TESTS_SUBDIR = "stat_tests"
 
 ARFF_FILES = {
     "NYCTaxi": ROOT / "preprocessing" / "nyc_taxi" / "data" / "arff" / "nyc_taxi.arff",
@@ -173,16 +172,7 @@ FAMILIES_BY_BLOCK = {
     "E5": {m: [f"{m}+{d}" for d in DETECTORS] for m in E5_MODELS},
 }
 
-# Metrics with pre-computed files in <block>/stat_tests/.
-STAT_METRICS = [
-    "accuracy",
-    "kappa",
-    "kappa_temporal",
-    "recovery_time",
-    "recovery_max_drop",
-    "ram_hours_gb",
-]
-RANK_TABLE_METRICS = ["kappa"]
+# Metrics with a Nemenyi CD diagram per model family (tables.cd).
 CD_DIAGRAM_METRICS = ["kappa", "recovery_max_drop"]
 
 # RAM-Hours are reported in units of 1e-6 GB-h.

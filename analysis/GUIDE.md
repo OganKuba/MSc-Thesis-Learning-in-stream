@@ -1,8 +1,8 @@
 # Analysis: przewodnik po kodzie
 
 Ta część czyta CSV wygenerowane przez `stream/` i robi z nich **tabele LaTeX** i **wykresy PDF** do pracy.
-Niczego nie liczy od nowa na danych: statystyki (Friedman, Nemenyi, Wilcoxon) przychodzą
-gotowe z Javy (`stat_tests/`). Python je tylko formatuje i rysuje.
+Testy statystyczne liczy tutaj (`tables/hypothesis.py`: Wilcoxon + Holm dla hipotez, Friedman w
+rodzinach modeli; `tables/cd.py`: diagramy CD z Nemenyim po istotnym Friedmanie). Java nie liczy już testów.
 
 ```
 stream/results/E1..E5/*.csv  ─┐
@@ -56,13 +56,13 @@ Krótkie nazwy tabel w kolumnie „Tabele” rozwijają się do `tab_<blok>_<naz
 - **Filtry:**
   - `SATURATED_DATASETS_BY_BLOCK`: zbiory, na których wszystkie metody mają ~100%, są pomijane w części tabel;
   - `PER_DATASET_FIGURES`: które wykresy per zbiór danych powstają.
-- **Testy:** `STAT_METRICS`, `RANK_TABLE_METRICS`, `CD_DIAGRAM_METRICS`.
+- **Testy:** `FAMILIES_BY_BLOCK` (rodziny modeli), `CD_DIAGRAM_METRICS`.
 - **Styl:** `PALETTE`, `PLOT_RC`, skala RAM-Hours (`RAMH_SCALE` = 1e-6 GB·h).
 
 👉 **Sprawdź z pracą:** pozycje dryfów, listę „nasyconych” zbiorów i to, że jednostka RAM-Hours zgadza się z podpisami.
 
 ### 3. `loaders.py` (wczytywanie)
-- `load_block(block)` zwraca słownik `{summary, windows, drift_alarms, feature_selections, feature_importance, recovery_time, adaptation_events, stat_tests}`.
+- `load_block(block)` zwraca słownik `{summary, windows, drift_alarms, feature_selections, feature_importance, recovery_time, alarm_recovery, adaptation_events}`.
 - `load_master_summary()` wczytuje `master_summary.csv`.
 - `parse_pipe` / `parse_pipe_int` rozbijają listy zapisane w CSV jako `a|b|c`.
 - Brakujący lub pusty plik daje ostrzeżenie i `None`, a nie błąd.

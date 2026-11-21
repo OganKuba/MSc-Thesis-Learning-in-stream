@@ -51,7 +51,7 @@ def per_run_metrics(block: str, data: dict) -> pd.DataFrame:
     kappa_temporal is the mean windowed temporal kappa over the same windows and
     recovery_max_drop the mean max accuracy drop over the stream's known drifts (NaN for streams
     without known drift points), the same
-    definitions the runner uses for its summaries and stat_tests.
+    definitions the runner uses for its summaries.
     """
     keys = ["dataset", "variant", "seed"]
     raw = _runs_raw()

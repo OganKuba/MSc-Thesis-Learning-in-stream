@@ -10,7 +10,7 @@ import numpy as np
 from .. import config, loaders
 from ..common import figures, latex, ordering
 from ..plots import adaptation, alarms, bars, timeseries
-from ..tables import detection, hypothesis, metrics, stats
+from ..tables import detection, hypothesis, metrics, cd
 from ..tables.hypothesis import Test
 
 BLOCK = "E5"
@@ -88,6 +88,7 @@ def hypothesis_tests(data: dict, det: pd.DataFrame):
                        r"with known drift positions: SEA-HiDyn and STAGGER-HiDyn for tests 1--6, "
                        r"SEA-Grad for tests 7--12."))
     hypothesis.write_friedman_tables(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
+    cd.write_cd_diagrams(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
 
 
 def metric_tables(summary: pd.DataFrame):
@@ -185,4 +186,3 @@ def run():
     bars.plot_recovery(BLOCK, data["recovery_time"])
     adaptation.plot_adaptation_stacked(BLOCK, data["adaptation_events"])
     adaptation.plot_adaptation_timeline(BLOCK, data["adaptation_events"])
-    stats.write_stat_tables(BLOCK, data["stat_tests"])

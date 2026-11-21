@@ -7,7 +7,7 @@ import pandas as pd
 from .. import config, loaders
 from ..common import aggregate, latex, ordering
 from ..plots import alarms, bars, importance, timeseries
-from ..tables import hypothesis, metrics, stats
+from ..tables import hypothesis, metrics, cd
 from ..tables.hypothesis import Test
 
 BLOCK = "E1"
@@ -32,6 +32,7 @@ def hypothesis_tests(data: dict):
         caption_extra=(r"Tests 13--15 compare each learner with S1 against the same learner "
                        r"without selection (A = with S1). $\kappa_T$ is descriptive context."))
     hypothesis.write_friedman_tables(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
+    cd.write_cd_diagrams(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
 
 
 def metric_tables(summary: pd.DataFrame):
@@ -127,4 +128,3 @@ def run():
     recovery_table(data["recovery_time"])
     importance.plot_importance_heatmap(BLOCK, data["feature_importance"])
     hypothesis_tests(data)
-    stats.write_stat_tables(BLOCK, data["stat_tests"])

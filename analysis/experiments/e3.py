@@ -9,7 +9,7 @@ import seaborn as sns
 from .. import config, loaders
 from ..common import figures, latex, ordering
 from ..plots import adaptation, alarms, bars, importance, timeseries
-from ..tables import hypothesis, metrics, stats
+from ..tables import hypothesis, metrics, cd
 from ..tables.hypothesis import Test
 
 BLOCK = "E3"
@@ -42,6 +42,7 @@ def hypothesis_tests(data: dict):
         caption_extra=(r"W/T/L syn and real split the datasets for RQ5 (descriptive, no extra "
                        r"$p$-values)."))
     hypothesis.write_friedman_tables(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
+    cd.write_cd_diagrams(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
 
 
 def plot_ablation_bar(summary: pd.DataFrame):
@@ -197,4 +198,3 @@ def run():
     bars.plot_recovery(BLOCK, data["recovery_time"])
     alarms.plot_alarm_counts(BLOCK, data["drift_alarms"])
     hypothesis_tests(data)
-    stats.write_stat_tables(BLOCK, data["stat_tests"])

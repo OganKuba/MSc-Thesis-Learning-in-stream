@@ -53,7 +53,7 @@ _PER_BLOCK_FILES = {
 
 
 def load_block(block: str) -> dict:
-    """Summary, per-run CSVs and stat tests of one block."""
+    """Summary and per-run CSVs of one block."""
     if block not in config.BLOCK_DIRS:
         raise ValueError(f"unknown block: {block}")
 
@@ -61,32 +61,11 @@ def load_block(block: str) -> dict:
     data = {"summary": _safe_read(base / config.SUMMARY_FILES[block])}
     for key, fname in _PER_BLOCK_FILES.items():
         data[key] = _safe_read(base / fname)
-    data["stat_tests"] = load_stat_tests(block)
     return data
 
 
 def load_master_summary() -> pd.DataFrame | None:
     return _safe_read(config.MASTER_SUMMARY_FILE)
-
-
-def load_stat_tests(block: str) -> dict:
-    """Friedman/Nemenyi/Wilcoxon tables plus per-metric ranks and CD diagram paths."""
-    base = config.BLOCK_DIRS[block] / config.STAT_TESTS_SUBDIR
-    if not base.exists():
-        warnings.warn(f"missing stat_tests dir: {base}")
-        return {}
-    return {
-        "friedman": _safe_read(base / "friedman.csv"),
-        "nemenyi": _safe_read(base / "nemenyi.csv"),
-        "wilcoxon": _safe_read(base / "wilcoxon.csv"),
-        "per_metric": {
-            metric: {
-                "avg_ranks": _safe_read(base / f"avg_ranks_{metric}.csv"),
-                "cd_diagram_svg": base / f"cd_diagram_{metric}.svg",
-            }
-            for metric in config.STAT_METRICS
-        },
-    }
 
 
 def data_inventory():

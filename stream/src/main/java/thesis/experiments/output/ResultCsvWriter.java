@@ -18,7 +18,10 @@ import java.util.Map;
 import java.util.StringJoiner;
 import java.util.stream.Stream;
 
-/** Writes runs_raw.csv, summaries, per-block detailed CSVs and statistical tests. */
+/**
+ * Writes runs_raw.csv, summaries and per-block detailed CSVs. Statistical tests are computed by the
+ * Python analysis (analysis/tables/hypothesis.py, cd.py).
+ */
 public final class ResultCsvWriter {
 
     private ResultCsvWriter() {}
@@ -29,7 +32,6 @@ public final class ResultCsvWriter {
         writeRunsRaw(cfg, sorted);
         writeMasterAndBlockSummaries(cfg, sorted);
         writeDetailedPerBlockCsvs(cfg, sorted);
-        writeStatisticalTests(cfg, sorted);
     }
 
     /** One folder per block, named by its id (ids are unique, see ExperimentConfig.validate). */
@@ -38,7 +40,8 @@ public final class ResultCsvWriter {
     }
 
     /**
-     * Deletes the CSVs and stat_tests of the configured blocks before writing, so files of
+     * Deletes the CSVs (and a stat_tests folder left by older versions) of the configured blocks
+     * before writing, so files of
      * variants or datasets that were removed from the config cannot survive. Other blocks' folders
      * are left alone.
      */
@@ -413,29 +416,6 @@ public final class ResultCsvWriter {
                             row.perLearnerOverlap == null ? "" : row.perLearnerOverlap,
                             row.perLearnerSubspace == null ? "" : row.perLearnerSubspace);
                 }
-            }
-        }
-    }
-
-    /** Per-block tests (see BlockStatisticalAnalysis); a failing block is logged and skipped. */
-    private static void writeStatisticalTests(ExperimentConfig cfg, List<RunArtifacts> sorted) throws Exception {
-        Map<String, List<RunArtifacts>> byBlock = new LinkedHashMap<>();
-        for (RunArtifacts ra : sorted) {
-            if (!ra.ok()) continue;
-            byBlock.computeIfAbsent(ra.result().blockId(), k -> new ArrayList<>()).add(ra);
-        }
-        if (byBlock.isEmpty()) {
-            System.err.println("[Unified] no OK runs — skipping statistical analysis.");
-            return;
-        }
-        BlockStatisticalAnalysis analyser = new BlockStatisticalAnalysis(cfg.statisticalAlpha);
-        for (Map.Entry<String, List<RunArtifacts>> e : byBlock.entrySet()) {
-            Path folder = blockFolder(cfg, e.getKey()).resolve("stat_tests");
-            try {
-                analyser.analyseBlock(e.getKey(), e.getValue(), folder);
-                System.out.println("[Unified] stat tests " + e.getKey() + " -> " + folder);
-            } catch (Exception ex) {
-                System.err.println("[Unified] stat tests for " + e.getKey() + " failed: " + ex);
             }
         }
     }

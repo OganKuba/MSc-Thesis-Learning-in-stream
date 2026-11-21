@@ -30,7 +30,6 @@ public final class ExperimentConfig {
     public boolean skipMissingArff = true;
     /** ARFF datasets without max_instances are read to the end. */
     public boolean realDatasetsReadAll = true;
-    public double statisticalAlpha = 0.05;
     /** Run seeds; every block run is repeated once per seed (default 1..5). */
     public List<Integer> seeds = new ArrayList<>();
     public List<Block> blocks = new ArrayList<>();

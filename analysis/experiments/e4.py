@@ -9,7 +9,7 @@ import seaborn as sns
 from .. import config, loaders
 from ..common import aggregate, figures, latex, ordering
 from ..plots import adaptation, alarms, bars, timeseries
-from ..tables import hypothesis, metrics, stats
+from ..tables import hypothesis, metrics, cd
 
 BLOCK = "E4"
 MODELS = {"ARF": "DA-ARF-AB", "SRP": "DA-SRP-AB"}
@@ -220,4 +220,4 @@ def run():
     adaptation.plot_adaptation_timeline(BLOCK, events)
     # Appendix: rankings within each model family and the all-pairs tables.
     hypothesis.write_friedman_tables(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
-    stats.write_stat_tables(BLOCK, data["stat_tests"])
+    cd.write_cd_diagrams(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])

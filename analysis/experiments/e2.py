@@ -11,7 +11,7 @@ import seaborn as sns
 from .. import config, loaders
 from ..common import figures, latex, ordering
 from ..plots import alarms, bars, importance, timeseries
-from ..tables import hypothesis, metrics, stats
+from ..tables import hypothesis, metrics, cd
 from ..tables.hypothesis import Test
 
 BLOCK = "E2"
@@ -35,6 +35,7 @@ def hypothesis_tests(data: dict):
         caption_extra=(r"H3 predicts S4 $>$ S2 on local drift (FeatureDrift, LED) and no "
                        r"difference on global drift (SEA, Hyperplane, RandomRBF)."))
     hypothesis.write_friedman_tables(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
+    cd.write_cd_diagrams(BLOCK, per_run, config.FAMILIES_BY_BLOCK[BLOCK])
 
 
 def metric_tables(summary: pd.DataFrame):
@@ -227,4 +228,3 @@ def run():
     timeseries.plot_kappa_timeseries(BLOCK, data["windows"], top_n=6)
     bars.plot_recovery(BLOCK, data["recovery_time"])
     hypothesis_tests(data)
-    stats.write_stat_tables(BLOCK, data["stat_tests"])
