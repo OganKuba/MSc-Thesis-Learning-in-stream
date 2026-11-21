@@ -99,19 +99,16 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
     /**
      * As in MOA ARF/SRP: every warning starts a new background learner (replacing an older one)
      * and a fresh warning detector; drift promotes the background learner, or resets the learner
-     * if there is none.
+     * if there is none. Warning and drift count only a rise of the error, as MOA's
+     * ADWINChangeDetector does.
      */
     private void handleIntrinsicDrift(int idx, int err) {
         Member m = ensemble[idx];
-        if (m.warning != null) {
-            m.warning.setInput(err);
-            if (m.warning.getChange()) {
-                m.background = newMember(Set.of());
-                m.warning = newWarningDetector();
-            }
+        if (m.warning != null && errorRose(m.warning, err)) {
+            m.background = newMember(Set.of());
+            m.warning = newWarningDetector();
         }
-        m.drift.setInput(err);
-        if (!m.drift.getChange()) return;
+        if (!errorRose(m.drift, err)) return;
         if (m.background != null) {
             Member promoted = m.background;
             promoted.drift = new ADWIN(params.tree().driftDelta());
@@ -123,6 +120,12 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
             ensemble[idx] = newMember(Set.of());
             intrinsicFullResetCount++;
         }
+    }
+
+    /** Feeds one error to ADWIN; true if it cut its window and the estimated error went up. */
+    private static boolean errorRose(ADWIN adwin, int err) {
+        double before = adwin.getEstimation();
+        return adwin.setInput(err) && adwin.getEstimation() > before;
     }
 
     protected void buildEnsemble() {
