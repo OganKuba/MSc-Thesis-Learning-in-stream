@@ -148,7 +148,7 @@ public final class ComponentFactory {
                         v.importancePower, v.samplingBeta),
                 new DriftAwareParams.TreeParams(50, 0.01, true, 1e-4, 1e-5));
         NativeDriftAwareSRP.Options o = new NativeDriftAwareSRP.Options(v.tau,
-                useTopK ? v.correctionAlpha : 0.0, v.maxBlendAlpha, v.unlocalizedFallbackFraction);
+                useTopK ? v.correctionAlpha : 0.0, v.unlocalizedFallbackFraction);
         return new NativeDriftAwareSRP(selector, header, header.numClasses(), p, o, seed, importance);
     }
 

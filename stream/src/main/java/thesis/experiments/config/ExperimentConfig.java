@@ -117,7 +117,6 @@ public final class ExperimentConfig {
         public double samplingBeta = 0.7;
         @JsonProperty("topk_fraction") public double topKFraction = 0.5;
         public double correctionAlpha = 0.15;
-        public double maxBlendAlpha = 0.5;
         public double unlocalizedFallbackFraction = 0.20;
         public double unstableImportanceQuantile = 0.50;
         public double surgicalReplacementTolerance = 0.95;

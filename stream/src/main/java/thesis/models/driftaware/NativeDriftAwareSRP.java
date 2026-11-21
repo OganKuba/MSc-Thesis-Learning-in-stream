@@ -23,18 +23,14 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
      * @param tau                         overlap share at which a learner is rebuilt (FULL)
      *                                    instead of repaired (SURGICAL)
      * @param correctionAlpha             weight of the top-K vote in the blend with the plain vote
-     * @param maxBlendAlpha               upper cap on correctionAlpha
      * @param unlocalizedFallbackFraction share of learners refreshed by an alarm with no
      *                                    localized features (0 = do nothing)
      */
-    public record Options(double tau, double correctionAlpha, double maxBlendAlpha,
-                          double unlocalizedFallbackFraction) {
+    public record Options(double tau, double correctionAlpha, double unlocalizedFallbackFraction) {
         public Options {
             if (!(tau > 0.0 && tau <= 1.0)) throw new IllegalArgumentException("tau must be in (0,1]");
             if (!(correctionAlpha >= 0.0 && correctionAlpha <= 1.0))
                 throw new IllegalArgumentException("correctionAlpha must be in [0,1]");
-            if (!(maxBlendAlpha >= 0.0 && maxBlendAlpha <= 1.0))
-                throw new IllegalArgumentException("maxBlendAlpha must be in [0,1]");
             if (!(unlocalizedFallbackFraction >= 0.0 && unlocalizedFallbackFraction <= 1.0))
                 throw new IllegalArgumentException("unlocalizedFallbackFraction must be in [0,1]");
         }
@@ -239,7 +235,10 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         return result;
     }
 
-    /** Features neither in the subspace nor drifting, in index order. */
+    /**
+     * Features neither in the subspace nor unstable, in index order (drifting but important
+     * features may be candidates).
+     */
     private int[] replacementCandidates(int[] currentSub, boolean[] driftingMask) {
         boolean[] inSub = new boolean[origDim];
         for (int s : currentSub) if (s >= 0 && s < origDim) inSub[s] = true;
@@ -266,7 +265,8 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
      */
     @Override
     public double[] predictProba(Instance full) {
-        double[] base = ensembleVote(full);
+        double[][] votes = memberVotes(full);
+        double[] base = ensembleVote(votes);
         if (importance == null || options.correctionAlpha() <= 0.0) return base;
         double[] impOrig = importance.getImportance();
         if (impOrig == null || !isAllFinite(impOrig) || !hasAnyPositive(impOrig)) return base;
@@ -297,14 +297,10 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         for (int rank = 0; rank < k; rank++) {
             int li = order[rank];
             if (!(raw[li] > 0.0)) break;
-            double[] v = ensemble[li].votes(full, space);
-            if (v == null || v.length == 0 || !isAllFinite(v)) continue;
-            double vs = 0;
-            for (double x : v) vs += x;
-            if (!(vs > 0.0)) continue;
+            double[] v = votes[li];
+            if (v == null) continue;
             double w = k - rank;
-            int upTo = Math.min(v.length, numClasses);
-            for (int ci = 0; ci < upTo; ci++) agg[ci] += w * (v[ci] / vs);
+            for (int ci = 0; ci < numClasses; ci++) agg[ci] += w * v[ci];
             wSum += w;
             used++;
         }
@@ -321,7 +317,7 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         double[] baseNorm = new double[numClasses];
         for (int i = 0; i < numClasses; i++) baseNorm[i] = base[i] / baseSum;
 
-        double alpha = Math.max(0.0, Math.min(options.correctionAlpha(), options.maxBlendAlpha()));
+        double alpha = options.correctionAlpha();
         double[] blended = new double[numClasses];
         double bsum = 0;
         for (int i = 0; i < numClasses; i++) { blended[i] = (1 - alpha) * baseNorm[i] + alpha * agg[i]; bsum += blended[i]; }
@@ -330,18 +326,34 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         return blended;
     }
 
-    /** Plain unweighted vote of all learners (normalised per learner). */
-    private double[] ensembleVote(Instance full) {
-        double[] agg = new double[numClasses];
-        double wSum = 0;
-        for (Member m : ensemble) {
-            double[] v = m.votes(full, space);
+    /**
+     * Each learner's votes normalised to sum 1 over numClasses entries, or null for a learner
+     * with no usable vote (empty, non-finite or all zero). Computed once per row and shared by
+     * the plain and the top-K vote.
+     */
+    private double[][] memberVotes(Instance full) {
+        double[][] out = new double[ensemble.length][];
+        for (int li = 0; li < ensemble.length; li++) {
+            double[] v = ensemble[li].votes(full, space);
             if (v == null || v.length == 0 || !isAllFinite(v)) continue;
             double vs = 0;
             for (double x : v) vs += x;
             if (!(vs > 0.0)) continue;
+            double[] n = new double[numClasses];
             int upTo = Math.min(v.length, numClasses);
-            for (int c = 0; c < upTo; c++) agg[c] += v[c] / vs;
+            for (int c = 0; c < upTo; c++) n[c] = v[c] / vs;
+            out[li] = n;
+        }
+        return out;
+    }
+
+    /** Plain unweighted vote of all learners (normalised per learner). */
+    private double[] ensembleVote(double[][] votes) {
+        double[] agg = new double[numClasses];
+        double wSum = 0;
+        for (double[] v : votes) {
+            if (v == null) continue;
+            for (int c = 0; c < numClasses; c++) agg[c] += v[c];
             wSum += 1.0;
         }
         if (!(wSum > 0.0)) return new double[numClasses];
