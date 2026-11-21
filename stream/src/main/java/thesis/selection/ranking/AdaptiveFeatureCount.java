@@ -1,6 +1,6 @@
 package thesis.selection.ranking;
 
-import org.apache.commons.math3.distribution.ChiSquaredDistribution;
+import org.apache.commons.math3.special.Gamma;
 
 import java.util.Arrays;
 
@@ -133,7 +133,8 @@ public final class AdaptiveFeatureCount {
         double qWil = 1.0 + ((n * sumInvRow - 1.0) * (n * sumInvCol - 1.0)) / (6.0 * n * df);
         double gAdj = (qWil > 0.0) ? g / qWil : g;
         try {
-            double p = 1.0 - new ChiSquaredDistribution(df).cumulativeProbability(gAdj);
+            // Upper tail directly (chi2 survival = Q(df/2, x/2)); 1 - cdf underflows to 0 for strong features.
+            double p = Gamma.regularizedGammaQ(df / 2.0, gAdj / 2.0);
             return Double.isNaN(p) ? 1.0 : Math.max(0.0, Math.min(1.0, p));
         } catch (RuntimeException ex) {
             return 1.0;
