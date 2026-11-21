@@ -67,6 +67,11 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         buildEnsemble();
     }
 
+    /** True if the ensemble reads the feature importance (components B/C). */
+    public boolean usesImportance() {
+        return importance != null;
+    }
+
     /** Per-node subspace size used inside a base tree whose input has {@code dim} features. */
     protected abstract int perNodeSubspaceSize(int dim);
 

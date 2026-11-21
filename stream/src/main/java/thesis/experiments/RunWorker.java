@@ -15,6 +15,7 @@ import thesis.experiments.output.RunDetailedRecorder;
 import thesis.experiments.output.RunResult;
 import thesis.stream.SyntheticStreamFactory;
 import thesis.models.FeatureSpace;
+import thesis.models.ModelSize;
 import thesis.models.ModelWrapper;
 import thesis.models.driftaware.DAARFWrapper;
 import thesis.models.driftaware.DriftActionSummary;
@@ -128,7 +129,7 @@ final class RunWorker {
         detector = ComponentFactory.buildDetector(wi.v(), numFeatures);
         detector.prefill(warmupWindow);   // so an early alarm already has a Level 2 reference
         metrics = new MetricsCollector(numClasses, cfg.windowSize, cfg.ramSampleEvery, wi.ds().persistenceLag);
-        metrics.setModelSizeSupplier(model::modelByteSize);
+        metrics.setModelSizeSupplier(this::pipelineByteSize);
         selectorDrivesModel = !(model instanceof DriftAwareEnsemble);
     }
 
@@ -199,6 +200,23 @@ final class RunWorker {
         long[] out = new long[centres.length];
         for (int i = 0; i < centres.length; i++) out[i] = centres[i] - ds.driftWidth / 2 + 1;
         return out;
+    }
+
+    /**
+     * Memory of everything the variant keeps to predict and adapt: model, selector (its buffers and
+     * PiD) and detector, plus the full-feature PiD, recent-row window and importance for DA
+     * ensembles that read the importance. Measured as one object graph, so shared objects (e.g.
+     * headers) count once; the recorder and metrics are not part of the method and are left out.
+     */
+    private long pipelineByteSize() {
+        List<Object> parts = new ArrayList<>(List.of(model, selector, detector));
+        if (model instanceof DriftAwareEnsemble da && da.usesImportance()) {
+            parts.add(fullRankingPid);
+            parts.add(recentRows);
+            parts.add(recentLabels);
+            parts.add(importance);
+        }
+        return ModelSize.ofGraph(parts.toArray());
     }
 
     /** A predicted row waiting for its label. */
