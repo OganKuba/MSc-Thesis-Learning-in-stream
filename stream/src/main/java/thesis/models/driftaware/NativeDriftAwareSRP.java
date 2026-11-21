@@ -210,13 +210,19 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         int[] sortedPos = driftingPositions(currentSub, driftingMask);
         sortPositionsByCurrentScoreAsc(sortedPos, currentSub, scores);
 
+        // Each position takes the best unused candidate of its own attribute type (the tree is kept);
+        // with a single type this is the old greedy pairing that stops at the first unacceptable one.
         int[] result = currentSub.clone();
-        int ci = 0;
-        for (int p = 0; p < sortedPos.length && ci < cand.length; p++) {
-            int pos = sortedPos[p];
-            int repl = cand[ci];
-            if (acceptableReplacement(scores[repl], scores[result[pos]])) { result[pos] = repl; ci++; }
-            else break;
+        boolean[] used = new boolean[cand.length];
+        for (int pos : sortedPos) {
+            for (int ci = 0; ci < cand.length; ci++) {
+                if (used[ci] || !space.sameType(cand[ci], result[pos])) continue;
+                if (acceptableReplacement(scores[cand[ci]], scores[result[pos]])) {
+                    result[pos] = cand[ci];
+                    used[ci] = true;
+                }
+                break;   // candidates are sorted: a weaker one cannot be acceptable either
+            }
         }
         return result;
     }
@@ -230,7 +236,15 @@ public class NativeDriftAwareSRP extends DriftAwareEnsemble {
         shuffle(sortedPos);
 
         int[] result = currentSub.clone();
-        for (int p = 0; p < sortedPos.length && p < cand.length; p++) result[sortedPos[p]] = cand[p];
+        boolean[] used = new boolean[cand.length];
+        for (int pos : sortedPos) {
+            for (int ci = 0; ci < cand.length; ci++) {
+                if (used[ci] || !space.sameType(cand[ci], result[pos])) continue;
+                result[pos] = cand[ci];
+                used[ci] = true;
+                break;
+            }
+        }
         return result;
     }
 

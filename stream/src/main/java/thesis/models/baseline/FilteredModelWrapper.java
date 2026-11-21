@@ -19,7 +19,8 @@ import java.util.function.Supplier;
  * features. A change of the subset width always rebuilds the model (MOA models cannot gain or
  * lose attributes). A swap at the same width keeps the model: the features that stay keep
  * their attribute positions and each new feature takes the position of a removed one, so only
- * the swapped positions change meaning for the existing learners.
+ * the swapped positions change meaning for the existing learners. If a swapped position would
+ * change attribute type (numeric vs nominal), the model is rebuilt instead.
  */
 public abstract class FilteredModelWrapper implements ModelWrapper {
 
@@ -77,7 +78,12 @@ public abstract class FilteredModelWrapper implements ModelWrapper {
             rebuild();
             return;
         }
-        positions = keepPositions(positions, curr);
+        int[] next = keepPositions(positions, curr);
+        if (!space.sameTypesAt(positions, next)) {   // a position would change attribute type
+            rebuild();
+            return;
+        }
+        positions = next;
         cachedSelection = curr;
         reducedHeader = FilteredHeaderBuilder.build(space, positions, headerSuffix);
         model.setModelContext(reducedHeader);

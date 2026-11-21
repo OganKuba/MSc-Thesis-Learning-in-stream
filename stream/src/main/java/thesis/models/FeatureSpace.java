@@ -40,6 +40,24 @@ public final class FeatureSpace {
         return featureToAttr[featureIdx];
     }
 
+    /**
+     * True if two features have the same attribute type (both numeric, or both nominal with the
+     * same number of values), so a kept model's splits on one can read the other.
+     */
+    public boolean sameType(int featureA, int featureB) {
+        var a = header.attribute(attrIndexOf(featureA));
+        var b = header.attribute(attrIndexOf(featureB));
+        return a.isNumeric() == b.isNumeric() && (a.isNumeric() || a.numValues() == b.numValues());
+    }
+
+    /** True if every changed position keeps its attribute type (see {@link #sameType}). */
+    public boolean sameTypesAt(int[] oldPositions, int[] newPositions) {
+        for (int i = 0; i < oldPositions.length; i++) {
+            if (oldPositions[i] != newPositions[i] && !sameType(oldPositions[i], newPositions[i])) return false;
+        }
+        return true;
+    }
+
     /** The instance's feature values in feature-index order, without the class. */
     public double[] extractFeatures(Instance full) {
         double[] out = new double[featureToAttr.length];
