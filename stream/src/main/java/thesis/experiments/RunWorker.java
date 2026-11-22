@@ -124,7 +124,7 @@ final class RunWorker {
                 wi.ds().persistenceLag);
         detector = ComponentFactory.buildDetector(wi.v(), numFeatures);
         detector.prefill(warmupWindow);   // so an early alarm already has a Level 2 reference
-        metrics = new MetricsCollector(numClasses, cfg.windowSize, cfg.ramSampleEvery, wi.ds().persistenceLag);
+        metrics = new MetricsCollector(numClasses, cfg.windowSize, ramSampleStep(cfg, wi.ds()), wi.ds().persistenceLag);
         metrics.setModelSizeSupplier(this::pipelineByteSize);
         selectorDrivesModel = !(model instanceof DriftAwareEnsemble);
     }
@@ -307,6 +307,15 @@ final class RunWorker {
     }
 
     /** Row cap: the dataset's max_instances, else all rows for ARFF files, else the config default. */
+    /** Memory-sample step: max(ram_sample_every, ceil(rows / ram_samples_per_run)). */
+    static int ramSampleStep(ExperimentConfig cfg, DatasetSpec ds) {
+        if (cfg.ramSamplesPerRun <= 0) return cfg.ramSampleEvery;
+        long rows = Math.min(effectiveMaxInstances(cfg, ds),
+                ds.isArff() ? ComponentFactory.arffRowCount(ds.path) : ds.n);
+        long step = (rows + cfg.ramSamplesPerRun - 1) / cfg.ramSamplesPerRun;
+        return (int) Math.max(cfg.ramSampleEvery, Math.min(step, Integer.MAX_VALUE));
+    }
+
     private static long effectiveMaxInstances(ExperimentConfig cfg, DatasetSpec ds) {
         if (ds.maxInstances > 0) return ds.maxInstances;
         if (ds.isArff() && cfg.realDatasetsReadAll) return Long.MAX_VALUE;

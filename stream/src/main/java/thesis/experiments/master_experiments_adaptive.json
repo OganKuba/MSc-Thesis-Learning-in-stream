@@ -3,6 +3,7 @@
   "warmup": 1500,
   "window_size": 1000,
   "ram_sample_every": 1000,
+  "ram_samples_per_run": 500,
   "num_threads": 12,
   "default_max_instances": 100000,
   "skip_missing_arff": false,

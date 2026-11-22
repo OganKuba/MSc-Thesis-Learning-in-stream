@@ -26,12 +26,40 @@ import thesis.selection.PeriodicSelector;
 import thesis.selection.StaticFeatureSelector;
 import thesis.stream.SyntheticStreamFactory;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Builds streams, selectors, detectors and models from the experiment config. */
 public final class ComponentFactory {
 
     private ComponentFactory() {}
+
+    private static final Map<String, Long> ARFF_ROWS = new ConcurrentHashMap<>();
+
+    /** Data rows of an ARFF file (non-empty, non-comment lines after @data); cached per path. */
+    public static long arffRowCount(String path) {
+        return ARFF_ROWS.computeIfAbsent(path, p -> {
+            try (BufferedReader r = Files.newBufferedReader(Path.of(p))) {
+                long rows = 0;
+                boolean data = false;
+                for (String line; (line = r.readLine()) != null; ) {
+                    String t = line.strip();
+                    if (t.isEmpty() || t.startsWith("%")) continue;
+                    if (data) rows++;
+                    else if (t.regionMatches(true, 0, "@data", 0, 5)) data = true;
+                }
+                return rows;
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+    }
 
     /**
      * The dataset's stream for one run seed, with noise features appended if configured.

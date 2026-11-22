@@ -22,8 +22,14 @@ public final class ExperimentConfig {
     public int warmup = 1500;
     /** Rows in the sliding windows of accuracy and kappa. */
     public int windowSize = 1000;
-    /** Rows between memory samples for RAM-Hours. */
+    /** Rows between memory samples for RAM-Hours (the smallest step; see ramSamplesPerRun). */
     public int ramSampleEvery = 1000;
+    /**
+     * At most about this many memory samples per run: the step is max(ram_sample_every,
+     * ceil(rows / ram_samples_per_run)), so long streams are not dominated by sizeof walks.
+     * 0 keeps the fixed step.
+     */
+    public int ramSamplesPerRun = 500;
     public int numThreads = 12;
     /** Row cap for synthetic datasets without max_instances. */
     public long defaultMaxInstances = Long.MAX_VALUE;
