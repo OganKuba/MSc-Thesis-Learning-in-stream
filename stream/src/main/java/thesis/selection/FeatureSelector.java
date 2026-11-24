@@ -33,6 +33,9 @@ public interface FeatureSelector {
 
     boolean isInitialized();
 
+    /** True if the selector reacts to the detector's alarms (the detector is then part of the method). */
+    default boolean usesDriftAlarm() { return false; }
+
     /** What changed the selection last: "initial", "periodic", "drift_alarm" or "none". */
     default String lastSelectionTrigger() { return "initial"; }
 }

@@ -52,6 +52,8 @@ public class AlarmTriggeredSelector extends AbstractSignificanceSelector {
         }
     }
 
+    @Override public boolean usesDriftAlarm() { return true; }
+
     /** True while the rows after an accepted alarm are being collected. */
     public boolean isCollecting() { return collecting; }
 }

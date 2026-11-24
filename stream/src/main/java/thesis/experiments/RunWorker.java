@@ -54,6 +54,8 @@ final class RunWorker {
     private RunDetailedRecorder recorder;
     /** False for DA ensembles, which ignore the selector and pick their own subspaces. */
     private boolean selectorDrivesModel = true;
+    /** The variant reads the detector's alarms / the feature importance; otherwise both only feed the logs. */
+    private boolean alarmUsed, importanceUsed;
 
     RunWorker(ExperimentConfig cfg, WorkItem wi) {
         this.cfg = cfg;
@@ -127,6 +129,12 @@ final class RunWorker {
         metrics = new MetricsCollector(numClasses, cfg.windowSize, ramSampleStep(cfg, wi.ds()), wi.ds().persistenceLag);
         metrics.setModelSizeSupplier(this::pipelineByteSize);
         selectorDrivesModel = !(model instanceof DriftAwareEnsemble);
+        if (model instanceof DriftAwareEnsemble da) {
+            alarmUsed = da.usesDriftAlarm();
+            importanceUsed = da.usesImportance();
+        } else {
+            alarmUsed = selector.usesDriftAlarm();
+        }
     }
 
     private void attachRecorder() {
@@ -156,15 +164,14 @@ final class RunWorker {
 
     /**
      * Memory of everything the variant keeps to predict and adapt: model, selector (its buffers and
-     * PiD) and detector, plus the full-feature PiD, recent-row window and importance for DA
-     * ensembles that read the importance. Measured as one object graph, so shared objects (e.g.
+     * PiD), the detector if the variant reads its alarms, and the full-feature PiD, recent-row window
+     * and importance for DA ensembles that read the importance. Measured as one object graph, so shared objects (e.g.
      * headers) count once; the recorder and metrics are not part of the method and are left out.
      */
     private long pipelineByteSize() {
-        List<Object> parts = new ArrayList<>(List.of(model, selector, detector));
-        if (model instanceof DriftAwareEnsemble da && da.usesImportance()) {
-            fullImportance.addMemoryParts(parts);
-        }
+        List<Object> parts = new ArrayList<>(List.of(model, selector));
+        if (alarmUsed) parts.add(detector);
+        if (importanceUsed) fullImportance.addMemoryParts(parts);
         return ModelSize.ofGraph(parts.toArray());
     }
 
@@ -212,22 +219,29 @@ final class RunWorker {
 
     /** Everything that needs the true label: rankers, detector, selector, model, metrics, recorder. */
     private void learnFromLabel(Pending p) {
-        fullImportance.addRow(p.feats(), p.yTrue());
-
-        // 1. Detector, importance, selector and model see the row in this order (timed as a step).
+        // 1. Importance, detector, selector and model see the row in this order (timed as a step).
+        // Importance and detector always run, for the logs; their time counts only where the variant
+        // uses them.
         long stepStart = System.nanoTime();
+        fullImportance.addRow(p.feats(), p.yTrue());
+        long detectorStart = System.nanoTime();
+        long unused = importanceUsed ? 0L : detectorStart - stepStart;
         double err = (p.yHat() == p.yTrue()) ? 0.0 : 1.0;
         // Rows with non-finite features skip the detector, as they skip the rankers (KS takes NaN silently).
         boolean finiteRow = FullFeatureImportance.rowAllFinite(p.feats());
         if (finiteRow) detector.update(err, p.feats());
         boolean alarm = finiteRow && detector.isGlobalDriftDetected();
         Set<Integer> drifting = alarm ? detector.getDriftingFeatureIndices() : Set.of();
+        long importanceStart = System.nanoTime();
+        if (!alarmUsed) unused += importanceStart - detectorStart;
         if (alarm) fullImportance.updateOnAlarm(detector.getLastStatistics());
+        if (!importanceUsed) unused += System.nanoTime() - importanceStart;
         selector.update(p.feats(), p.yTrue(), alarm, drifting);
         model.train(p.x(), p.yTrue(), alarm, drifting);
-        long stepNanos = p.predictNanos() + (System.nanoTime() - stepStart);
+        long stepNanos = p.predictNanos() + (System.nanoTime() - stepStart) - unused;
 
         // 2. Metrics and the detailed log.
+        metrics.addUnusedNanos(unused);
         metrics.update(p.yTrue(), p.yHat(), p.predictNanos(), stepNanos);
         if (alarm) metrics.onDriftAlarm();
         labeled++;
@@ -254,12 +268,12 @@ final class RunWorker {
 
     /**
      * Final metrics; throughput counts all rows, warm-up included, over the run's wall time
-     * minus the time spent measuring the model size.
+     * minus the time spent measuring the model size and on work the variant does not use.
      */
     private RunResult buildSuccessResult(long n) {
         MetricsCollector.Snapshot snap = metrics.snapshot();
         long wall = System.currentTimeMillis() - t0;
-        double secs = Math.max(0.0, wall / 1000.0 - metrics.getSizeMeasureNanos() / 1e9);
+        double secs = Math.max(0.0, wall / 1000.0 - (metrics.getSizeMeasureNanos() + metrics.getUnusedNanos()) / 1e9);
         double thr = secs > 0.0 ? (double) n / secs : 0.0;
         double stepThr = snap.avgStepMicros() > 0.0 ? 1_000_000.0 / snap.avgStepMicros() : 0.0;
         long extKeep = 0, extFull = 0;

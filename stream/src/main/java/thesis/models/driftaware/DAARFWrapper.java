@@ -151,6 +151,8 @@ public class DAARFWrapper extends DriftAwareEnsemble {
         return agg;
     }
 
+    @Override public boolean usesDriftAlarm() { return externalReaction; }
+
     /**
      * External reaction: among trees whose pool contains an unstable drifting feature, the
      * lowest-accuracy ones (at most EXTERNAL_RESET_FRACTION of the ensemble) are reset; all

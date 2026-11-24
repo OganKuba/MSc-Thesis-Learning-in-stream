@@ -53,6 +53,8 @@ public class DriftAwareSelector extends AbstractPeriodicSelector {
         if (periodicTick()) reselectPeriodic();
     }
 
+    @Override public boolean usesDriftAlarm() { return true; }
+
     /** True while the rows after an accepted alarm are being collected. */
     public boolean isCollecting() { return collecting; }
 

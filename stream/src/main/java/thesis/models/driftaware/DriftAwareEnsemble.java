@@ -72,6 +72,9 @@ public abstract class DriftAwareEnsemble implements ModelWrapper {
         return importance != null;
     }
 
+    /** True if the ensemble reacts to the detector's alarms (false for the DA-ARF-0 control). */
+    public boolean usesDriftAlarm() { return true; }
+
     /** Per-node subspace size used inside a base tree whose input has {@code dim} features. */
     protected abstract int perNodeSubspaceSize(int dim);
 

@@ -24,6 +24,13 @@ public class MetricsCollector {
     private LongSupplier modelSizeSupplier;
     /** Total time spent in the model-size supplier; left out of RAM-Hours and throughput. */
     @Getter private long sizeMeasureNanos;
+    /**
+     * Time of work the variant does not use (logging-only detector or importance); like the size
+     * measurement it is left out of RAM-Hours and throughput.
+     */
+    @Getter private long unusedNanos;
+    /** The part of {@link #unusedNanos} since the last memory sample. */
+    private long pendingUnusedNanos;
 
     public MetricsCollector(int numClasses, int windowSize, int ramSampleEvery) {
         this(numClasses, windowSize, ramSampleEvery, 1);
@@ -77,7 +84,15 @@ public class MetricsCollector {
         long bytes = modelSizeSupplier != null ? modelSizeSupplier.getAsLong() : ModelSize.UNAVAILABLE;
         long took = System.nanoTime() - start;
         sizeMeasureNanos += took;
-        ram.sampleModelSize(bytes, took);
+        ram.sampleModelSize(bytes, took + pendingUnusedNanos);
+        pendingUnusedNanos = 0L;
+    }
+
+    /** Adds {@code nanos} of work the variant does not use; call before {@link #update} of the row. */
+    public void addUnusedNanos(long nanos) {
+        if (nanos <= 0L) return;
+        unusedNanos += nanos;
+        pendingUnusedNanos += nanos;
     }
 
     public void setModelSizeSupplier(LongSupplier supplier) {
