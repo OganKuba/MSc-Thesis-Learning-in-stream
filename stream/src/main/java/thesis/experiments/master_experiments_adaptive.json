@@ -574,7 +574,7 @@
     },
     {
       "id": "E5",
-      "description": "Detector study (H2): DA-ARF-AB and DA-SRP-AB x {ADWIN, HDDM_A, HDDM_W, DDM} on sudden (SEA-HiDyn, STAGGER-HiDyn), gradual (SEA-Grad) and incremental (Hyperplane, RandomRBF) drift.",
+      "description": "Detector study (H2): DA-ARF-AB and DA-SRP-AB x {ADWIN, HDDM_A, HDDM_W, DDM} on sudden (SEA-HiDyn, STAGGER-HiDyn), gradual (SEA-Grad, LED-Grad) and incremental (Hyperplane, RandomRBF) drift.",
       "output_file": "E5_detectors.csv",
       "variants": [
         {
@@ -682,6 +682,15 @@
           "num_drifts": 4,
           "drift_width": 5000,
           "noise_features": 5
+        },
+        {
+          "name": "LED-Grad",
+          "type": "synthetic",
+          "generator": "LED",
+          "n": 100000,
+          "num_drifts": 4,
+          "drift_width": 5000,
+          "drift_features": 4
         },
         {
           "name": "Hyperplane",

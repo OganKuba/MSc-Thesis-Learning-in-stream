@@ -63,7 +63,7 @@ def detection_table(det: pd.DataFrame):
     latex.write_table(
         "tab_e5_detection", body,
         caption=(r"E5 detection quality on the streams with known drift positions (sudden: "
-                 r"SEA-HiDyn, STAGGER-HiDyn; gradual: SEA-Grad). A drift is detected by the first "
+                 r"SEA-HiDyn, STAGGER-HiDyn; gradual: SEA-Grad, LED-Grad). A drift is detected by the first "
                  r"global alarm within half a segment after its start (gradual: centre minus half "
                  r"the width). \emph{delay\_detected}: mean delay of detected drifts; "
                  r"\emph{delay\_with\_misses}: a missed drift counts with the window length; "
@@ -83,7 +83,7 @@ def hypothesis_tests(data: dict, det: pd.DataFrame):
         BLOCK, res, extra_metrics=("detection_delay",),
         caption_extra=(r"Delay (misses counted with the window length) exists only on the streams "
                        r"with known drift positions: SEA-HiDyn and STAGGER-HiDyn for tests 1--6, "
-                       r"SEA-Grad for tests 7--12."))
+                       r"SEA-Grad and LED-Grad for tests 7--12."))
     write_rankings(BLOCK, per_run)
 
 

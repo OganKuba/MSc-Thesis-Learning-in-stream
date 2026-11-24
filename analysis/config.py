@@ -38,7 +38,7 @@ SYNTHETIC_DATASETS = {
     "SEA-Low", "SEA-HiDyn",
     "FeatureDrift-Low", "FeatureDrift-HiDyn",
     "RandomRBF-Low", "RandomRBF-HiDyn",
-    "STAGGER-HiDyn", "SEA-Grad",
+    "STAGGER-HiDyn", "SEA-Grad", "LED-Grad",
 }
 REAL_DATASETS = {"YahooFinance", "NYCTaxi", "NHTS"}
 
@@ -47,7 +47,7 @@ DATASET_ORDER = [
     "SEA-Low", "SEA-HiDyn",
     "FeatureDrift-Low", "FeatureDrift-HiDyn",
     "RandomRBF-Low", "RandomRBF-HiDyn",
-    "STAGGER-HiDyn", "SEA-Grad",
+    "STAGGER-HiDyn", "SEA-Grad", "LED-Grad",
     "YahooFinance", "NYCTaxi", "NHTS",
 ]
 DYNAMICS_ORDER = ["Low", "HiDyn"]
@@ -68,6 +68,7 @@ NOISE_FEATURES = {
     "STAGGER-HiDyn": 0,
     # LED: positions 0-3 and 7-10 swap segments at each drift; 11-23 are irrelevant throughout.
     "LED": 13,
+    "LED-Grad": 13,
 }
 
 # Ground-truth drift centres ("continuous" = incremental drift with no change points).
@@ -87,6 +88,7 @@ DRIFT_POINTS_E4E5 = {
     "STAGGER-HiDyn": [9090, 18180, 27270, 36360, 45450,
                       54540, 63630, 72720, 81810, 90900],
     "SEA-Grad": [20000, 40000, 60000, 80000],
+    "LED-Grad": [20000, 40000, 60000, 80000],
     "FeatureDrift-Low": "continuous",
     "FeatureDrift-HiDyn": "continuous",
     "RandomRBF-Low": "continuous",
@@ -95,12 +97,12 @@ DRIFT_POINTS_E4E5 = {
     "RandomRBF": "continuous",
 }
 # Width of each drift in instances (abrupt drifts: absent = 1).
-DRIFT_WIDTH = {"SEA-Grad": 5000}
+DRIFT_WIDTH = {"SEA-Grad": 5000, "LED-Grad": 5000}
 
 # E5 datasets grouped by the drift types of H2.
 DRIFT_TYPE = {
     "SEA-HiDyn": "sudden", "STAGGER-HiDyn": "sudden",
-    "SEA-Grad": "gradual",
+    "SEA-Grad": "gradual", "LED-Grad": "gradual",
     "Hyperplane": "incremental", "RandomRBF": "incremental",
 }
 DRIFT_TYPE_ORDER = ["sudden", "gradual", "incremental"]
