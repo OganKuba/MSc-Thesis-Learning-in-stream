@@ -78,7 +78,7 @@ DRIFT_POINTS_E1E3 = {
     "SEA": [25000, 50000, 75000],
     "Hyperplane": "continuous",
     "RandomRBF": "continuous",
-    "FeatureDrift": "continuous",
+    "FeatureDrift": [25000, 50000, 75000],
     "LED": [25000, 50000, 75000],
 }
 DRIFT_POINTS_E4E5 = {
@@ -89,8 +89,8 @@ DRIFT_POINTS_E4E5 = {
                       54540, 63630, 72720, 81810, 90900],
     "SEA-Grad": [20000, 40000, 60000, 80000],
     "LED-Grad": [20000, 40000, 60000, 80000],
-    "FeatureDrift-Low": "continuous",
-    "FeatureDrift-HiDyn": "continuous",
+    "FeatureDrift-Low": [25000, 50000, 75000],
+    "FeatureDrift-HiDyn": [25000, 50000, 75000],
     "RandomRBF-Low": "continuous",
     "RandomRBF-HiDyn": "continuous",
     "Hyperplane": "continuous",
@@ -169,7 +169,7 @@ FAMILIES_BY_BLOCK = {
 }
 
 # Metrics with a Nemenyi CD diagram per model family (tables.cd).
-CD_DIAGRAM_METRICS = ["kappa"]   # recovery has N = 3 datasets: a CD diagram says nothing
+CD_DIAGRAM_METRICS = ["kappa"]   # recovery has too few datasets for a CD diagram
 
 # RAM-Hours are reported in units of 1e-6 GB-h.
 RAMH_SCALE = 1e6

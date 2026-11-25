@@ -100,7 +100,26 @@ public final class SyntheticStreamFactory {
                 (s, fn) -> newLED(s, fn == 1 ? 0 : numDriftAttrs));
     }
 
-    /** Absolute drift centres used by the multi-drift SEA/STAGGER/LED streams: (i+1) * n/(numDrifts+1). */
+    /**
+     * Local feature drift: a stationary 20-feature hyperplane with {@code numDrifts} equally spaced
+     * drifts alternating between direct observation and {@code numDriftFeatures} recalibrated features
+     * (see {@link RecalibratedHyperplaneGenerator}). At each drift only those features change their
+     * distribution and their link to the class; the other features and the labelling rule stay.
+     */
+    public static InstanceStream createMultiDriftFeatureDrift(int seed, int numInstances, int numDrifts,
+                                                              int driftWidth, int numDriftFeatures) {
+        int numAtts = 20;
+        if (numDriftFeatures < 1 || numDriftFeatures > numAtts) {
+            throw new IllegalArgumentException("FeatureDrift: drift_features must be in [1," + numAtts + "]");
+        }
+        int modelSeed = subSeed(seed, MODEL, 0);
+        return buildCyclicStream(seed, numInstances, numDrifts, driftWidth,
+                /*numFunctions=*/2, /*tag=*/"FeatureDrift",
+                (s, fn) -> new RecalibratedHyperplaneGenerator(modelSeed, s, numAtts, numDriftFeatures,
+                        fn == 2, /*labelNoise=*/0.05));
+    }
+
+    /** Absolute drift centres used by the multi-drift SEA/STAGGER/LED/FeatureDrift streams: (i+1) * n/(numDrifts+1). */
     public static long[] multiDriftPositions(int numInstances, int numDrifts) {
         int step = numInstances / (numDrifts + 1);
         long[] out = new long[numDrifts];
@@ -218,7 +237,7 @@ public final class SyntheticStreamFactory {
     // ---- wrappers and helpers ----
 
     /** Roles of the random sources of a run, for {@link #subSeed}. */
-    private static final int SEGMENT = 1, TRANSITION = 2, NOISE = 3, INSTANCES = 4;
+    private static final int SEGMENT = 1, TRANSITION = 2, NOISE = 3, INSTANCES = 4, MODEL = 5;
 
     /**
      * Seed of one random source of a run (SplitMix64 of run seed, role, index), so that no two

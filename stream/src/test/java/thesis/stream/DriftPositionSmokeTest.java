@@ -128,6 +128,39 @@ public class DriftPositionSmokeTest {
         return Math.max(0, Math.min(1, (raw - 0.1) / 0.8));
     }
 
+    /**
+     * FeatureDrift: exactly {@code k} features move their mean from 0.5 to 0.75 in the recalibrated
+     * segments (2nd and 4th), from the drift centre on; every other feature keeps mean 0.5.
+     */
+    private static void checkFeatureDrift(int seed, int n, int k) {
+        InstanceStream s = SyntheticStreamFactory.createMultiDriftFeatureDrift(seed, n, 3, 1, k);
+        long[] centres = SyntheticStreamFactory.multiDriftPositions(n, 3);
+        int d = 20;
+        double[][] mean = new double[4][d];
+        int[] count = new int[4];
+        java.util.Set<Integer> drifting = new java.util.TreeSet<>();
+        for (int i = 0; i < n && s.hasMoreInstances(); i++) {
+            Instance x = s.nextInstance().getData();
+            int seg = 0;
+            while (seg < 3 && i >= centres[seg]) seg++;
+            count[seg]++;
+            for (int f = 0; f < d; f++) mean[seg][f] += x.value(f);
+        }
+        boolean ok = true;
+        for (int f = 0; f < d; f++) {
+            boolean moved = mean[1][f] / count[1] > 0.6;
+            if (moved) drifting.add(f);
+            for (int g = 0; g < 4; g++) {
+                double want = moved && g % 2 == 1 ? 0.75 : 0.5;
+                if (Math.abs(mean[g][f] / count[g] - want) > 0.02) ok = false;
+            }
+        }
+        ok &= drifting.size() == k;
+        if (ok) passed++; else failed++;
+        System.out.printf("  %-34s %s  drifting features: %s%n",
+                "FeatureDrift k=" + k + " seed=" + seed, ok ? "PASS" : "FAIL", drifting);
+    }
+
     public static void main(String[] args) {
         int n = 100_000;
         long tol = WINDOW;
@@ -152,6 +185,7 @@ public class DriftPositionSmokeTest {
                     SyntheticStreamFactory.createMultiDriftLED(seed, n, 3, 1, LED_DRIFT_ATTRS), n, 2,
                     DriftPositionSmokeTest::ledLabel,
                     SyntheticStreamFactory.multiDriftPositions(n, 3), cycle(3, 2), tol);
+            for (int k : new int[]{2, 5, 10}) checkFeatureDrift(seed, n, k);
             // Gradual: the best-fitting concept flips near the drift centre.
             check("SEA num_drifts=4 width=5000 seed=" + seed,
                     SyntheticStreamFactory.createMultiDriftSEA(seed, n, 4, 5000), n, 4,

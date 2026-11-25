@@ -223,21 +223,21 @@ public final class ExperimentConfig {
             throw new IllegalArgumentException("variant " + v.name + ": detector_delta has no effect with DDM");
     }
 
-    /** num_drifts / drift_width only exist for SEA, STAGGER and LED; elsewhere they would be ignored. */
+    /** num_drifts / drift_width only exist for SEA, STAGGER, LED and FeatureDrift; elsewhere they would be ignored. */
     private static void validateDriftOptions(DatasetSpec d) {
+        String only = ": num_drifts / drift_width apply only to SEA/STAGGER/LED/FeatureDrift";
         if (d.isArff()) {
-            if (d.numDrifts != 0 || d.driftWidth != 1)
-                throw new IllegalArgumentException(d.name + ": num_drifts / drift_width apply only to SEA/STAGGER/LED");
+            if (d.numDrifts != 0 || d.driftWidth != 1) throw new IllegalArgumentException(d.name + only);
             return;
         }
         String g = (d.generator == null ? d.name : d.generator).toUpperCase(java.util.Locale.ROOT);
-        boolean chained = g.equals("SEA") || g.equals("STAGGER") || g.equals("LED") || g.equals("LEDDRIFT");
-        if (!chained && (d.numDrifts != 0 || d.driftWidth != 1))
-            throw new IllegalArgumentException(d.name + ": num_drifts / drift_width apply only to SEA/STAGGER/LED");
+        boolean chained = g.equals("SEA") || g.equals("STAGGER") || g.equals("LED") || g.equals("LEDDRIFT")
+                || g.equals("FEATUREDRIFT") || g.equals("CUSTOMFEATUREDRIFT");
+        if (!chained && (d.numDrifts != 0 || d.driftWidth != 1)) throw new IllegalArgumentException(d.name + only);
         if (d.numDrifts < 0) throw new IllegalArgumentException(d.name + ": num_drifts must be >= 0");
         if (d.driftWidth < 1) throw new IllegalArgumentException(d.name + ": drift_width must be >= 1");
         if (d.driftWidth > 1 && d.numDrifts == 0)
-            throw new IllegalArgumentException(d.name + ": drift_width needs num_drifts > 0 (SEA/STAGGER/LED)");
+            throw new IllegalArgumentException(d.name + ": drift_width needs num_drifts > 0");
     }
 
     private static void require(String value, String key) {

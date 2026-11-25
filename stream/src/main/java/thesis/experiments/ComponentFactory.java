@@ -81,8 +81,9 @@ public final class ComponentFactory {
                     : SyntheticStreamFactory.createSTAGGER(seed, ds.n);
             case "HYPERPLANE" -> SyntheticStreamFactory.createHyperplane(seed, ds.sigma, ds.n);
             case "RANDOMRBF" -> SyntheticStreamFactory.createRandomRBF(seed, ds.speed, ds.n);
-            case "CUSTOMFEATUREDRIFT", "FEATUREDRIFT" ->
-                    SyntheticStreamFactory.createCustomFeatureDrift(seed, ds.driftFeatures, ds.sigma, ds.n);
+            case "CUSTOMFEATUREDRIFT", "FEATUREDRIFT" -> ds.numDrifts > 0
+                    ? SyntheticStreamFactory.createMultiDriftFeatureDrift(seed, ds.n, ds.numDrifts, ds.driftWidth, ds.driftFeatures)
+                    : SyntheticStreamFactory.createCustomFeatureDrift(seed, ds.driftFeatures, ds.sigma, ds.n);
             case "LED", "LEDDRIFT" -> ds.numDrifts > 0
                     ? SyntheticStreamFactory.createMultiDriftLED(seed, ds.n, ds.numDrifts, ds.driftWidth, ds.driftFeatures)
                     : SyntheticStreamFactory.createLEDDrift(seed, ds.driftFeatures, ds.n);
