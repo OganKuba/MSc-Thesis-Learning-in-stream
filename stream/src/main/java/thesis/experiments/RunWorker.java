@@ -14,6 +14,7 @@ import thesis.stream.SyntheticStreamFactory;
 import thesis.models.FeatureSpace;
 import thesis.models.ModelSize;
 import thesis.models.ModelWrapper;
+import thesis.models.baseline.FilteredModelWrapper;
 import thesis.models.driftaware.DAARFWrapper;
 import thesis.models.driftaware.DriftActionSummary;
 import thesis.models.driftaware.DriftAwareEnsemble;
@@ -287,13 +288,14 @@ final class RunWorker {
             daFull = d.getTotalFull();
             daNoRep = d.getTotalNoReplacement();
         }
+        long rebuilds = model instanceof FilteredModelWrapper f ? f.getRebuildCount() : 0;
         return new RunResult(wi.block().id, wi.ds().name, wi.v().name, wi.v().model,
                 wi.v().selector, wi.v().detector, wi.seed(), n,
                 recorder.meanWindowedAccuracy(), recorder.meanWindowedKappa(), snap.kappaCumulative(),
                 snap.accuracyOverall(), snap.kappaTemporal(),
                 snap.driftCount(),
                 snap.ramHoursGB(), snap.peakMB(), thr, stepThr, wall,
-                extKeep, extFull, daKept, daSurg, daFull, daNoRep,
+                extKeep, extFull, daKept, daSurg, daFull, daNoRep, rebuilds,
                 "OK", null);
     }
 
@@ -307,7 +309,7 @@ final class RunWorker {
                 wi.v().selector, wi.v().detector, wi.seed(), 0,
                 Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, 0,
                 0.0, 0.0, 0.0, 0.0, wall,
-                0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0,
                 "FAIL", t.toString());
     }
 

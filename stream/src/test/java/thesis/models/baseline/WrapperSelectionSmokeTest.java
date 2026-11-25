@@ -228,11 +228,14 @@ public class WrapperSelectionSmokeTest {
                 && red.attribute(1).name().equals(h.attribute(2).name())
                 && red.attribute(2).name().equals(h.attribute(3).name());
         boolean sorted = Arrays.equals(m.getCurrentSelection(), new int[]{2, 3, 5});
+        boolean counted = m.getRebuildCount() == 0;
         sel.setSelection(new int[]{0, 2, 3, 5});   // width change: rebuilt, sorted order again
         m.predict(fullInstance(h, new double[]{0, 1, 2, 3, 4, 5}, 0));
         boolean rebuilt = m.getReducedHeader().attribute(0).name().equals(h.attribute(0).name());
+        counted &= m.getRebuildCount() == 1;
         report("same-width swap keeps positions of staying features (unit=" + unit + ", header=" + header
-                + ", sorted=" + sorted + ", rebuilt=" + rebuilt + ")", unit && header && sorted && rebuilt);
+                + ", sorted=" + sorted + ", rebuilt=" + rebuilt + ", counted=" + counted + ")",
+                unit && header && sorted && rebuilt && counted);
     }
 
     private static void testSRPSelectionChangesModelInput() {

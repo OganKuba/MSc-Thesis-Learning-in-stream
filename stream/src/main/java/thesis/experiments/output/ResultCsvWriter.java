@@ -88,17 +88,18 @@ public final class ResultCsvWriter {
         try (PrintWriter w = new PrintWriter(new FileWriter(out.toFile()))) {
             w.println(RUN_ID_HEADER + "instances,"
                     + "accuracy,kappa,kappa_cumulative,accuracy_cumulative,kappa_temporal_final,drift_count,ram_hours_gb,peak_mb,throughput,step_throughput,wall_ms,"
-                    + "ext_keep_count,ext_full_count,da_kept,da_surgical,da_full,da_no_replacement,"
+                    + "ext_keep_count,ext_full_count,da_kept,da_surgical,da_full,da_no_replacement,model_rebuilds,"
                     + "status,error");
             for (RunArtifacts ra : sorted) {
                 RunResult r = ra.result();
-                w.printf(Locale.ROOT, "%s%d,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%.9e,%.6f,%.2f,%.2f,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
+                w.printf(Locale.ROOT, "%s%d,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%.9e,%.6f,%.2f,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
                         runIdPrefix(r), r.instances(),
                         r.accuracy(), r.kappa(), r.kappaCumulative(), r.accuracyCumulative(),
                         r.kappaTemporalFinal(), r.driftCount(),
                         r.ramHoursGB(), r.peakMB(), r.throughput(), r.stepThroughput(), r.wallMillis(),
                         r.extKeepCount(), r.extFullCount(),
                         r.daSrpKept(), r.daSrpSurgical(), r.daSrpFull(), r.daSrpNoReplacement(),
+                        r.modelRebuilds(),
                         r.status(), r.error() == null ? "" : r.error().replace(',', ';').replace('\n', ' '));
             }
         }
@@ -166,7 +167,8 @@ public final class ResultCsvWriter {
                 + "feature_stability_mean,feature_stability_std,"
                 + "selection_changes_mean,selection_changes_std,"
                 + "drift_alarms_mean,drift_alarms_std,"
-                + "mean_selected_feature_count";
+                + "mean_selected_feature_count,"
+                + "model_rebuilds_mean,model_rebuilds_std";
     }
 
     private static double[] outcomeCounts(List<RunArtifacts> rs,
@@ -200,6 +202,7 @@ public final class ResultCsvWriter {
         double[] das  = doubles(rs, r -> (double) r.result().daSrpSurgical());
         double[] daf  = doubles(rs, r -> (double) r.result().daSrpFull());
         double[] dan  = doubles(rs, r -> (double) r.result().daSrpNoReplacement());
+        double[] reb  = doubles(rs, r -> (double) r.result().modelRebuilds());
 
         double[] tkap = doubles(rs, r -> r.recorder() == null ? Double.NaN : r.recorder().meanWindowedTemporalKappa());
         double[] recT = doubles(rs, r -> r.recorder() == null ? Double.NaN : r.recorder().meanRecoveryLength());
@@ -223,7 +226,8 @@ public final class ResultCsvWriter {
                         + "%.2f,%.2f,%.2f,%.2f,"
                         + "%s,%s,%s,%s,"
                         + "%s,%s,%.2f,%.2f,%.2f,%.2f,"
-                        + "%s,%s,%s,%s,%s,%s,%s",
+                        + "%s,%s,%s,%s,%s,%s,%s,"
+                        + "%.2f,%.2f",
                 any.blockId(), any.dataset(), any.variant(), any.model(), any.selector(), any.detector(),
                 rs.size(), mean(inst),
                 mean(acc), std(acc), mean(kap), std(kap), mean(kcum), std(kcum),
@@ -240,7 +244,8 @@ public final class ResultCsvWriter {
                 fmt(meanNan(stab)), fmt(stdNan(stab)),
                 fmt(meanNan(sch)),  fmt(stdNan(sch)),
                 fmt(meanNan(dal)),  fmt(stdNan(dal)),
-                fmt(meanNan(msel)));
+                fmt(meanNan(msel)),
+                mean(reb), std(reb));
     }
 
     /** The event CSVs of each block, from the OK runs' recorders. */

@@ -36,6 +36,8 @@ public abstract class FilteredModelWrapper implements ModelWrapper {
     private int[] positions;
     /** The same features, sorted (the selector's view). */
     private int[] cachedSelection;
+    /** Rebuilds after the initial build: each one discards everything the model has learned. */
+    private long rebuildCount;
 
     protected FilteredModelWrapper(FeatureSelector selector, InstancesHeader fullHeader,
                                    boolean useHardFilter,
@@ -75,11 +77,13 @@ public abstract class FilteredModelWrapper implements ModelWrapper {
             return;
         }
         if (curr.length != cachedSelection.length) {
+            rebuildCount++;
             rebuild();
             return;
         }
         int[] next = keepPositions(positions, curr);
         if (!space.sameTypesAt(positions, next)) {   // a position would change attribute type
+            rebuildCount++;
             rebuild();
             return;
         }
@@ -133,6 +137,8 @@ public abstract class FilteredModelWrapper implements ModelWrapper {
         syncSelection();
         return reducedHeader;
     }
+
+    public long getRebuildCount() { return rebuildCount; }
 
     @Override public int[] getCurrentSelection() { return cachedSelection.clone(); }
     @Override public long modelByteSize() { return ModelSize.of(model); }

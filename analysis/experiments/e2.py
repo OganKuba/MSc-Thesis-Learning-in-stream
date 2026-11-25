@@ -97,6 +97,7 @@ def drift_response_table(summary: pd.DataFrame):
     columns = {
         "alarms": "drift_alarms_mean",
         "sel_changes": "selection_changes_mean",
+        "rebuilds": "model_rebuilds_mean",
         "sel_count": "mean_selected_feature_count",
         "stability": "feature_stability_mean",
     }
@@ -111,7 +112,7 @@ def drift_response_table(summary: pd.DataFrame):
     body = latex.df_to_booktabs(df, ndigits=3, index_name="Variant")
     latex.write_table(
         "tab_e2_drift_response", body,
-        caption="E2 drift response per variant: mean drift alarms, selection changes, selected count, stability.",
+        caption="E2 drift response per variant: mean drift alarms, selection changes, model rebuilds, selected count, stability.",
         label="tab:e2_drift_response",
     )
 
