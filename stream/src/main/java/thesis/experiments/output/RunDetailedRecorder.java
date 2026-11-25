@@ -39,6 +39,9 @@ public final class RunDetailedRecorder {
     public final List<RecoveryRow> trueDriftRecoveries = new ArrayList<>();
     public final List<AdaptationRow> adaptations = new ArrayList<>();
 
+    /** Last row of the run, set by {@link #finalizeAtEnd}. */
+    private long lastInstance;
+
     private final WindowLog windowLog;
     private final AlarmLog alarmLog;
     private final SelectionLog selectionLog;
@@ -220,6 +223,7 @@ public final class RunDetailedRecorder {
 
     /** Closes the open recoveries, the last partial window and alarms still waiting for "after". */
     public void finalizeAtEnd(long lastInstance, MetricsCollector metrics) {
+        this.lastInstance = lastInstance;
         double windowAcc = metrics.getAccuracy().getAccuracy();
         knownDriftRecovery.finishAtEnd(lastInstance);
         alarmRecovery.finishAtEnd(lastInstance);
@@ -227,11 +231,20 @@ public final class RunDetailedRecorder {
         alarmLog.fillRemaining(windowAcc);
     }
 
+    /**
+     * Mean number of selected features over the evaluated rows: each selection counts for the rows
+     * after it, up to the next one (a selection logged at row i predicts from row i + 1 on).
+     */
     public double meanSelectedFeatureCount() {
-        if (selections.isEmpty()) return Double.NaN;
-        double s = 0.0;
-        for (SelectionRow r : selections) s += r.selectedFeatureCount;
-        return s / selections.size();
+        double weighted = 0.0;
+        long rows = 0;
+        for (int i = 0; i < selections.size(); i++) {
+            SelectionRow r = selections.get(i);
+            long end = i + 1 < selections.size() ? selections.get(i + 1).instanceIndex : lastInstance;
+            weighted += (double) r.selectedFeatureCount * (end - r.instanceIndex);
+            rows += end - r.instanceIndex;
+        }
+        return rows <= 0 ? Double.NaN : weighted / rows;
     }
 
     /**

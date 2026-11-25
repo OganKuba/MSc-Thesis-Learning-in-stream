@@ -167,7 +167,7 @@ def run():
     metrics.resource_table(BLOCK, summary, "E2 adaptive feature selection")
     bars.plot_kappa_heatmap(BLOCK, summary, "e2_kappa_heatmap", (10, 7), 30, upright_y=True)
     plot_adaptive_vs_static(summary)
-    bars.plot_feature_selection_overview(BLOCK, data["feature_selections"])
+    bars.plot_feature_selection_overview(BLOCK, data["feature_selections"], summary)
     importance.plot_importance_heatmap(BLOCK, data["feature_importance"])
     timeseries.plot_selection_timeline(
         BLOCK, data["feature_selections"], variant_filter=lambda v: bool(ADAPTIVE.search(v)),

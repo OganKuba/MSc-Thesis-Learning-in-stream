@@ -17,6 +17,7 @@ public final class RecoveryMetricSmokeTest {
         testNewAlarmCancelsOpenEpisode();
         testUnrecoveredIsDistinctFromNoDrop();
         testKnownDriftsGiveSameEpisodesWithoutAlarms();
+        testMeanSelectedFeatureCountIsTimeWeighted();
 
         System.out.println("======================================================================");
         System.out.println("RESULT: " + passed + " passed, " + failed + " failed");
@@ -47,6 +48,21 @@ public final class RecoveryMetricSmokeTest {
 
         List<RunDetailedRecorder.RecoveryRow> episodes() { return rec.recoveries; }
         List<RunDetailedRecorder.RecoveryRow> trueEpisodes() { return rec.trueDriftRecoveries; }
+    }
+
+    /** 2 features for 900 rows, then 5 for 100 rows: 2.3 on average, not (2 + 5) / 2. */
+    private static void testMeanSelectedFeatureCountIsTimeWeighted() {
+        RunDetailedRecorder rec = new RunDetailedRecorder(6, WINDOW);
+        MetricsCollector metrics = new MetricsCollector(2, WINDOW, 1000);
+        rec.onInitialSelection(0, new int[]{0, 1});
+        int[] wide = {0, 1, 2, 3, 4};
+        for (int n = 1; n <= 1000; n++) {
+            metrics.update(1, 1, 1000L);
+            rec.onInstance(n, 1, 1, n < 900 ? new int[]{0, 1} : wide, false, Set.of(), metrics);
+        }
+        rec.finalizeAtEnd(1000, metrics);
+        report("mean selected feature count is weighted by rows (2.3)",
+                Math.abs(rec.meanSelectedFeatureCount() - 2.3) < 1e-9);
     }
 
     /**

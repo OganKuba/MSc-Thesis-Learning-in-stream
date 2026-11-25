@@ -118,8 +118,8 @@ def plot_recovery(block: str, recovery: pd.DataFrame):
     figures.save_fig(fig, f"{block.lower()}_recovery_depth")
 
 
-def plot_feature_selection_overview(block: str, feat_sel: pd.DataFrame):
-    """Mean selected feature count and stability ratio per (dataset, variant)."""
+def plot_feature_selection_overview(block: str, feat_sel: pd.DataFrame, summary: pd.DataFrame):
+    """Mean selected feature count (over rows) and stability ratio per (dataset, variant)."""
     fname = f"{block.lower()}_feature_selection_overview"
     if aggregate.is_static_selection(feat_sel):
         print(f"  [skip] {fname}: static selection (no non-initial triggers)")
@@ -127,12 +127,14 @@ def plot_feature_selection_overview(block: str, feat_sel: pd.DataFrame):
     agg = aggregate.feature_selection_summary(feat_sel)
     if agg.empty:
         return
+    agg = agg.merge(summary[["dataset", "variant", "mean_selected_feature_count"]],
+                    on=["dataset", "variant"], how="left")
     figures.setup_style()
     agg["dataset"] = pd.Categorical(agg.dataset, categories=ordering.ordered_datasets(agg), ordered=True)
     agg["variant"] = pd.Categorical(agg.variant, categories=ordering.ordered_variants(block, agg),
                                     ordered=True)
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-    sns.barplot(data=agg, x="dataset", y="mean_selected_count", hue="variant",
+    sns.barplot(data=agg, x="dataset", y="mean_selected_feature_count", hue="variant",
                 ax=axes[0], errorbar=None)
     axes[0].set_title("Mean selected feature count")
     axes[0].set_ylabel("# features")

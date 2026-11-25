@@ -119,12 +119,12 @@ def adaptation_summary(events: pd.DataFrame) -> pd.DataFrame:
 
 
 def feature_selection_summary(feat_sel: pd.DataFrame) -> pd.DataFrame:
+    """Per (dataset, variant), over selection events; the selected count is in the block summary."""
     if feat_sel is None or len(feat_sel) == 0:
         return pd.DataFrame()
     return (feat_sel
             .groupby(["dataset", "variant"], as_index=False)
-            .agg(mean_selected_count=("selected_feature_count", "mean"),
-                 mean_jaccard=("jaccard_to_previous", "mean"),
+            .agg(mean_jaccard=("jaccard_to_previous", "mean"),
                  mean_stability=("stability_ratio", "mean"),
                  num_changes=("trigger_type", "count")))
 
