@@ -19,6 +19,8 @@ public final class ModelSize {
             + "--add-opens java.base/java.util.concurrent=ALL-UNNAMED "
             + "--add-opens java.base/java.util.concurrent.atomic=ALL-UNNAMED";
 
+    private static final Object MEASURE_LOCK = new Object();
+
     private static volatile Boolean deep;
 
     private ModelSize() {}
@@ -59,6 +61,7 @@ public final class ModelSize {
             long b = o.measureByteSize();
             return b < 0L ? UNAVAILABLE : b;
         } catch (Throwable t) {
+            reportFailure(t);
             return UNAVAILABLE;
         }
     }
@@ -68,10 +71,28 @@ public final class ModelSize {
         if (o == null) return 0L;
         if (!deepMeasurementWorks()) return UNAVAILABLE;
         try {
-            long b = SizeOf.fullSizeOf(o);
+            long b;
+            // One walk at a time: each keeps an identity map of the whole graph, and on the largest
+            // ensembles (NHTS) a dozen concurrent ones overflow the heap.
+            synchronized (MEASURE_LOCK) {
+                b = SizeOf.fullSizeOf(o);
+            }
             return b < 0L ? UNAVAILABLE : b;
         } catch (Throwable t) {
+            reportFailure(t);
             return UNAVAILABLE;
+        }
+    }
+
+    private static final int MAX_REPORTED_FAILURES = 20;
+    private static final java.util.concurrent.atomic.AtomicInteger failures = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** A failed measurement makes the run's RAM-Hours and peak NaN, so it is logged (the first few). */
+    private static void reportFailure(Throwable t) {
+        int n = failures.incrementAndGet();
+        if (n <= MAX_REPORTED_FAILURES) {
+            System.err.printf("[ModelSize] size measurement failed (%d) on %s: %s%n",
+                    n, Thread.currentThread().getName(), t);
         }
     }
 }

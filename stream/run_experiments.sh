@@ -37,7 +37,9 @@ find src/main/java -name '*.java' > /tmp/srcs_run.txt
 
 echo "[run] launching experiments with config: $CONFIG"
 echo "[run] NOTE: this overwrites stream/results/ — back it up first if you need the old run."
-"$JAVA" $OPENS -javaagent:"$SIZEOF_AGENT" -cp "$BUILD_DIR:$CP" \
+# Model-size measurement needs a large heap: the biggest ensembles (NHTS) overflow the 4 GB default (8g ran 10 NHTS ARF/SRP runs on 5 threads in 6g; override with HEAP=...).
+HEAP="${HEAP:-8g}"
+"$JAVA" $OPENS -Xmx"$HEAP" -javaagent:"$SIZEOF_AGENT" -cp "$BUILD_DIR:$CP" \
     thesis.experiments.UnifiedStreamExperimentRunner "$CONFIG"
 
 echo "[run] done. Regenerate figures/tables with:  analysis/.venv/bin/python -m analysis"
