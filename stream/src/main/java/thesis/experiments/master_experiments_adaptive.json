@@ -441,7 +441,7 @@
     },
     {
       "id": "E4",
-      "description": "Drift intensity (H1): Low vs HiDyn on 3 stream families: SEA (3/10 abrupt drifts), FeatureDrift (3 drifts of 2/10 recalibrated features), RandomRBF (centroid speed 0.001/0.010). Methods: {no selection, S1, S2, S4} x {ARF, SRP} plus DA-ARF-AB and DA-SRP-AB.",
+      "description": "Drift intensity (H1): Low vs HiDyn on 3 stream families: SEA (3/10 abrupt drifts), FeatureDrift (3/10 abrupt drifts of 5 recalibrated features), RandomRBF (centroid speed 0.001/0.010). Methods: {no selection, S1, S2, S4} x {ARF, SRP} plus DA-ARF-AB and DA-SRP-AB.",
       "output_file": "E4_high_dynamics.csv",
       "variants": [
         {
@@ -542,7 +542,7 @@
           "generator": "CustomFeatureDrift",
           "n": 100000,
           "num_drifts": 3,
-          "drift_features": 2,
+          "drift_features": 5,
           "noise_features": 5
         },
         {
@@ -550,8 +550,8 @@
           "type": "synthetic",
           "generator": "CustomFeatureDrift",
           "n": 100000,
-          "num_drifts": 3,
-          "drift_features": 10,
+          "num_drifts": 10,
+          "drift_features": 5,
           "noise_features": 5
         },
         {
