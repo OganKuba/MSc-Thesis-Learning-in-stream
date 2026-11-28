@@ -37,6 +37,7 @@ public class WrapperSelectionSmokeTest {
         testARFSelectionChangesModelInput();
         testSRPSelectionChangesModelInput();
         testSameWidthSwapKeepsPositions();
+        testRebuildWarmStartsOnRecentRows();
 
         testHTPredictUsesFilteredAttrs();
         testARFPredictUsesFilteredAttrs();
@@ -236,6 +237,40 @@ public class WrapperSelectionSmokeTest {
         report("same-width swap keeps positions of staying features (unit=" + unit + ", header=" + header
                 + ", sorted=" + sorted + ", rebuilt=" + rebuilt + ", counted=" + counted + ")",
                 unit && header && sorted && rebuilt && counted);
+    }
+
+    /**
+     * A width change rebuilds the model and trains it on the last WARM_START_ROWS rows (all of
+     * them when fewer were seen); a same-width swap keeps the model, so nothing is replayed.
+     */
+    private static void testRebuildWarmStartsOnRecentRows() {
+        int F = 3, W = FilteredModelWrapper.WARM_START_ROWS;
+        int[] y = new int[W + 500];
+        double[][] data = sea(W + 500, y, 401);
+        InstancesHeader h = makeHeader(F, 2, F);
+
+        RecordingSelector early = new RecordingSelector(F, 2, new int[]{0});
+        HoeffdingTreeWrapper few = new HoeffdingTreeWrapper(early, h, 200, 0.01, 1);
+        for (int i = 0; i < 300; i++) few.train(fullInstance(h, data[i], y[i]), y[i]);
+        early.setSelection(new int[]{0, 1});
+        few.predict(fullInstance(h, data[0], y[0]));
+        boolean replaysAll = few.trainingWeightSeen() == 300;
+
+        RecordingSelector sel = new RecordingSelector(F, 2, new int[]{0});
+        HoeffdingTreeWrapper m = new HoeffdingTreeWrapper(sel, h, 200, 0.01, 1);
+        for (int i = 0; i < W + 500; i++) m.train(fullInstance(h, data[i], y[i]), y[i]);
+        double before = m.trainingWeightSeen();
+        sel.setSelection(new int[]{0, 1});
+        m.predict(fullInstance(h, data[0], y[0]));           // width change: rebuild + warm start
+        double after = m.trainingWeightSeen();
+        boolean rebuilt = m.getRebuildCount() == 1 && m.getReducedHeader().numAttributes() == 3;
+        sel.setSelection(new int[]{0, 2});                     // same width: model kept
+        m.predict(fullInstance(h, data[0], y[0]));
+        boolean kept = m.getRebuildCount() == 1 && m.trainingWeightSeen() == after;
+        report("rebuild warm-starts on the last " + W + " rows (before=" + before + ", after=" + after
+                        + ", fewer rows replayed all=" + replaysAll + ", rebuilt=" + rebuilt
+                        + ", same-width swap replays nothing=" + kept + ")",
+                before == W + 500 && after == W && replaysAll && rebuilt && kept);
     }
 
     private static void testSRPSelectionChangesModelInput() {
