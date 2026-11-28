@@ -118,20 +118,21 @@ def drift_response_table(summary: pd.DataFrame):
 
 
 def plot_adaptive_vs_static(summary: pd.DataFrame):
-    """Best raw, best S1 and best adaptive kappa per dataset."""
+    """Per dataset and selector, the better of the ARF and SRP variant (each marker is a best of 2,
+    so no selector gains from having more variants than another)."""
     pv = ordering.metric_pivot(BLOCK, summary, "kappa_mean", index="variant", columns="dataset")
     if pv.empty:
         return
     figures.setup_style()
     s1_rows = [v for v in pv.index if v.endswith("S1")]
-    adaptive_rows = [v for v in pv.index if ADAPTIVE.search(v)]
     raw_rows = [v for v in pv.index if not re.search(r"\+S\d$", v)]
-    if not s1_rows or not adaptive_rows:
+    adaptive = {s: pv.loc[[v for v in pv.index if v.endswith("+" + s)]].max(axis=0)
+                for s in ("S2", "S3", "S4") if any(v.endswith("+" + s) for v in pv.index)}
+    if not s1_rows or not adaptive:
         return
     datasets = list(pv.columns)
     x = np.arange(len(datasets))
     s1_best = pv.loc[s1_rows].max(axis=0)
-    adaptive = pv.loc[adaptive_rows].max(axis=0)
 
     fig, ax = plt.subplots(figsize=(10, 5.4))
     if raw_rows:
@@ -141,17 +142,19 @@ def plot_adaptive_vs_static(summary: pd.DataFrame):
         for xi, ds in enumerate(datasets):
             ax.plot([xi - 0.28, xi + 0.28], [raw_best[ds]] * 2, color="C3",
                     alpha=0.25, linewidth=1.0, zorder=1)
-    ax.scatter(x, s1_best, color="grey", marker="o", s=80, zorder=3, label="best S1 (static)")
-    ax.scatter(x, adaptive, color="C2", marker="^", s=90, zorder=3,
-               label="best adaptive (S2/S3/S4)")
-    for xi, ds in enumerate(datasets):
-        ax.plot([xi, xi], [s1_best[ds], adaptive[ds]], color="black", alpha=0.3, zorder=2)
+    ax.scatter(x, s1_best, color="grey", marker="o", s=80, zorder=3, label="S1 (static)")
+    styles = {"S2": ("C2", "^", -0.12), "S3": ("C0", "s", 0.0), "S4": ("C4", "D", 0.12)}
+    for s, best in adaptive.items():
+        color, marker, dx = styles[s]
+        ax.scatter(x + dx, best, color=color, marker=marker, s=60, zorder=3, label=f"{s} (adaptive)")
+        for xi, ds in enumerate(datasets):
+            ax.plot([xi, xi + dx], [s1_best[ds], best[ds]], color=color, alpha=0.25, zorder=2)
     ax.set_xticks(x)
     ax.set_xticklabels(datasets, rotation=25, ha="right")
-    ax.set_ylabel(r"Best $\kappa$")
-    ax.set_title("E2: no selection vs static (S1) vs adaptive (S2/S3/S4) — best-of per dataset")
+    ax.set_ylabel(r"$\kappa$ (better of ARF and SRP)")
+    ax.set_title("E2: no selection vs static (S1) vs adaptive (S2, S3, S4), better of ARF and SRP")
     fig.tight_layout()
-    figures.legend_below(ax, ncol=3)
+    figures.legend_below(ax, ncol=5)
     figures.save_fig(fig, "e2_adaptive_vs_static")
 
 
