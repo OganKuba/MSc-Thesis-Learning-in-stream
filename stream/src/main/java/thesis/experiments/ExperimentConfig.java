@@ -96,6 +96,10 @@ public final class ExperimentConfig {
         // selectors S2-S4
         public int periodicInterval = 1000;
         public int wPostDrift = 1000;
+        /** S4: factor applied to all its Layer 1 counts every periodic_interval rows. */
+        public double s4Decay = 0.9;
+        /** S4: an accepted alarm zeroes the counts of the drifting features (false = control). */
+        public boolean s4ResetDrifting = true;
 
         // feature count of S1-S4 (G-test + BH-FDR)
         public double countFdrQ = 0.10;
@@ -186,6 +190,8 @@ public final class ExperimentConfig {
                             + ": w1 and w2 must be non-negative and sum to 1");
                 if (v.wPostDrift < 50)
                     throw new IllegalArgumentException("variant " + v.name + ": w_post_drift must be >= 50");
+                if (!(v.s4Decay > 0.0 && v.s4Decay <= 1.0))
+                    throw new IllegalArgumentException("variant " + v.name + ": s4_decay must be in (0,1]");
                 if (v.periodicInterval < 100)
                     throw new IllegalArgumentException("variant " + v.name + ": periodic_interval must be >= 100");
                 // commons-math's KS test breaks ties by random jitter for n*m < 10000, which gives

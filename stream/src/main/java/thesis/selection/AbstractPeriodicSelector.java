@@ -7,8 +7,9 @@ import java.util.Arrays;
 
 /**
  * Common part of S3 and S4: the discretiser keeps learning from every row, and every
- * {@code periodN} rows the selection is replaced by the significance set of the last periodN
- * rows (the ring), so the periodic test sees recent data only and always the same n.
+ * {@code periodN} rows the selection is replaced. S3 tests the last periodN rows (the ring),
+ * so its periodic test sees recent data only and always the same n; S4 tests its own slowly
+ * forgetting counts (see {@link DriftAwareSelector}).
  */
 public abstract class AbstractPeriodicSelector extends AbstractSignificanceSelector {
 

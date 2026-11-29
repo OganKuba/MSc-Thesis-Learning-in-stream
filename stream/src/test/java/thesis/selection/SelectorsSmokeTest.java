@@ -1,5 +1,6 @@
 package thesis.selection;
 
+import thesis.discretization.Layer1Histogram;
 import thesis.discretization.PiDDiscretizer;
 
 import java.util.ArrayList;
@@ -38,7 +39,9 @@ public class SelectorsSmokeTest {
         testS3FollowsTheDrift();
         testS4AlarmGates();
         testS4AcceptedAlarmReselectsAfterW();
-        testS4AlarmChannelTestsThePostDriftRows();
+        testS4ResetMakesOnlyTheDriftingFeaturesForget();
+        testS4FollowsTheDrift();
+        testLayer1Scale();
 
         System.out.println("=".repeat(70));
         System.out.printf("RESULT: %d passed, %d failed%n", passed, failed);
@@ -140,7 +143,9 @@ public class SelectorsSmokeTest {
                 && throwsAny(() -> new StaticFeatureSelector(D + 1, C, pid(), count()))
                 && throwsAny(() -> new AlarmTriggeredSelector(D, C, 10, pid(), count()))
                 && throwsAny(() -> new PeriodicSelector(D, C, 50, pid(), count()))
-                && throwsAny(() -> new DriftAwareSelector(D, C, PERIOD, 10, pid(), count()));
+                && throwsAny(() -> new DriftAwareSelector(D, C, PERIOD, 10, pid(), count()))
+                && throwsAny(() -> new DriftAwareSelector(D, C, PERIOD, W_POST, 0.0, true, pid(), count()))
+                && throwsAny(() -> new DriftAwareSelector(D, C, PERIOD, W_POST, 1.5, true, pid(), count()));
         report("constructors reject bad arguments", ok);
     }
 
@@ -256,25 +261,59 @@ public class SelectorsSmokeTest {
         report("S4 collects W rows after an accepted alarm and ignores an alarm meanwhile", ok);
     }
 
-    private static void testS4AlarmChannelTestsThePostDriftRows() {
-        // Alarm 300 rows after the drift on {0, 7}: 0 is selected, so it is accepted. A long period
-        // (5000) keeps the old features in at the periodic tick of row 4999 (4000 pre-drift rows
-        // in the ring); the alarm re-selection (row 5299) sees only post-drift rows and drops them.
-        DriftAwareSelector s = initialized(new DriftAwareSelector(D, C, 5000, W_POST, pid(), count()), 18);
+    /** Selection of S4 just before the alarm (300 rows after the drift) and right after its re-selection. */
+    private static int[][] s4AroundAlarm(boolean reset, Set<Integer> d) {
+        // A long period (5000) keeps the periodic channel out of the way until row 4999.
+        DriftAwareSelector s = initialized(new DriftAwareSelector(D, C, 5000, W_POST, 0.9, reset, pid(), count()), 18);
         Random r = new Random(19);
         int alarmAt = DRIFT_AT + 300;
         int[] before = null, after = null;
         for (int t = 0; t < alarmAt + W_POST; t++) {
             int y = r.nextInt(2);
             boolean alarm = t == alarmAt;
-            s.update(row(r, y, t < DRIFT_AT ? BEFORE : AFTER), y, alarm, alarm ? Set.of(0, 7) : Set.of());
-            if (t == alarmAt + W_POST - 2) before = s.getSelectedFeatures();
+            s.update(row(r, y, t < DRIFT_AT ? BEFORE : AFTER), y, alarm, alarm ? d : Set.of());
+            if (t == alarmAt - 1) before = s.getSelectedFeatures();
             if (t == alarmAt + W_POST - 1) after = s.getSelectedFeatures();
         }
-        report("S4 alarm channel: re-selects on the W post-drift rows (" + Arrays.toString(before) + " -> "
-                        + Arrays.toString(after) + ")",
-                containsAll(before, BEFORE) && s.lastSelectionTrigger().equals("drift_alarm")
-                        && containsAll(after, AFTER) && overlap(after, BEFORE) <= 1);
+        return new int[][]{before, after};
+    }
+
+    private static void testS4ResetMakesOnlyTheDriftingFeaturesForget() {
+        // D = {0, 7}: 0 was informative before the drift, 7 is after it. Zeroing their counts makes
+        // them judged on post-drift rows only: 0 leaves, 7 enters. 1 and 2 are not in D and keep
+        // their pre-drift history, so they stay; without the reset 0 stays as well.
+        int[][] withReset = s4AroundAlarm(true, Set.of(0, 7));
+        int[][] control = s4AroundAlarm(false, Set.of(0, 7));
+        int[] after = withReset[1];
+        report("S4 alarm zeroes only the features in D (" + Arrays.toString(withReset[0]) + " -> "
+                        + Arrays.toString(after) + "; without reset " + Arrays.toString(control[1]) + ")",
+                containsAll(withReset[0], BEFORE)
+                        && containsNone(after, new int[]{0}) && containsAll(after, new int[]{1, 2, 7})
+                        && containsAll(control[1], new int[]{0}));
+    }
+
+    private static void testS4FollowsTheDrift() {
+        DriftAwareSelector s = initialized(s4(), 20);
+        List<Integer> changes = run(s, 21, Set.of());
+        int[] fin = s.getSelectedFeatures();
+        boolean onBoundaries = changes.stream().allMatch(t -> (t + 1) % PERIOD == 0);
+        report("S4 without alarms changes only every " + PERIOD + " rows and its decaying counts take the new"
+                + " features (changes " + changes + ", final " + Arrays.toString(fin) + ")",
+                onBoundaries && containsAll(fin, AFTER));
+    }
+
+    private static void testLayer1Scale() {
+        Layer1Histogram h = new Layer1Histogram(8, 2, 0.0, 8.0);
+        for (int i = 0; i < 7; i++) h.update(0.5, 0);    // bin 0: 7 x class 0
+        for (int i = 0; i < 3; i++) h.update(0.5, 1);    //        3 x class 1
+        h.update(5.5, 1);                                // bin 5: 1 x class 1
+        h.scale(0.5);
+        boolean ok = h.getClassCounts()[0][0] == 4 && h.getClassCounts()[0][1] == 2 && h.getBinCounts()[0] == 6
+                && h.getClassCounts()[5][1] == 1 && h.getBinCounts()[5] == 1 && h.totalCount() == 7;
+        h.scale(0.0);
+        ok &= h.totalCount() == 0 && h.getMin() == 0.0 && h.getMax() == 8.0;
+        ok &= throwsAny(() -> h.scale(-0.1)) && throwsAny(() -> h.scale(1.1));
+        report("Layer 1 scale: class counts rounded, bin = sum of its class counts; 0 empties, grid kept", ok);
     }
 
     private static void report(String name, boolean ok) {

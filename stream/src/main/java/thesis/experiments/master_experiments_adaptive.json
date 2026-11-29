@@ -252,6 +252,74 @@
       ]
     },
     {
+      "id": "E2R",
+      "description": "Control for E2: S4 without zeroing the counts of the drifting features.",
+      "output_file": "E2R_s4_noreset.csv",
+      "datasets": [
+        {
+          "name": "SEA",
+          "type": "synthetic",
+          "generator": "SEA",
+          "n": 100000,
+          "num_drifts": 3,
+          "noise_features": 5
+        },
+        {
+          "name": "Hyperplane",
+          "type": "synthetic",
+          "generator": "Hyperplane",
+          "n": 100000,
+          "sigma": 0.01,
+          "noise_features": 5
+        },
+        {
+          "name": "RandomRBF",
+          "type": "synthetic",
+          "generator": "RandomRBF",
+          "n": 100000,
+          "speed": 0.001,
+          "noise_features": 5
+        },
+        {
+          "name": "FeatureDrift",
+          "type": "synthetic",
+          "generator": "CustomFeatureDrift",
+          "n": 100000,
+          "num_drifts": 3,
+          "drift_features": 5,
+          "noise_features": 5
+        },
+        {
+          "name": "LED",
+          "type": "synthetic",
+          "generator": "LED",
+          "n": 100000,
+          "num_drifts": 3,
+          "drift_features": 4
+        }
+      ],
+      "variants": [
+        {
+          "name": "ARF+S4-noreset",
+          "model": "ARF",
+          "selector": "S4",
+          "detector": "ADWIN",
+          "periodic_interval": 1000,
+          "w_post_drift": 1000,
+          "s4_reset_drifting": false
+        },
+        {
+          "name": "SRP+S4-noreset",
+          "model": "SRP",
+          "selector": "S4",
+          "detector": "ADWIN",
+          "periodic_interval": 1000,
+          "w_post_drift": 1000,
+          "s4_reset_drifting": false
+        }
+      ]
+    },
+    {
       "id": "E3",
       "description": "Ablation and comparison: DA-SRP and DA-ARF (A / AB / ABC) against the same four references for both models (no selection, S1, S2, S4).",
       "output_file": "E3_ablation.csv",

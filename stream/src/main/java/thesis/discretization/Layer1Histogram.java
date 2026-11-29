@@ -80,6 +80,22 @@ public class Layer1Histogram {
     }
 
     /**
+     * Multiplies every class count by {@code factor}, rounded to the nearest integer; a bin's
+     * count stays the sum of its class counts. Factor 0 empties the histogram; the grid is kept.
+     */
+    public void scale(double factor) {
+        if (!(factor >= 0.0 && factor <= 1.0)) throw new IllegalArgumentException("factor must be in [0,1]");
+        for (int i = 0; i < b1; i++) {
+            int sum = 0;
+            for (int c = 0; c < numClasses; c++) {
+                classCounts[i][c] = (int) Math.round(classCounts[i][c] * factor);
+                sum += classCounts[i][c];
+            }
+            binCounts[i] = sum;
+        }
+    }
+
+    /**
      * Moves to a new range, keeping b1 bins. Each old bin's counts go to the new bin that
      * contains the old bin's centre, so the result is approximate.
      */

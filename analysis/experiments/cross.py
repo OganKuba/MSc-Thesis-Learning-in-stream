@@ -23,7 +23,8 @@ def _ensure_master(master: pd.DataFrame | None,
                    per_block: dict[str, dict]) -> pd.DataFrame:
     """master_summary.csv, or the per-block summaries concatenated."""
     if master is not None and len(master):
-        return master.copy()
+        # Control blocks (e.g. E2R) are not part of the cross-block synthesis.
+        return master[master.block.isin(config.BLOCKS)].copy() if "block" in master.columns else master.copy()
     parts = []
     for block, data in per_block.items():
         s = data.get("summary")
