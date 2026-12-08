@@ -233,7 +233,7 @@ def write_hypothesis_table(block: str, results: pd.DataFrame, main_metric: str =
         rows.append(row)
     df = pd.DataFrame(rows).set_index("#")
     full_label = f"tab:{name[4:]}_full"
-    method = (f"{block} planned hypothesis tests on the {block} streams "
+    method = (f"{block} planned hypothesis tests: full results. The tests use the {block} streams "
               r"(Table~\ref{tab:experiment-blocks}). Two-sided Wilcoxon signed-rank test on paired "
               r"observations (each seed of a synthetic stream, which generates a different stream, "
               r"and the seed mean of each real dataset), with Holm correction within the block's "
@@ -262,8 +262,8 @@ def write_hypothesis_table(block: str, results: pd.DataFrame, main_metric: str =
     n_text = (f"$n = {n_values[0]}$ paired observations per test ({pairs})" if len(n_values) == 1
               else rf"$n$ is the number of paired observations ({pairs})")
     extra = caption_extra if compact_extra is None else compact_extra
-    caption = (f"{block} planned hypothesis tests on the {block} streams "
-               r"(Table~\ref{tab:experiment-blocks}): two-sided Wilcoxon signed-rank test, Holm "
+    caption = (f"{block} planned hypothesis tests. Two-sided Wilcoxon signed-rank test on the "
+               f"{block} streams " r"(Table~\ref{tab:experiment-blocks}), Holm "
                r"correction within the block per metric. " + n_text + r". med.~$\Delta$ is the "
                r"median of A$-$B" + (f" (lower is better for {' and '.join(lower)})" if lower else "")
                + r". W/T/L counts datasets where A wins / ties / loses on the dataset mean. Effect "
@@ -341,8 +341,8 @@ def write_friedman_tables(block: str, per_run: pd.DataFrame, families: dict[str,
         latex.write_table(
             f"tab_{block.lower()}_friedman", _booktabs_raw(df),
             caption=(f"{block} Friedman test on per-dataset mean {METRIC_TEX.get(metric, metric)} "
-                     r"within each model family ($k$ methods, $N$ datasets, Iman--Davenport $F$ "
-                     r"with $(k-1, (k-1)(N-1))$ degrees of freedom)."),
+                     r"within each model family. $k$ methods, $N$ datasets, Iman--Davenport $F$ "
+                     r"with $(k-1, (k-1)(N-1))$ degrees of freedom."),
             label=f"tab:{block.lower()}_friedman")
     if r_rows:
         df = pd.DataFrame(r_rows).set_index("Family")

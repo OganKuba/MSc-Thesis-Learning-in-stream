@@ -66,7 +66,7 @@ def common_scope(master: pd.DataFrame, ref_datasets) -> tuple[pd.DataFrame, list
 
 def _scope_text(datasets: list[str]) -> str:
     return (f"means over the {len(datasets)} datasets all listed variants were run on ("
-            + ", ".join(datasets) + "); variants missing on any of them are left out")
+            + ", ".join(datasets) + "). Variants missing on any of them are left out")
 
 
 def table_best_methods(master: pd.DataFrame, e1_summary: pd.DataFrame | None):
@@ -129,9 +129,10 @@ def table_resource_vs_kappa(master: pd.DataFrame, datasets: list[str]):
     latex.write_table(
         "tab_cross_resource_vs_kappa", body,
         caption=(
-            r"Cross-experiment: mean $\kappa$, RAM-Hours per 100k instances (in units of "
-            + config.RAMH_UNIT_TEX + r", column \emph{RAMh/100k}) and throughput "
-            r"(column \emph{inst/s}, instances per second) per variant, " + _scope_text(datasets) + ". Each (dataset, variant) "
+            r"Cross-experiment: mean $\kappa$, RAM-Hours and throughput per variant. RAM-Hours are "
+            r"per 100k instances (in units of " + config.RAMH_UNIT_TEX + r", column "
+            r"\emph{RAMh/100k}), throughput in instances per second (column \emph{inst/s}). "
+            r"Values are " + _scope_text(datasets) + ". Each (dataset, variant) "
             r"run counts once even if several blocks contain it."
         ),
         label="tab:cross_resource_vs_kappa",

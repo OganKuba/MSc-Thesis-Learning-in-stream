@@ -25,13 +25,13 @@ def methods(model: str) -> list[str]:
 def metric_tables(summary: pd.DataFrame):
     metrics.metric_table(
         BLOCK, summary, "kappa_mean", "tab_e4_kappa",
-        r"E4 drift dynamics: $\kappa$ ({win}) per (dataset, variant), {seeds}. Bold = best per row.")
+        r"E4 drift dynamics: $\kappa$ per (dataset, variant). {agg} Bold = best per row.")
     metrics.metric_table(
         BLOCK, summary, "accuracy_mean", "tab_e4_accuracy",
-        r"E4 drift dynamics: accuracy in $[0,1]$ ({win}) per (dataset, variant), {seeds}.")
+        r"E4 drift dynamics: accuracy in $[0,1]$ per (dataset, variant). {agg}")
     metrics.metric_table(
         BLOCK, summary, "kappa_temporal_windowed_mean", "tab_e4_temporal_kappa",
-        r"E4 drift dynamics: temporal $\kappa$ ({win}) per (dataset, variant), {seeds}.")
+        r"E4 drift dynamics: temporal $\kappa$ per (dataset, variant). {agg}")
 
 
 def _with_dynamics(per_run: pd.DataFrame) -> pd.DataFrame:
@@ -118,9 +118,9 @@ def dynamics_sensitivity_table(per_run: pd.DataFrame):
     body = latex.df_to_booktabs(df, ndigits=3, index_name="Family")
     latex.write_table(
         "tab_e4_dynamics_sensitivity", body,
-        caption=(r"E4: mean $\Delta\kappa$ of each method against the same model with S1 and "
-                 r"against the same model without selection, at Low and HiDyn dynamics; "
-                 r"\emph{diff} = HiDyn $-$ Low (H1 predicts diff $>$ 0 against S1)."),
+        caption=(r"E4: mean $\Delta\kappa$ of each method against its references at Low and HiDyn "
+                 r"dynamics. The references are the same model with S1 and the same model without "
+                 r"selection. \emph{diff} = HiDyn $-$ Low (H1 predicts diff $>$ 0 against S1)."),
         label="tab:e4_dynamics_sensitivity")
 
 
@@ -213,7 +213,7 @@ def run():
     metrics.adaptation_actions_table(
         events[events.variant.str.startswith("DA-")] if events is not None and len(events) else events,
         "tab_e4_adaptation_actions",
-        "E4 adaptation actions per (dataset, variant), DA-*-AB only, summed over the five seeds.")
+        "E4 adaptation actions per (dataset, variant), DA-*-AB only. Counts summed over the five seeds.")
     resource_table(summary)
     plot_kappa_by_dynamics(per_run)
     timeseries.plot_kappa_timeseries(BLOCK, data["windows"])

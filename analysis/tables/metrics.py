@@ -12,8 +12,8 @@ def metric_table(block: str, summary: pd.DataFrame, metric: str, name: str,
     """Pivot of `metric`; rows='dataset' bolds per row, rows='variant' per column.
 
     With at most latex.STD_MAX_COLUMNS value columns each cell reads mean ± std over the seeds
-    (the summary's matching *_std column). In the caption {win} becomes latex.WINDOWED and {seeds}
-    the note on how the seeds are aggregated.
+    (the summary's matching *_std column). In the caption {agg} becomes the sentence on how a
+    run's windows and the seeds are aggregated, {win} latex.WINDOWED and {seeds} the seed note.
     """
     index, columns = ("dataset", "variant") if rows == "dataset" else ("variant", "dataset")
     pv = ordering.metric_pivot(block, summary, metric, index=index, columns=columns)
@@ -21,7 +21,8 @@ def metric_table(block: str, summary: pd.DataFrame, metric: str, name: str,
     std = None
     if std_col in summary.columns and pv.shape[1] <= latex.STD_MAX_COLUMNS:
         std = ordering.metric_pivot(block, summary, std_col, index=index, columns=columns)
-    caption = (caption.replace("{win}", latex.WINDOWED)
+    caption = (caption.replace("{agg}", latex.AGG_STD if std is not None else latex.AGG_MEAN)
+               .replace("{win}", latex.WINDOWED)
                .replace("{seeds}", latex.SEEDS_STD if std is not None else latex.SEEDS_MEAN))
     latex.write_df_table(name, pv, caption=caption, label=f"tab:{name[4:]}",
                          bold_max_per_row=rows == "dataset", bold_max_per_col=rows != "dataset",

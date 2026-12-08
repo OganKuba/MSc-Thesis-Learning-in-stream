@@ -39,15 +39,15 @@ def hypothesis_tests(data: dict):
 def metric_tables(summary: pd.DataFrame):
     metrics.metric_table(
         BLOCK, summary, "kappa_mean", "tab_e2_kappa",
-        (r"E2 adaptive feature selection: $\kappa$ ({win}) per (variant, dataset), {seeds}. "
+        (r"E2 adaptive feature selection: $\kappa$ per (variant, dataset). {agg} "
          r"Bold = best variant per dataset (column)."), rows="variant")
     metrics.metric_table(
         BLOCK, summary, "accuracy_mean", "tab_e2_accuracy",
-        (r"E2 adaptive feature selection: accuracy in $[0,1]$ ({win}) per (variant, dataset), "
-         r"{seeds}. Bold = best variant per dataset (column)."), rows="variant")
+        (r"E2 adaptive feature selection: accuracy in $[0,1]$ per (variant, dataset). {agg} "
+         r"Bold = best variant per dataset (column)."), rows="variant")
     metrics.metric_table(
         BLOCK, summary, "kappa_temporal_windowed_mean", "tab_e2_temporal_kappa",
-        (r"E2: temporal $\kappa$ ({win}) per (variant, dataset), {seeds}. "
+        (r"E2 adaptive feature selection: temporal $\kappa$ per (variant, dataset). {agg} "
          r"Bold = best variant per dataset (column)."), rows="variant")
 
 
@@ -75,7 +75,7 @@ def delta_vs_raw_table(summary: pd.DataFrame):
     latex.write_df_table(
         "tab_e2_delta_vs_raw", delta_df,
         caption=(r"E2 $\Delta\kappa$ of every feature-selection strategy against the "
-                 r"\emph{same-model baseline without feature selection}: rows ARF+S$k$ are "
+                 r"\emph{same-model baseline without feature selection}. Rows ARF+S$k$ are "
                  r"measured against vanilla ARF, rows SRP+S$k$ against vanilla SRP. Negative means the selector costs more "
                  r"accuracy than it buys. The change relative to the static S1 strategy is the "
                  r"difference between a row and the S1 row of the same model."),
@@ -90,7 +90,8 @@ def stability_table(summary: pd.DataFrame):
                                 index="variant", columns="dataset")
     latex.write_df_table(
         "tab_e2_stability", pv,
-        caption="E2 feature-set stability per (variant, dataset), " + latex.SEEDS_STD + ".",
+        caption=(r"E2 feature-set stability per (variant, dataset). Mean $\pm$ standard "
+                 r"deviation over the five seeds."),
         label="tab:e2_stability", bold_max_per_row=False, std=std,
     )
 
@@ -114,7 +115,7 @@ def drift_response_table(summary: pd.DataFrame):
     body = latex.df_to_booktabs(df, ndigits=3, index_name="Variant")
     latex.write_table(
         "tab_e2_drift_response", body,
-        caption=(r"E2 drift response per variant, mean over the block's datasets and seeds: drift "
+        caption=(r"E2 drift response per variant. Means over the block's datasets and seeds: drift "
                  r"alarms, selection changes (\emph{sel. changes}) and model rebuilds per run, mean "
                  r"selected-feature count (\emph{sel. count}) and feature-set stability."),
         label="tab:e2_drift_response",

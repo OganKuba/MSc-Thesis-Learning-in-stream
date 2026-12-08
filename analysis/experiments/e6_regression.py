@@ -44,15 +44,16 @@ def run():
 
     lines = [
         r"\begin{table}[ht]", r"\centering",
-        r"\caption{E6 regression: RMSE and MAE averaged over the run's 1{,}000-instance windows, as "
-        r"accuracy and $\kappa$ in E1--E5, and $R^2$ over the whole stream (windowed $R^2$ is "
-        r"dominated by windows with an almost constant target); mean $\pm$ std over five seeds, and "
-        r"mean selected-feature count. Lower RMSE/MAE and higher $R^2$ are better; $R^2\le 0$ means "
-        r"no better than predicting the stream's mean target. Predictions are clipped to the range "
-        r"of the targets seen so far.}",
+        r"\caption{E6 regression: RMSE, MAE, $R^2$ and number of features used per (dataset, "
+        r"variant). RMSE and MAE are averaged over the run's 1{,}000-instance windows, as accuracy "
+        r"and $\kappa$ in E1--E5, and $R^2$ is computed over the whole stream (windowed $R^2$ is "
+        r"dominated by windows with an almost constant target). Values are mean $\pm$ standard "
+        r"deviation over the five seeds, the number of features is a mean. Lower RMSE/MAE and "
+        r"higher $R^2$ are better, and $R^2\le 0$ means no better than predicting the stream's mean "
+        r"target. Predictions are clipped to the range of the targets seen so far.}",
         r"\label{tab:e6_regression}",
         r"\begin{tabular}{llcccc}", r"\toprule",
-        r"dataset & variant & RMSE & MAE & $R^2$ & sel \\", r"\midrule",
+        r"Dataset & Variant & RMSE & MAE & $R^2$ & Features \\", r"\midrule",
     ]
     datasets = [d for d in DATASET_ORDER if d in set(agg["dataset"])]
     for di, ds in enumerate(datasets):

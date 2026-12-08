@@ -15,6 +15,13 @@ STD_MAX_COLUMNS = 8
 WINDOWED = r"mean over each run's full, non-overlapping 1{,}000-instance windows"
 SEEDS_STD = r"mean $\pm$ standard deviation over the five seeds"
 SEEDS_MEAN = r"mean over the five seeds (standard deviations omitted for width)"
+# The same as one caption sentence. The first caption sentence stays a short title, because
+# main.tex takes it as the List of Tables entry.
+AGG_STD = (r"Each run contributes the mean over its full, non-overlapping 1{,}000-instance "
+           r"windows, shown as mean $\pm$ standard deviation over the five seeds.")
+AGG_MEAN = (r"Each run contributes the mean over its full, non-overlapping 1{,}000-instance "
+            r"windows, shown as the mean over the five seeds (standard deviations omitted for "
+            r"width).")
 
 # Greek letters allowed in column names, written in math mode.
 _GREEK = [("ΔκT", r"$\Delta\kappa_T$"), ("Δκ", r"$\Delta\kappa$"), ("κT", r"$\kappa_T$"),

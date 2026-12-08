@@ -46,14 +46,14 @@ def hypothesis_tests(data: dict):
 def metric_tables(summary: pd.DataFrame):
     metrics.metric_table(
         BLOCK, summary, "kappa_mean", "tab_e1_baselines",
-        r"E1 baselines: $\kappa$ ({win}) per (dataset, variant), {seeds}. Bold = best per row.")
+        r"E1 baselines: $\kappa$ per (dataset, variant). {agg} Bold = best per row.")
     metrics.metric_table(
         BLOCK, summary, "accuracy_mean", "tab_e1_accuracy",
-        r"E1 baselines: accuracy in $[0,1]$ ({win}) per (dataset, variant), {seeds}. "
+        r"E1 baselines: accuracy in $[0,1]$ per (dataset, variant). {agg} "
         r"Bold = best per row.")
     metrics.metric_table(
         BLOCK, summary, "kappa_temporal_windowed_mean", "tab_e1_temporal_kappa",
-        r"E1 baselines: temporal $\kappa$ ({win}) per (dataset, variant), {seeds}.")
+        r"E1 baselines: temporal $\kappa$ per (dataset, variant). {agg}")
 
 
 def resource_table(summary: pd.DataFrame):
@@ -96,10 +96,10 @@ def resource_table(summary: pd.DataFrame):
     latex.write_table(
         "tab_e1_resources", body,
         caption=(
-            r"E1 resource usage: RAM-Hours per 100k instances (in units of " + config.RAMH_UNIT_TEX
+            r"E1 resource usage of the vanilla and S1 baseline models. RAM-Hours per 100k "
+            r"instances (in units of " + config.RAMH_UNIT_TEX
             + r", columns \emph{RAMh}, normalised because the streams differ in length) and "
-            r"throughput (instances per second, columns \emph{inst/s}) for the vanilla and S1 "
-            r"baseline models. "
+            r"throughput (instances per second, columns \emph{inst/s}). "
             r"RAM-Hours are measured on the \texttt{sizeof} of the whole pipeline (model, and for S1 "
             r"the selector), not on the JVM heap."
         ),
@@ -119,8 +119,8 @@ def recovery_table(recovery: pd.DataFrame):
     fits = pv.shape[1] <= latex.STD_MAX_COLUMNS
     latex.write_df_table(
         "tab_e1_recovery", pv,
-        caption=(r"E1 maximum accuracy drop (accuracy in $[0,1]$) after the known drifts per "
-                 r"(dataset, variant), averaged over the drifts of a run, "
+        caption=(r"E1 maximum accuracy drop after the known drifts per (dataset, variant). "
+                 r"The drop is in accuracy units ($[0,1]$), averaged over the drifts of a run, "
                  + (latex.SEEDS_STD if fits else latex.SEEDS_MEAN)
                  + r". Rows are the streams with known drift positions."),
         label="tab:e1_recovery", bold_max_per_row=False, std=std if fits else None,

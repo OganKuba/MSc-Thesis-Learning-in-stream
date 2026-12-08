@@ -106,9 +106,8 @@ def ablation_tables(summary: pd.DataFrame):
               "\\bottomrule", "\\end{tabular}"]
     latex.write_table(
         "tab_e3_ablation", "\n".join(lines),
-        caption=(r"E3 DA-SRP / DA-ARF ablation: $\kappa$ (" + latex.WINDOWED + r") per (dataset, "
-                 r"variant), " + latex.SEEDS_MEAN + r", with a Mean row averaging across the "
-                 r"eight datasets. Bold = best per row."),
+        caption=(r"E3 DA-SRP / DA-ARF ablation: $\kappa$ per (dataset, variant). " + latex.AGG_MEAN
+                 + r" The Mean row averages across the eight datasets. Bold = best per row."),
         label="tab:e3_ablation",
     )
 
@@ -175,13 +174,13 @@ def run():
     ablation_tables(summary)
     metrics.metric_table(
         BLOCK, summary, "accuracy_mean", "tab_e3_accuracy",
-        r"E3 ablation: accuracy in $[0,1]$ ({win}) per (dataset, variant), {seeds}.")
+        r"E3 ablation: accuracy in $[0,1]$ per (dataset, variant). {agg}")
     metrics.metric_table(
         BLOCK, summary, "kappa_temporal_windowed_mean", "tab_e3_temporal_kappa",
-        r"E3 ablation: temporal $\kappa$ ({win}) per (dataset, variant), {seeds}.")
+        r"E3 ablation: temporal $\kappa$ per (dataset, variant). {agg}")
     metrics.adaptation_actions_table(
         events, "tab_e3_adaptation_actions",
-        "E3 adaptation actions per (dataset, variant), summed over the five seeds: KEEP / SURGICAL / "
+        "E3 adaptation actions per (dataset, variant). Counts summed over the five seeds: KEEP / SURGICAL / "
         "FULL / NO\\_REPL, and ext.~KEEP / ext.~FULL of the external DA-ARF channel.")
     metrics.resource_table(BLOCK, summary, "E3 DA-SRP / DA-ARF ablation")
     plot_ablation_bar(summary)
