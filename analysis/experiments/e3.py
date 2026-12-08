@@ -41,10 +41,15 @@ TIMESERIES_VARIANTS = [v for m, da in MODELS.items() for v in REFERENCES[m] + [f
 def hypothesis_tests(data: dict):
     per_run = hypothesis.per_run_metrics(BLOCK, data)
     res = hypothesis.run_family(per_run, TESTS, METRICS, groups=GROUPS)
+    drop = res[res.metric == "recovery_max_drop"]
+    drop_ds = [d for d in config.DATASET_ORDER
+               if d in set(per_run.dropna(subset=["recovery_max_drop"]).dataset)]
     hypothesis.write_hypothesis_table(
         BLOCK, res, extra_metrics=("kappa_temporal", "recovery_max_drop"), groups=tuple(GROUPS),
         caption_extra=(r"W/T/L syn and real split the datasets for RQ5 (descriptive, no extra "
-                       r"$p$-values)."))
+                       r"$p$-values)."),
+        compact_extra=(r"Max drop exists only on the streams with known drift positions ("
+                       + ", ".join(drop_ds) + rf", $n = {int(drop.n.max())}$)."))
     write_rankings(BLOCK, per_run)
 
 
@@ -101,8 +106,9 @@ def ablation_tables(summary: pd.DataFrame):
               "\\bottomrule", "\\end{tabular}"]
     latex.write_table(
         "tab_e3_ablation", "\n".join(lines),
-        caption=(r"E3 DA-SRP / DA-ARF ablation: mean $\kappa$ per (dataset, variant), with a "
-                 r"Mean row averaging across the eight datasets. Bold = best per row."),
+        caption=(r"E3 DA-SRP / DA-ARF ablation: $\kappa$ (" + latex.WINDOWED + r") per (dataset, "
+                 r"variant), " + latex.SEEDS_MEAN + r", with a Mean row averaging across the "
+                 r"eight datasets. Bold = best per row."),
         label="tab:e3_ablation",
     )
 
@@ -169,13 +175,14 @@ def run():
     ablation_tables(summary)
     metrics.metric_table(
         BLOCK, summary, "accuracy_mean", "tab_e3_accuracy",
-        "E3 ablation: mean accuracy per (dataset, variant).")
+        r"E3 ablation: accuracy in $[0,1]$ ({win}) per (dataset, variant), {seeds}.")
     metrics.metric_table(
         BLOCK, summary, "kappa_temporal_windowed_mean", "tab_e3_temporal_kappa",
-        r"E3 ablation: temporal $\kappa$ averaged over all evaluation windows, per (dataset, variant).")
+        r"E3 ablation: temporal $\kappa$ ({win}) per (dataset, variant), {seeds}.")
     metrics.adaptation_actions_table(
         events, "tab_e3_adaptation_actions",
-        "E3 adaptation events per (dataset, variant): KEEP / SURGICAL / FULL / NO\\_REPL plus ext counters.")
+        "E3 adaptation actions per (dataset, variant), summed over the five seeds: KEEP / SURGICAL / "
+        "FULL / NO\\_REPL, and ext.~KEEP / ext.~FULL of the external DA-ARF channel.")
     metrics.resource_table(BLOCK, summary, "E3 DA-SRP / DA-ARF ablation")
     plot_ablation_bar(summary)
     bars.plot_metric_bar(

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .. import config, loaders
-from ..common import latex, ordering
+from ..tables import metrics
 
 # Block -> (caption description, results section label).
 BLOCK_LABELS = {
@@ -15,8 +15,7 @@ BLOCK_LABELS = {
 
 
 def _write(block: str, summary, metric: str, name: str, caption: str):
-    pv = ordering.metric_pivot(block, summary, metric, index="dataset", columns="variant")
-    latex.write_df_table(name, pv, caption=caption, label=f"tab:{name[4:]}")
+    metrics.metric_table(block, summary, metric, name, caption)
 
 
 def run():
@@ -31,9 +30,9 @@ def run():
                rf"{block} {desc}: whole-stream cumulative Cohen's $\kappa$ per "
                r"(dataset, variant), accumulated over every post-warmup instance with no "
                r"eviction (as opposed to the primary $\kappa$, the mean over 1{,}000-instance "
-               rf"windows, in Section~\ref{{{sec_label}}}). Bold = best per row.")
+               rf"windows, in Section~\ref{{{sec_label}}}), " r"{seeds}. Bold = best per row.")
         _write(block, summary, "accuracy_cumulative_mean", f"{prefix}_accuracy",
-               rf"{block} {desc}: whole-stream cumulative accuracy per "
+               rf"{block} {desc}: whole-stream cumulative accuracy in $[0,1]$ per "
                r"(dataset, variant), accumulated over every post-warmup instance with no "
-               r"eviction. Bold = best per row.")
+               r"eviction, {seeds}. Bold = best per row.")
         print(f"  [cumulative-appendix] {block}: wrote cumulative kappa/accuracy tables")

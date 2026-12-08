@@ -58,18 +58,21 @@ def detection_table(det: pd.DataFrame):
     agg = agg.sort_values(["model", "drift type", "detector"],
                           key=lambda c: c.map(types) if c.name == "drift type"
                           else c.map(order) if c.name == "detector" else c)
-    agg = agg.set_index("model")
+    agg = agg.set_index("model").rename(columns={
+        "delay_detected": "delay (detected)", "delay_with_misses": "delay (with misses)",
+        "false_alarms_10k": "false alarms/10k", "miss_rate": "miss rate"})
     body = latex.df_to_booktabs(agg, ndigits=2, index_name="Model")
     latex.write_table(
         "tab_e5_detection", body,
-        caption=(r"E5 detection quality on the streams with known drift positions (sudden: "
-                 r"SEA-HiDyn, STAGGER-HiDyn; gradual: SEA-Grad, LED-Grad). A drift is detected by the first "
-                 r"global alarm within half a segment after its start (gradual: centre minus half "
-                 r"the width). \emph{delay\_detected}: mean delay of detected drifts; "
-                 r"\emph{delay\_with\_misses}: a missed drift counts with the window length; "
-                 r"\emph{false\_alarms\_10k}: other alarms per 10\,000 instances; "
-                 r"\emph{miss\_rate}: share of drifts without an alarm. Delays include the "
-                 r"200-instance Level-2 window collected before the global alarm is raised."),
+        caption=(r"E5 detection quality on the streams with known drift positions (sudden drift: "
+                 r"SEA-HiDyn and STAGGER-HiDyn, gradual drift: SEA-Grad and LED-Grad), mean over "
+                 r"these streams and the five seeds. A drift is detected by the first global alarm "
+                 r"within half a segment after its start (gradual: centre minus half the width). "
+                 r"\emph{delay (detected)} is the mean delay of detected drifts, \emph{delay (with "
+                 r"misses)} counts a missed drift with the window length, \emph{false alarms/10k} "
+                 r"are the other alarms per 10\,000 instances and \emph{miss rate} is the share of "
+                 r"drifts without an alarm. Delays include the 200-instance Level-2 window "
+                 r"collected before the global alarm is raised."),
         label="tab:e5_detection")
 
 
@@ -90,16 +93,16 @@ def hypothesis_tests(data: dict, det: pd.DataFrame):
 def metric_tables(summary: pd.DataFrame):
     metrics.metric_table(
         BLOCK, summary, "kappa_mean", "tab_e5_kappa",
-        (r"E5 detectors: mean $\kappa$ per (variant, dataset). "
+        (r"E5 detectors: $\kappa$ ({win}) per (variant, dataset), {seeds}. "
          r"Bold = best variant per dataset (column)."), rows="variant")
     metrics.metric_table(
         BLOCK, summary, "accuracy_mean", "tab_e5_accuracy",
-        ("E5 detectors: mean accuracy per (variant, dataset). "
-         "Bold = best variant per dataset (column)."), rows="variant")
+        (r"E5 detectors: accuracy in $[0,1]$ ({win}) per (variant, dataset), {seeds}. "
+         r"Bold = best variant per dataset (column)."), rows="variant")
     metrics.metric_table(
         BLOCK, summary, "kappa_temporal_windowed_mean", "tab_e5_temporal_kappa",
-        (r"E5 detectors: temporal $\kappa$ averaged over all evaluation windows, per "
-         r"(variant, dataset). Bold = best variant per dataset (column)."), rows="variant")
+        (r"E5 detectors: temporal $\kappa$ ({win}) per (variant, dataset), {seeds}. "
+         r"Bold = best variant per dataset (column)."), rows="variant")
 
 
 def detector_ranking_table(summary: pd.DataFrame):
@@ -119,6 +122,8 @@ def detector_ranking_table(summary: pd.DataFrame):
     types = {t: i for i, t in enumerate(config.DRIFT_TYPE_ORDER)}
     agg = agg.sort_values(["model", "drift type", "avg_rank"],
                           key=lambda c: c.map(types) if c.name == "drift type" else c)
+    agg = agg.rename(columns={"avg_rank": "avg. rank", "mean_kappa": "mean κ",
+                              "mean_alarms": "mean alarms"})
     body = latex.df_to_booktabs(agg.set_index("model"), ndigits=3, index_name="Model")
     latex.write_table(
         "tab_e5_detector_ranking", body,
@@ -160,9 +165,10 @@ def run():
                r"label = share of alarms gaining $\geq$ 1pp)"))
     metrics.alarm_effectiveness_table(
         BLOCK, drift_alarms, "tab_e5_alarm_effectiveness",
-        caption=("E5 alarm effectiveness: change in window accuracy one window after each "
-                 "detector alarm. \\emph{useful\\_pct} / \\emph{harmful\\_pct} are the shares "
-                 "of alarms followed by a gain / loss of at least 1 percentage point."))
+        caption=(r"E5 alarm effectiveness: change in window accuracy ($\Delta$acc, accuracy in "
+                 r"$[0,1]$) one window after each detector alarm, over all alarms of the variant's "
+                 r"runs (six streams, five seeds). \emph{useful} / \emph{harmful} \% are the shares "
+                 r"of alarms followed by a gain / loss of at least 1 percentage point."))
     bars.plot_recovery(BLOCK, data["recovery_time"])
     adaptation.plot_adaptation_stacked(BLOCK, data["adaptation_events"])
     adaptation.plot_adaptation_timeline(BLOCK, data["adaptation_events"])

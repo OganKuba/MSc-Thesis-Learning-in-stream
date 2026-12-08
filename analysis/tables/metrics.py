@@ -9,14 +9,23 @@ from ..common import aggregate, latex, ordering
 
 def metric_table(block: str, summary: pd.DataFrame, metric: str, name: str,
                  caption: str, rows: str = "dataset"):
-    """Pivot of `metric`; rows='dataset' bolds per row, rows='variant' per column."""
-    if rows == "dataset":
-        pv = ordering.metric_pivot(block, summary, metric, index="dataset", columns="variant")
-        latex.write_df_table(name, pv, caption=caption, label=f"tab:{name[4:]}")
-    else:
-        pv = ordering.metric_pivot(block, summary, metric, index="variant", columns="dataset")
-        latex.write_df_table(name, pv, caption=caption, label=f"tab:{name[4:]}",
-                             bold_max_per_row=False, bold_max_per_col=True)
+    """Pivot of `metric`; rows='dataset' bolds per row, rows='variant' per column.
+
+    With at most latex.STD_MAX_COLUMNS value columns each cell reads mean ± std over the seeds
+    (the summary's matching *_std column). In the caption {win} becomes latex.WINDOWED and {seeds}
+    the note on how the seeds are aggregated.
+    """
+    index, columns = ("dataset", "variant") if rows == "dataset" else ("variant", "dataset")
+    pv = ordering.metric_pivot(block, summary, metric, index=index, columns=columns)
+    std_col = metric[:-len("_mean")] + "_std" if metric.endswith("_mean") else None
+    std = None
+    if std_col in summary.columns and pv.shape[1] <= latex.STD_MAX_COLUMNS:
+        std = ordering.metric_pivot(block, summary, std_col, index=index, columns=columns)
+    caption = (caption.replace("{win}", latex.WINDOWED)
+               .replace("{seeds}", latex.SEEDS_STD if std is not None else latex.SEEDS_MEAN))
+    latex.write_df_table(name, pv, caption=caption, label=f"tab:{name[4:]}",
+                         bold_max_per_row=rows == "dataset", bold_max_per_col=rows != "dataset",
+                         std=std)
 
 
 def resource_table(block: str, summary: pd.DataFrame, block_title: str):
@@ -37,7 +46,7 @@ def resource_table(block: str, summary: pd.DataFrame, block_title: str):
     if agg.empty:
         return
     out = pd.DataFrame({
-        "kappa": agg.kappa,
+        "κ": agg.kappa,
         "RAMh/100k": agg.ramh,
         "peak MB": agg.peak_mb,
         "inst/s": agg.throughput.map(lambda x: "-" if pd.isna(x) else f"{x:.0f}"),
@@ -68,7 +77,9 @@ def adaptation_actions_table(events: pd.DataFrame, name: str, caption: str):
     if not cats:
         return
     df = agg.set_index(["dataset", "variant"])[cats].reset_index()
-    df.columns = ["Dataset", "Variant"] + [c.replace("_count", "") for c in cats]
+    # Action names as defined in the Chapter 4 introduction; ext. = external DA-ARF channel.
+    df.columns = ["Dataset", "Variant"] + [aggregate.ACTION_LABEL[c].replace("EXT_", "ext. ")
+                                           for c in cats]
     df = df.set_index("Dataset")
     body = latex.df_to_booktabs(df, ndigits=0, index_name="Dataset")
     latex.write_table(name, body, caption=caption, label=f"tab:{name[4:]}")
@@ -80,23 +91,25 @@ def alarm_effectiveness_table(block: str, drift_alarms: pd.DataFrame, name: str,
     df = aggregate.alarm_delta(drift_alarms)
     if df.empty:
         return
-    keys = ["variant"] + (["detector"] if "detector" in df.columns else [])
+    keys = ["variant"]   # the variant name ends with its detector
     useful = aggregate.ALARM_USEFUL_DELTA
     rows = []
     for key, g in df.groupby(keys, dropna=False):
         key = key if isinstance(key, tuple) else (key,)
         row = dict(zip(keys, key))
         row["alarms"] = f"{len(g)}"
-        row["mean_delta"] = float(g.delta_acc.mean())
-        row["median_delta"] = float(g.delta_acc.median())
-        row["useful_pct"] = 100.0 * float((g.delta_acc >= useful).mean())
-        row["harmful_pct"] = 100.0 * float((g.delta_acc <= -useful).mean())
+        row["mean Δacc"] = float(g.delta_acc.mean())
+        row["median Δacc"] = float(g.delta_acc.median())
+        row["useful %"] = 100.0 * float((g.delta_acc >= useful).mean())
+        row["harmful %"] = 100.0 * float((g.delta_acc <= -useful).mean())
         rows.append(row)
     if not rows:
         return
     out = pd.DataFrame(rows)
     out["variant"] = pd.Categorical(out.variant, categories=ordering.ordered_variants(block, df),
                                     ordered=True)
-    out = out.sort_values("useful_pct", ascending=False).set_index("variant")
+    out = out.sort_values("useful %", ascending=False).set_index("variant")
+    for c in ["useful %", "harmful %"]:
+        out[c] = out[c].map(lambda x: f"{x:.1f}")
     body = latex.df_to_booktabs(out, ndigits=3, index_name="Variant")
     latex.write_table(name, body, caption=caption, label=f"tab:{name[4:]}")

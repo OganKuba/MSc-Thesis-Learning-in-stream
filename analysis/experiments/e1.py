@@ -37,24 +37,27 @@ def hypothesis_tests(data: dict):
     hypothesis.write_hypothesis_table(
         BLOCK, res, extra_metrics=("kappa_temporal",), groups=tuple(GROUPS),
         caption_extra=(r"Tests 13--15 compare each learner with S1 against the same learner "
-                       r"without selection (A = with S1). $\kappa_T$ is descriptive context."))
+                       r"without selection (A = with S1). $\kappa_T$ is descriptive context."),
+        compact_extra=(r"Tests 13--15 compare each learner with S1 against the same learner "
+                       r"without selection (A = with S1)."))
     write_rankings(BLOCK, per_run)
 
 
 def metric_tables(summary: pd.DataFrame):
     metrics.metric_table(
         BLOCK, summary, "kappa_mean", "tab_e1_baselines",
-        r"E1 baselines: mean $\kappa$ per (dataset, variant). Bold = best per row.")
+        r"E1 baselines: $\kappa$ ({win}) per (dataset, variant), {seeds}. Bold = best per row.")
     metrics.metric_table(
         BLOCK, summary, "accuracy_mean", "tab_e1_accuracy",
-        "E1 baselines: mean accuracy per (dataset, variant). Bold = best per row.")
+        r"E1 baselines: accuracy in $[0,1]$ ({win}) per (dataset, variant), {seeds}. "
+        r"Bold = best per row.")
     metrics.metric_table(
         BLOCK, summary, "kappa_temporal_windowed_mean", "tab_e1_temporal_kappa",
-        r"E1 baselines: temporal $\kappa$ averaged over all evaluation windows, per (dataset, variant).")
+        r"E1 baselines: temporal $\kappa$ ({win}) per (dataset, variant), {seeds}.")
 
 
 def resource_table(summary: pd.DataFrame):
-    """RAM-Hours and throughput of the raw and S1 baselines per dataset."""
+    """RAM-Hours and throughput of the vanilla and S1 baselines per dataset."""
     cols = [c for c in ["ram_hours_gb_mean", "instances_mean", "throughput_mean", "peak_mb_mean",
                         "wall_ms_mean"]
             if c in summary.columns]
@@ -71,22 +74,32 @@ def resource_table(summary: pd.DataFrame):
         for v in RESOURCE_VARIANTS:
             d = agg[(agg.dataset == ds) & (agg.variant == v)]
             if len(d) == 0:
-                row[f"{v}-RAMh"] = np.nan
-                row[f"{v}-thr"] = np.nan
+                row[f"{v} RAMh"] = np.nan
+                row[f"{v} inst/s"] = np.nan
             else:
                 ram = d.ram_hours_gb_mean.iloc[0] if "ram_hours_gb_mean" in d else np.nan
-                row[f"{v}-RAMh"] = ram * config.RAMH_SCALE
+                row[f"{v} RAMh"] = ram * config.RAMH_SCALE
                 thr = d.throughput_mean.iloc[0] if "throughput_mean" in d else np.nan
-                row[f"{v}-thr"] = "-" if pd.isna(thr) else f"{thr:.0f}"
+                row[f"{v} inst/s"] = "-" if pd.isna(thr) else f"{thr:.0f}"
         rows.append(row)
     df = pd.DataFrame(rows).set_index("Dataset")
     body = latex.df_to_booktabs(df, ndigits=3, index_name="Dataset")
+    # Two header rows: each variant over its RAMh and inst/s columns.
+    lines = body.split("\n")
+    lines[2:3] = [
+        " & ".join([""] + [rf"\multicolumn{{2}}{{c}}{{{latex.escape(v)}}}" for v in RESOURCE_VARIANTS])
+        + r" \\",
+        "".join(rf"\cmidrule(lr){{{2 + 2 * i}-{3 + 2 * i}}}" for i in range(len(RESOURCE_VARIANTS))),
+        " & ".join(["Dataset"] + ["RAMh", "inst/s"] * len(RESOURCE_VARIANTS)) + r" \\",
+    ]
+    body = "\n".join(lines)
     latex.write_table(
         "tab_e1_resources", body,
         caption=(
             r"E1 resource usage: RAM-Hours per 100k instances (in units of " + config.RAMH_UNIT_TEX
-            + r", columns \emph{-RAMh}; normalised because the streams differ in length) and "
-            r"throughput (instances/sec, columns \emph{-thr}) for raw and S1 baseline models. "
+            + r", columns \emph{RAMh}, normalised because the streams differ in length) and "
+            r"throughput (instances per second, columns \emph{inst/s}) for the vanilla and S1 "
+            r"baseline models. "
             r"RAM-Hours are measured on the \texttt{sizeof} of the whole pipeline (model, and for S1 "
             r"the selector), not on the JVM heap."
         ),
@@ -100,10 +113,17 @@ def recovery_table(recovery: pd.DataFrame):
         return
     pv = agg.pivot(index="dataset", columns="variant", values="mean_max_drop")
     pv = pv.reindex(index=ordering.ordered_datasets(agg), columns=ordering.ordered_variants(BLOCK, agg))
+    # Std over the seeds of each run's mean drop over the stream's known drifts.
+    per_run = recovery.groupby(["dataset", "variant", "seed"]).max_drop.mean()
+    std = per_run.groupby(["dataset", "variant"]).std().unstack("variant")
+    fits = pv.shape[1] <= latex.STD_MAX_COLUMNS
     latex.write_df_table(
         "tab_e1_recovery", pv,
-        caption="E1 mean max accuracy drop after drift per (dataset, variant).",
-        label="tab:e1_recovery", bold_max_per_row=False,
+        caption=(r"E1 maximum accuracy drop (accuracy in $[0,1]$) after the known drifts per "
+                 r"(dataset, variant), averaged over the drifts of a run, "
+                 + (latex.SEEDS_STD if fits else latex.SEEDS_MEAN)
+                 + r". Rows are the streams with known drift positions."),
+        label="tab:e1_recovery", bold_max_per_row=False, std=std if fits else None,
     )
 
 

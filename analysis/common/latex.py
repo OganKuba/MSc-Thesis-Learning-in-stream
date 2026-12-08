@@ -8,8 +8,17 @@ import pandas as pd
 
 from .. import config
 
-# Tabulars with at least this many columns are scaled down to \textwidth.
-WIDE_TABLE_COLUMNS = 9
+# Metric tables with at most this many value columns show mean ± std over the seeds.
+STD_MAX_COLUMNS = 8
+
+# Caption fragments of the metric tables: what a run's value is and how the seeds are aggregated.
+WINDOWED = r"mean over each run's full, non-overlapping 1{,}000-instance windows"
+SEEDS_STD = r"mean $\pm$ standard deviation over the five seeds"
+SEEDS_MEAN = r"mean over the five seeds (standard deviations omitted for width)"
+
+# Greek letters allowed in column names, written in math mode.
+_GREEK = [("ΔκT", r"$\Delta\kappa_T$"), ("Δκ", r"$\Delta\kappa$"), ("κT", r"$\kappa_T$"),
+          ("κ", r"$\kappa$"), ("Δ", r"$\Delta$"), ("χ²", r"$\chi^2$")]
 
 
 def escape(s):
@@ -23,6 +32,14 @@ def escape(s):
              .replace("_", r"\_"))
 
 
+def tex_text(s) -> str:
+    """escape() plus the Greek letters of column names (κ, Δ, χ²) in math mode."""
+    s = escape(s)
+    for plain, tex in _GREEK:
+        s = s.replace(plain, tex)
+    return s
+
+
 def fmt_num(x, ndigits=3, dash="-"):
     if x is None:
         return dash
@@ -33,8 +50,6 @@ def fmt_num(x, ndigits=3, dash="-"):
             return dash
         if isinstance(x, (int, np.integer)):
             return str(int(x))
-        if x != 0.0 and abs(x) < 0.5 * 10.0 ** (-ndigits):
-            return f"{x:.1e}"
         return f"{x:.{ndigits}f}"
     except Exception:
         return escape(x)
@@ -45,8 +60,11 @@ def bold(s):
 
 
 def df_to_booktabs(df: pd.DataFrame, ndigits=3, bold_max_per_row=False, index_name=None,
-                   bold_max_per_col=False) -> str:
-    """Booktabs tabular; optionally bold the max of each row or each column."""
+                   bold_max_per_col=False, std: pd.DataFrame | None = None) -> str:
+    """Booktabs tabular; optionally bold the max of each row or each column.
+
+    std: a frame with df's index and columns; each cell then reads "mean ± std".
+    """
     df = df.copy()
     if index_name is not None:
         df.index.name = index_name
@@ -60,7 +78,8 @@ def df_to_booktabs(df: pd.DataFrame, ndigits=3, bold_max_per_row=False, index_na
             col_max[c] = None if vals.isna().all() else vals.idxmax()
     align = "l" + "c" * len(cols)
     lines = [f"\\begin{{tabular}}{{{align}}}", "\\toprule"]
-    header_cells = [escape(df.index.name or "")] + [escape(c) for c in cols]
+    head = df.index.name or ""
+    header_cells = [tex_text(head[:1].upper() + head[1:])] + [tex_text(c) for c in cols]
     lines.append(" & ".join(header_cells) + " \\\\")
     lines.append("\\midrule")
     for idx, row in df.iterrows():
@@ -72,6 +91,8 @@ def df_to_booktabs(df: pd.DataFrame, ndigits=3, bold_max_per_row=False, index_na
                 cell = bold(cell)
             elif bold_max_per_col and col_max.get(cols[j]) == idx:
                 cell = bold(cell)
+            if std is not None and pd.notna(v) and pd.notna(std.at[idx, cols[j]]):
+                cell += r" $\pm$ " + fmt_num(std.at[idx, cols[j]], ndigits=ndigits)
             cells.append(cell)
         lines.append(" & ".join(cells) + " \\\\")
     lines.append("\\bottomrule")
@@ -94,9 +115,10 @@ def _row_argmax(row) -> int:
 
 
 def _fit_wide_tabular(body: str) -> str:
-    """Wrap a wide tabular in \\adjustbox{max width=\\textwidth}."""
+    """Wrap the tabular in \\adjustbox{max width=\\textwidth}: a table wider than the text shrinks
+    to fit, a narrower one keeps its size."""
     m = re.search(r"\\begin\{tabular\}\{([lcr]+)\}", body)
-    if m is None or len(m.group(1)) < WIDE_TABLE_COLUMNS:
+    if m is None:
         return body
     body = body.replace(m.group(0), "\\adjustbox{max width=\\textwidth}{%\n" + m.group(0), 1)
     return body.replace("\\end{tabular}", "\\end{tabular}%\n}", 1)
@@ -120,13 +142,15 @@ def write_table(name: str, body: str, caption: str, label: str, position: str = 
 
 def write_df_table(name: str, df: pd.DataFrame, caption: str, label: str,
                    ndigits: int = 3, bold_max_per_row: bool = True,
-                   bold_max_per_col: bool = False):
-    """Write a pivot/data frame as a booktabs table; skip if empty."""
+                   bold_max_per_col: bool = False, std: pd.DataFrame | None = None):
+    """Write a pivot/data frame as a booktabs table (std: "mean ± std" cells); skip if empty."""
     if df is None or df.empty:
         return
+    if std is not None:
+        std = std.reindex(index=df.index, columns=df.columns)
     body = df_to_booktabs(
         df, ndigits=ndigits, bold_max_per_row=bold_max_per_row,
         bold_max_per_col=bold_max_per_col,
-        index_name=df.index.name or "",
+        index_name=df.index.name or "", std=std,
     )
     write_table(name, body, caption=caption, label=label)

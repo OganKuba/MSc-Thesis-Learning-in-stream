@@ -25,13 +25,13 @@ def methods(model: str) -> list[str]:
 def metric_tables(summary: pd.DataFrame):
     metrics.metric_table(
         BLOCK, summary, "kappa_mean", "tab_e4_kappa",
-        r"E4 drift intensity: mean $\kappa$ per (dataset, variant). Bold = best per row.")
+        r"E4 drift dynamics: $\kappa$ ({win}) per (dataset, variant), {seeds}. Bold = best per row.")
     metrics.metric_table(
         BLOCK, summary, "accuracy_mean", "tab_e4_accuracy",
-        "E4 drift intensity: mean accuracy per (dataset, variant).")
+        r"E4 drift dynamics: accuracy in $[0,1]$ ({win}) per (dataset, variant), {seeds}.")
     metrics.metric_table(
         BLOCK, summary, "kappa_temporal_windowed_mean", "tab_e4_temporal_kappa",
-        r"E4 drift intensity: temporal $\kappa$ averaged over all evaluation windows, per (dataset, variant).")
+        r"E4 drift dynamics: temporal $\kappa$ ({win}) per (dataset, variant), {seeds}.")
 
 
 def _with_dynamics(per_run: pd.DataFrame) -> pd.DataFrame:
@@ -172,7 +172,7 @@ def resource_table(summary: pd.DataFrame):
         model = "ARF" if "ARF" in v else "SRP"
         s1 = f"{model}+S1"
         row = {"Variant": v,
-               "kappa": df[df.variant == v].kappa_mean.mean(),
+               "κ": df[df.variant == v].kappa_mean.mean(),
                "RAMh/100k": df[df.variant == v]._ramh.mean(),
                "inst/s": df[df.variant == v].throughput_mean.mean()}
         for dyn in config.DYNAMICS_ORDER:
@@ -189,7 +189,7 @@ def resource_table(summary: pd.DataFrame):
     body = latex.df_to_booktabs(out, ndigits=2, index_name="Variant").replace("×", r"$\times$")
     latex.write_table(
         "tab_e4_resources", body,
-        caption=(r"E4 drift intensity: $\kappa$ against cost, averaged over the block's datasets. "
+        caption=(r"E4 drift dynamics: $\kappa$ against cost, averaged over the block's datasets. "
                  r"\emph{RAMh/100k} is RAM-Hours in " + config.RAMH_UNIT_TEX
                  + r" normalised to a 100k-instance stream. The $\times$S1 columns give the cost "
                  r"relative to the same model with S1 at each dynamics level, as a ratio of means: "
@@ -212,7 +212,8 @@ def run():
     hypothesis_tests(per_run)
     metrics.adaptation_actions_table(
         events[events.variant.str.startswith("DA-")] if events is not None and len(events) else events,
-        "tab_e4_adaptation_actions", "E4 adaptation events per (dataset, variant), DA-*-AB only.")
+        "tab_e4_adaptation_actions",
+        "E4 adaptation actions per (dataset, variant), DA-*-AB only, summed over the five seeds.")
     resource_table(summary)
     plot_kappa_by_dynamics(per_run)
     timeseries.plot_kappa_timeseries(BLOCK, data["windows"])

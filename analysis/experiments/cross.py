@@ -92,8 +92,8 @@ def table_best_methods(master: pd.DataFrame, e1_summary: pd.DataFrame | None):
             "Dataset": ds,
             "Best variant": best.variant,
             "Block": best.get("block", "?"),
-            "kappa": best.kappa_mean,
-            "Delta vs HT": delta,
+            "κ": best.kappa_mean,
+            "Δκ vs HT": delta,
         })
     out = pd.DataFrame(rows)
     if out.empty:
@@ -105,7 +105,8 @@ def table_best_methods(master: pd.DataFrame, e1_summary: pd.DataFrame | None):
     body = latex.df_to_booktabs(out, ndigits=3, index_name="Dataset")
     latex.write_table(
         "tab_cross_best_methods", body,
-        caption=r"Best variant per dataset across E1--E5 with $\Delta\kappa$ vs raw HT baseline.",
+        caption=(r"Best variant per dataset across E1--E5 by mean $\kappa$, with $\Delta\kappa$ "
+                 r"against vanilla HT (E1)."),
         label="tab:cross_best_methods",
     )
 
@@ -122,7 +123,7 @@ def table_resource_vs_kappa(master: pd.DataFrame, datasets: list[str]):
         thr=("throughput_mean", "mean"),
     ).reset_index().sort_values("kappa", ascending=False)
     agg["thr"] = agg["thr"].map(lambda x: "-" if pd.isna(x) else f"{x:.0f}")
-    agg = agg.rename(columns={"ramh_per_100k": "RAMh/100k"})
+    agg = agg.rename(columns={"kappa": "κ", "ramh_per_100k": "RAMh/100k", "thr": "inst/s"})
     body = latex.df_to_booktabs(agg.set_index("variant"),
                                        ndigits=4, index_name="Variant")
     latex.write_table(
@@ -130,7 +131,7 @@ def table_resource_vs_kappa(master: pd.DataFrame, datasets: list[str]):
         caption=(
             r"Cross-experiment: mean $\kappa$, RAM-Hours per 100k instances (in units of "
             + config.RAMH_UNIT_TEX + r", column \emph{RAMh/100k}) and throughput "
-            r"(instances/sec) per variant, " + _scope_text(datasets) + ". Each (dataset, variant) "
+            r"(column \emph{inst/s}, instances per second) per variant, " + _scope_text(datasets) + ". Each (dataset, variant) "
             r"run counts once even if several blocks contain it."
         ),
         label="tab:cross_resource_vs_kappa",
@@ -192,9 +193,12 @@ def plot_synthetic_vs_real(master: pd.DataFrame, datasets: list[str]):
     if len(agg) == 0:
         return
     fig, ax = plt.subplots(figsize=(9, 7))
-    palette = sns.color_palette(config.PALETTE, n_colors=len(agg))
-    for color, (m, r) in zip(palette, agg.iterrows()):
-        ax.scatter(r["synthetic"], r["real"], s=120, color=color,
+    # The palette has 10 colours: each further group of 10 variants gets its own marker.
+    markers = ["o", "s", "^", "D"]
+    n_col = len(config.PALETTE)
+    for i, (m, r) in enumerate(agg.iterrows()):
+        ax.scatter(r["synthetic"], r["real"], s=120, color=config.PALETTE[i % n_col],
+                   marker=markers[(i // n_col) % len(markers)],
                    edgecolor="black", linewidth=0.5, label=m)
     lim_lo = min(agg.min().min(), 0)
     lim_hi = max(agg.max().max(), 1)

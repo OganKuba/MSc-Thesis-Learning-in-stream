@@ -188,11 +188,16 @@ def _fmt_d(x, ndigits=3) -> str:
 
 def write_hypothesis_table(block: str, results: pd.DataFrame, main_metric: str = "kappa",
                            extra_metrics: tuple[str, ...] = (), groups: tuple[str, ...] = (),
-                           caption_extra: str = "", name: str | None = None):
-    """tab_<block>_hypothesis_tests.tex (one row per test) and the full results as CSV.
+                           caption_extra: str = "", name: str | None = None,
+                           compact_extra: str | None = None):
+    """The block's planned tests: the full results as CSV, every column in <name>_full.tex
+    (appendix) and a compact <name>.tex for the main text (one row per test in both).
 
-    Columns for the main metric: n, median Delta (A - B), r, p, Holm p, W/T/L per dataset (plus one
+    Full table, main metric: n, median Delta (A - B), r, p, Holm p, W/T/L per dataset (plus one
     W/T/L column per dataset group). Each extra metric adds its median Delta and Holm p.
+    Compact table: A, B (Data if a test is restricted, n if it varies), the main metric's median
+    Delta, Holm p and W/T/L, and median Delta and Holm p of each extra metric with Holm-corrected
+    tests. compact_extra replaces caption_extra in the compact caption (None = the same text).
     """
     if results is None or results.empty:
         return
@@ -222,20 +227,50 @@ def write_hypothesis_table(block: str, results: pd.DataFrame, main_metric: str =
             if e.empty:
                 continue
             e = e.iloc[0]
-            row[f"med. Δ{latex_metric(m)}"] = _fmt_d(e.median_delta)
+            row[f"med. Δ{latex_metric(m)}"] = _fmt_d(e.median_delta,
+                                                     1 if m == "detection_delay" else 3)
             row[f"p Holm {latex_metric(m).strip()}"] = _fmt_p(e.p_holm) if e.holm else "descr."
         rows.append(row)
     df = pd.DataFrame(rows).set_index("#")
-    body = _booktabs_raw(df)
-    caption = (
-        f"{block} planned hypothesis tests. Two-sided Wilcoxon signed-rank on paired observations "
-        r"(each seed of a synthetic stream, which generates a different stream, and the seed mean of "
-        r"each real dataset), Holm correction within the block's family (per metric); $r$ is the "
-        r"matched-pairs rank-biserial correlation; med.~$\Delta$ is the median of A$-$B (lower is "
-        r"better for max drop and delay); W/T/L counts datasets where A wins / ties / loses on the "
-        r"dataset mean. The $p$-values refer to these streams; read them together with W/T/L."
-        + (" " + caption_extra if caption_extra else ""))
-    latex.write_table(name, body, caption=caption, label=f"tab:{name[4:]}")
+    full_label = f"tab:{name[4:]}_full"
+    method = (f"{block} planned hypothesis tests on the {block} streams "
+              r"(Table~\ref{tab:experiment-blocks}). Two-sided Wilcoxon signed-rank test on paired "
+              r"observations (each seed of a synthetic stream, which generates a different stream, "
+              r"and the seed mean of each real dataset), with Holm correction within the block's "
+              r"family, per metric. ")
+    terms = (r"med.~$\Delta$ is the median of A$-$B (lower is better for max drop and delay). "
+             r"W/T/L counts datasets where A wins / ties / loses on the dataset mean.")
+    caption = (method + r"$n$ is the number of paired observations and $r$ the matched-pairs "
+               r"rank-biserial correlation. " + terms + r" The $p$-values refer to these streams "
+               r"and are read together with W/T/L."
+               + (" " + caption_extra if caption_extra else ""))
+    latex.write_table(f"{name}_full", _booktabs_raw(df), caption=caption, label=full_label)
+
+    # Compact table for the main text: corrected p-values and the direction of the effect.
+    keep = ["Hypothesis", "A", "B"]
+    if "Data" in df.columns and (df["Data"] != "all").any():
+        keep.append("Data")
+    n_values = df["n"].unique()
+    if len(n_values) > 1:
+        keep.append("n")
+    keep += [f"med. Δ{latex_metric(main_metric)}", "p Holm", "W/T/L"]
+    tested = [m for m in extra_metrics if results[results.metric == m].holm.any()]
+    for m in tested:
+        keep += [f"med. Δ{latex_metric(m)}", f"p Holm {latex_metric(m).strip()}"]
+    lower = [METRIC_TEX[m] for m in tested if m in LOWER_IS_BETTER]
+    pairs = "one per seed of a synthetic stream, one seed mean per real dataset"
+    n_text = (f"$n = {n_values[0]}$ paired observations per test ({pairs})" if len(n_values) == 1
+              else rf"$n$ is the number of paired observations ({pairs})")
+    extra = caption_extra if compact_extra is None else compact_extra
+    caption = (f"{block} planned hypothesis tests on the {block} streams "
+               r"(Table~\ref{tab:experiment-blocks}): two-sided Wilcoxon signed-rank test, Holm "
+               r"correction within the block per metric. " + n_text + r". med.~$\Delta$ is the "
+               r"median of A$-$B" + (f" (lower is better for {' and '.join(lower)})" if lower else "")
+               + r". W/T/L counts datasets where A wins / ties / loses on the dataset mean. Effect "
+               rf"sizes $r$ and unadjusted $p$-values are in Table~\ref{{{full_label}}}."
+               + (" " + extra if extra else ""))
+    latex.write_table(name, _booktabs_raw(df[[c for c in keep if c in df.columns]]),
+                      caption=caption, label=f"tab:{name[4:]}")
 
 
 def latex_metric(metric: str) -> str:
@@ -249,7 +284,8 @@ def _booktabs_raw(df: pd.DataFrame) -> str:
         s = latex.escape(x).replace("<0.001", "$<$0.001")
         return (s.replace("ΔκT", r"$\Delta\kappa_T$").replace("Δκ", r"$\Delta\kappa$")
                  .replace("κT", r"$\kappa_T$")
-                 .replace("κ", r"$\kappa$").replace("Δ", r"$\Delta$"))
+                 .replace("κ", r"$\kappa$").replace("Δ", r"$\Delta$")
+                 .replace("χ²", r"$\chi^2$"))
     cols = list(df.columns)
     lines = ["\\begin{tabular}{l" + "c" * len(cols) + "}", "\\toprule",
              " & ".join([cell(df.index.name or "")] + [cell(c) for c in cols]) + " \\\\", "\\midrule"]
@@ -296,20 +332,22 @@ def write_friedman_tables(block: str, per_run: pd.DataFrame, families: dict[str,
         if res is None:
             continue
         f_rows.append({"Family": fam, "k": str(res["k"]), "N": str(res["N"]),
-                       "chi2": f"{res['chi2']:.3f}", "F": f"{res['F']:.3f}", "p": _fmt_p(res["p"])})
+                       "χ²": f"{res['chi2']:.3f}", "F": f"{res['F']:.3f}", "p": _fmt_p(res["p"])})
         for v, rk in res["avg_ranks"].items():
             r_rows.append({"Family": fam, "Method": v, "avg rank": f"{rk:.2f}",
-                           f"mean {metric}": f"{res['mean'][v]:.3f}"})
+                           f"mean {latex_metric(metric).strip()}": f"{res['mean'][v]:.3f}"})
     if f_rows:
         df = pd.DataFrame(f_rows).set_index("Family")
         latex.write_table(
             f"tab_{block.lower()}_friedman", _booktabs_raw(df),
-            caption=(f"{block} Friedman test on per-dataset mean {metric} within each model family "
-                     r"(Iman--Davenport $F$ with $(k-1, (k-1)(N-1))$ degrees of freedom)."),
+            caption=(f"{block} Friedman test on per-dataset mean {METRIC_TEX.get(metric, metric)} "
+                     r"within each model family ($k$ methods, $N$ datasets, Iman--Davenport $F$ "
+                     r"with $(k-1, (k-1)(N-1))$ degrees of freedom)."),
             label=f"tab:{block.lower()}_friedman")
     if r_rows:
         df = pd.DataFrame(r_rows).set_index("Family")
         latex.write_table(
             f"tab_{block.lower()}_avg_ranks_{metric}", _booktabs_raw(df),
-            caption=f"{block} average ranks on per-dataset mean {metric} within each model family (1 = best).",
+            caption=(f"{block} average ranks on per-dataset mean {METRIC_TEX.get(metric, metric)} "
+                     "within each model family (1 = best)."),
             label=f"tab:{block.lower()}_avg_ranks_{metric}")
