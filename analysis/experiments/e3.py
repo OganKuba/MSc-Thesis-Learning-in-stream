@@ -134,7 +134,7 @@ def ablation_tables(summary: pd.DataFrame):
             caption=(r"E3 ablation summary: $\Delta\kappa$ of A$\to$AB, AB$\to$ABC and of DA-AB against "
                      r"its four references, summarised over the "
                      + str(len(pv.index)) + r" datasets. \emph{wins} counts datasets with "
-                     r"$\Delta\kappa>0$ and \emph{worst} is the largest loss on any single "
+                     r"$\Delta\kappa>0$ and \emph{worst} is the smallest $\Delta\kappa$ on any single "
                      r"dataset. Read \emph{median} and \emph{wins} as the headline: "
                      r"$\Delta\kappa$ is not commensurable across streams of different "
                      r"difficulty, and with 8 datasets a single one can dominate the mean. "
