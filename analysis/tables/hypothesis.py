@@ -327,6 +327,8 @@ def write_friedman_tables(block: str, per_run: pd.DataFrame, families: dict[str,
                           metric: str = "kappa"):
     """tab_<block>_friedman (one row per family) and tab_<block>_avg_ranks_<metric>."""
     f_rows, r_rows = [], []
+    # E1 tests all its variants at once (one family "all"); the other blocks test per family.
+    scope = "across all variants" if list(families) == ["all"] else "within each model family"
     for fam, variants in families.items():
         res = friedman_family(per_run, variants, metric)
         if res is None:
@@ -341,7 +343,7 @@ def write_friedman_tables(block: str, per_run: pd.DataFrame, families: dict[str,
         latex.write_table(
             f"tab_{block.lower()}_friedman", _booktabs_raw(df),
             caption=(f"{block} Friedman test on per-dataset mean {METRIC_TEX.get(metric, metric)} "
-                     r"within each model family. $k$ methods, $N$ datasets, Iman--Davenport $F$ "
+                     f"{scope}. " r"$k$ methods, $N$ datasets, Iman--Davenport $F$ "
                      r"with $(k-1, (k-1)(N-1))$ degrees of freedom."),
             label=f"tab:{block.lower()}_friedman")
     if r_rows:
@@ -349,5 +351,5 @@ def write_friedman_tables(block: str, per_run: pd.DataFrame, families: dict[str,
         latex.write_table(
             f"tab_{block.lower()}_avg_ranks_{metric}", _booktabs_raw(df),
             caption=(f"{block} average ranks on per-dataset mean {METRIC_TEX.get(metric, metric)} "
-                     "within each model family (1 = best)."),
+                     f"{scope} (1 = best)."),
             label=f"tab:{block.lower()}_avg_ranks_{metric}")
