@@ -76,8 +76,8 @@ def delta_vs_raw_table(summary: pd.DataFrame):
         "tab_e2_delta_vs_raw", delta_df,
         caption=(r"E2 $\Delta\kappa$ of every feature-selection strategy against the "
                  r"\emph{same-model baseline without feature selection}. Rows ARF+S$k$ are "
-                 r"measured against vanilla ARF, rows SRP+S$k$ against vanilla SRP. Negative means the selector costs more "
-                 r"accuracy than it buys. The change relative to the static S1 strategy is the "
+                 r"measured against vanilla ARF, rows SRP+S$k$ against vanilla SRP. Negative values indicate lower "
+                 r"$\kappa$ than the no-selection baseline. The change relative to the static S1 strategy is the "
                  r"difference between a row and the S1 row of the same model."),
         label="tab:e2_delta_vs_raw", bold_max_per_row=False,
     )
