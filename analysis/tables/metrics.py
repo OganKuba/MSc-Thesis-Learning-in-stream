@@ -61,9 +61,11 @@ def resource_table(block: str, summary: pd.DataFrame, block_title: str):
                  r"\emph{RAMh/100k} is RAM-Hours in " + config.RAMH_UNIT_TEX +
                  r" normalised to a 100k-instance stream (the raw metric integrates memory over "
                  r"time, so unnormalised it would mostly reflect how long each stream is); "
-                 r"\emph{peak MB} is the deep size (\texttt{sizeof}) of the whole adaptive pipeline: "
-                 r"model, selector and detector, plus the full-feature PiD discretiser and importance "
-                 r"estimator for the DA ensembles; it needs no normalisation. RAM-Hours are "
+                 r"\emph{peak MB} is the mean per-run maximum of the sampled deep size "
+                 r"(\texttt{sizeof}) of the components each variant uses: model and selector, the "
+                 r"detector only if the variant reads its alarms, and the full-feature PiD discretiser "
+                 r"and importance estimator for DA ensembles that use the importance; it needs no "
+                 r"normalisation. RAM-Hours are "
                  r"measured on the same quantity."),
         label=f"tab:{name[4:]}",
     )
