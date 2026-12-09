@@ -54,7 +54,7 @@ def plot_importance_heatmap(block: str, feat_imp: pd.DataFrame):
     ax.set_title(f"{block}: feature importance per dataset (1.0 = a uniform share of the total)")
     ax.set_xlabel("Feature index (within that dataset)")
     ax.set_ylabel("Dataset")
-    ax.text(0.995, -0.14, "black outline = injected noise features",
+    ax.text(0.995, -0.14, "black outline = noise-feature blocks",
             transform=ax.transAxes, ha="right", va="top", fontsize=8, alpha=0.8)
     fig.tight_layout()
     figures.save_fig(fig, f"{block.lower()}_feature_importance_heatmap")
