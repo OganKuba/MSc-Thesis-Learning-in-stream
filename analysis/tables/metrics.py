@@ -103,8 +103,8 @@ def alarm_effectiveness_table(block: str, drift_alarms: pd.DataFrame, name: str,
         row["alarms"] = f"{len(g)}"
         row["mean Δacc"] = float(g.delta_acc.mean())
         row["median Δacc"] = float(g.delta_acc.median())
-        row["useful %"] = 100.0 * float((g.delta_acc >= useful).mean())
-        row["harmful %"] = 100.0 * float((g.delta_acc <= -useful).mean())
+        row["useful %"] = 100.0 * float((g.delta_acc >= useful - 1e-9).mean())
+        row["harmful %"] = 100.0 * float((g.delta_acc <= -useful + 1e-9).mean())
         rows.append(row)
     if not rows:
         return

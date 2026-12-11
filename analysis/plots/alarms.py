@@ -66,8 +66,8 @@ def plot_alarm_timeline(block: str, drift_alarms: pd.DataFrame):
             vd = sub[sub.variant == v].sort_values("instance_index")
             x = vd.instance_index.values
             d = vd.delta_acc.values
-            colors = np.where(d >= useful, "#1a9850",
-                              np.where(d <= -useful, "#d55e00", "0.6"))
+            colors = np.where(d >= useful - 1e-9, "#1a9850",
+                              np.where(d <= -useful + 1e-9, "#d55e00", "0.6"))
             ax.vlines(x, 0.0, d, colors=colors, linewidth=1.8, alpha=0.95)
             ax.scatter(x, np.zeros_like(d), s=16, color="#0173b2", zorder=3,
                        edgecolor="white", linewidth=0.4)
@@ -109,7 +109,7 @@ def plot_alarm_effectiveness(block: str, drift_alarms: pd.DataFrame, title: str)
         d = df[df.variant == v].delta_acc
         if d.empty:
             continue
-        share = float((d >= useful).mean())
+        share = float((d >= useful - 1e-9).mean())
         ax.text(i, 0.99, f"{share:.0%}\nn={len(d)}", transform=label_tf,
                 ha="center", va="top", fontsize=8, alpha=0.85)
     ax.set_xlabel("Variant")
