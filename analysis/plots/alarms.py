@@ -73,7 +73,7 @@ def plot_alarm_timeline(block: str, drift_alarms: pd.DataFrame):
                        edgecolor="white", linewidth=0.4)
             ax.axhline(0.0, color="black", linewidth=0.8, alpha=0.6)
             ax.set_ylim(-lim, lim)
-            ax.set_ylabel(f"{v}\n" + r"$\Delta$acc", fontsize=8)
+            ax.set_ylabel(v, fontsize=8, rotation=0, ha="right", va="center")
             figures.add_drift_lines(ax, gt)
         figures.annotate_continuous(axes[0], gt)
         axes[-1].set_xlabel("Instance #")
