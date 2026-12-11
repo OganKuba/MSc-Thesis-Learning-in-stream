@@ -139,6 +139,10 @@ def table_resource_vs_kappa(master: pd.DataFrame, datasets: list[str]):
     )
 
 
+# Labels moved off points that nearly coincide with a neighbour: (dx, dy in points, alignment).
+PARETO_LABEL_OFFSETS = {"ARF": (-8, -12, "right"), "DA-ARF-A": (5, -11, "left")}
+
+
 def plot_pareto(master: pd.DataFrame, datasets: list[str]):
     figures.setup_style()
     if (master.empty or "ram_hours_gb_mean" not in master.columns
@@ -168,8 +172,9 @@ def plot_pareto(master: pd.DataFrame, datasets: list[str]):
         size = 200 if r.variant in pareto else 90
         ax.scatter(r.ramh_per_100k, r.kappa, s=size, marker=marker, color=color,
                    edgecolor="black", linewidth=0.6, zorder=3)
+        dx, dy, ha = PARETO_LABEL_OFFSETS.get(r.variant, (5, 4, "left"))
         ax.annotate(r.variant, (r.ramh_per_100k, r.kappa), fontsize=8, alpha=0.9,
-                    xytext=(5, 4), textcoords="offset points")
+                    xytext=(dx, dy), textcoords="offset points", ha=ha)
     front = agg[agg.variant.isin(pareto)].sort_values("ramh_per_100k")
     ax.plot(front.ramh_per_100k, front.kappa, color="grey", linestyle="--", alpha=0.6, zorder=2)
     ax.set_xscale("log")
