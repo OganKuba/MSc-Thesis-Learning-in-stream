@@ -86,7 +86,8 @@ def hypothesis_tests(data: dict, det: pd.DataFrame):
         BLOCK, res, extra_metrics=("detection_delay",),
         caption_extra=(r"Delay (misses counted with the window length) exists only on the streams "
                        r"with known drift positions: SEA-HiDyn and STAGGER-HiDyn for tests 1--6, "
-                       r"SEA-Grad and LED-Grad for tests 7--12."))
+                       r"SEA-Grad and LED-Grad for tests 7--12. $n$ refers to $\kappa$, delay uses "
+                       r"10 pairs in every test."))
     write_rankings(BLOCK, per_run)
 
 
