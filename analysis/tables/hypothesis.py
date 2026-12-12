@@ -160,7 +160,8 @@ def run_family(per_run: pd.DataFrame, tests: list[Test], metrics: list[str],
                 rows.append(row)
                 continue
             row.update(paired_test(pairs[f"{metric}_a"].values, pairs[f"{metric}_b"].values))
-            per_ds = (pairs.assign(d=pairs[f"{metric}_a"] - pairs[f"{metric}_b"])
+            row["real"] = bool(pairs.dataset.isin(config.REAL_DATASETS).any())
+            per_ds =(pairs.assign(d=pairs[f"{metric}_a"] - pairs[f"{metric}_b"])
                       .groupby("dataset").d.mean())
             row["wtl"] = wtl(per_ds, metric)
             for name, members in (groups or {}).items():
@@ -233,13 +234,18 @@ def write_hypothesis_table(block: str, results: pd.DataFrame, main_metric: str =
         rows.append(row)
     df = pd.DataFrame(rows).set_index("#")
     full_label = f"tab:{name[4:]}_full"
+    # Mention real datasets and lower-is-better metrics only when the block has them.
+    has_real = "real" in results.columns and results["real"].fillna(False).astype(bool).any()
+    lower_full = [METRIC_TEX[m] for m in extra_metrics
+                  if m in LOWER_IS_BETTER and not results[results.metric == m].empty]
     method = (f"{block} planned hypothesis tests: full results. The tests use the {block} streams "
               r"(Table~\ref{tab:experiment-blocks}). Two-sided Wilcoxon signed-rank test on paired "
-              r"observations (each seed of a synthetic stream, which generates a different stream, "
-              r"and the seed mean of each real dataset), with Holm correction within the block's "
-              r"family, per metric. ")
-    terms = (r"med.~$\Delta$ is the median of A$-$B (lower is better for max drop and delay). "
-             r"W/T/L counts datasets where A wins / ties / loses on the dataset mean.")
+              r"observations (each seed of a synthetic stream, which generates a different stream"
+              + (", and the seed mean of each real dataset" if has_real else "")
+              + r"), with Holm correction within the block's family, per metric. ")
+    terms = (r"med.~$\Delta$ is the median of A$-$B"
+             + (f" (lower is better for {' and '.join(lower_full)})" if lower_full else "")
+             + r". W/T/L counts datasets where A wins / ties / loses on the dataset mean.")
     caption = (method + r"$n$ is the number of paired observations and $r$ the matched-pairs "
                r"rank-biserial correlation. " + terms + r" The $p$-values refer to these streams "
                r"and are read together with W/T/L."
@@ -258,7 +264,8 @@ def write_hypothesis_table(block: str, results: pd.DataFrame, main_metric: str =
     for m in tested:
         keep += [f"med. Δ{latex_metric(m)}", f"p Holm {latex_metric(m).strip()}"]
     lower = [METRIC_TEX[m] for m in tested if m in LOWER_IS_BETTER]
-    pairs = "one per seed of a synthetic stream, one seed mean per real dataset"
+    pairs = "one per seed of a synthetic stream" + (", one seed mean per real dataset"
+                                                     if has_real else "")
     n_text = (f"$n = {n_values[0]}$ paired observations per test ({pairs})" if len(n_values) == 1
               else rf"$n$ is the number of paired observations ({pairs})")
     extra = caption_extra if compact_extra is None else compact_extra
