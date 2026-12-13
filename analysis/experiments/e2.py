@@ -179,7 +179,7 @@ def run():
     bars.plot_feature_selection_overview(BLOCK, data["feature_selections"], summary)
     importance.plot_importance_heatmap(BLOCK, data["feature_importance"])
     timeseries.plot_selection_timeline(
-        BLOCK, data["feature_selections"], variant_filter=lambda v: bool(ADAPTIVE.search(v)),
+        BLOCK, data["feature_selections"], variant_filter=lambda v: v.startswith("ARF+") and bool(ADAPTIVE.search(v)),
         feat_imp=data["feature_importance"])
     alarms.plot_alarm_counts(BLOCK, data["drift_alarms"], data["windows"])
     timeseries.plot_kappa_timeseries(BLOCK, data["windows"], top_n=6)
