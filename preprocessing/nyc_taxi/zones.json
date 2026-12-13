@@ -1,0 +1,274 @@
+{
+  "selection_months": [
+    "2022-01",
+    "2022-02",
+    "2022-03"
+  ],
+  "zones": [
+    {
+      "id": 237,
+      "zone": "Upper East Side South",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 236,
+      "zone": "Upper East Side North",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 132,
+      "zone": "JFK Airport",
+      "borough": "Queens"
+    },
+    {
+      "id": 161,
+      "zone": "Midtown Center",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 186,
+      "zone": "Penn Station/Madison Sq West",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 142,
+      "zone": "Lincoln Square East",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 162,
+      "zone": "Midtown East",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 48,
+      "zone": "Clinton East",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 170,
+      "zone": "Murray Hill",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 230,
+      "zone": "Times Sq/Theatre District",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 239,
+      "zone": "Upper West Side South",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 141,
+      "zone": "Lenox Hill West",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 163,
+      "zone": "Midtown North",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 79,
+      "zone": "East Village",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 234,
+      "zone": "Union Sq",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 138,
+      "zone": "LaGuardia Airport",
+      "borough": "Queens"
+    },
+    {
+      "id": 68,
+      "zone": "East Chelsea",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 107,
+      "zone": "Gramercy",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 238,
+      "zone": "Upper West Side North",
+      "borough": "Manhattan"
+    },
+    {
+      "id": 263,
+      "zone": "Yorkville West",
+      "borough": "Manhattan"
+    }
+  ],
+  "neighbors": {
+    "237": [
+      43,
+      141,
+      162,
+      163,
+      229,
+      236
+    ],
+    "236": [
+      43,
+      75,
+      141,
+      237,
+      263
+    ],
+    "132": [
+      2,
+      124,
+      203,
+      216,
+      219
+    ],
+    "161": [
+      100,
+      162,
+      163,
+      164,
+      170,
+      230
+    ],
+    "186": [
+      68,
+      90,
+      100,
+      164,
+      234
+    ],
+    "142": [
+      43,
+      48,
+      50,
+      143,
+      163,
+      239
+    ],
+    "162": [
+      141,
+      161,
+      163,
+      170,
+      229,
+      233,
+      237
+    ],
+    "48": [
+      50,
+      68,
+      100,
+      142,
+      143,
+      163,
+      230,
+      246
+    ],
+    "170": [
+      107,
+      137,
+      161,
+      162,
+      164,
+      233,
+      234
+    ],
+    "230": [
+      48,
+      100,
+      161,
+      163,
+      164
+    ],
+    "239": [
+      43,
+      142,
+      143,
+      238
+    ],
+    "141": [
+      140,
+      162,
+      229,
+      236,
+      237,
+      262,
+      263
+    ],
+    "163": [
+      43,
+      48,
+      142,
+      161,
+      162,
+      230,
+      237
+    ],
+    "79": [
+      4,
+      107,
+      113,
+      114,
+      144,
+      148,
+      224,
+      232,
+      234
+    ],
+    "234": [
+      79,
+      90,
+      107,
+      113,
+      164,
+      170,
+      186,
+      249
+    ],
+    "138": [
+      53,
+      70,
+      93,
+      129,
+      199,
+      223
+    ],
+    "68": [
+      48,
+      90,
+      100,
+      158,
+      186,
+      246,
+      249
+    ],
+    "107": [
+      79,
+      113,
+      137,
+      164,
+      170,
+      224,
+      234
+    ],
+    "238": [
+      43,
+      151,
+      239
+    ],
+    "263": [
+      75,
+      140,
+      141,
+      236,
+      262
+    ]
+  }
+}

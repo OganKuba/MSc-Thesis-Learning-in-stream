@@ -1,8 +1,9 @@
 package thesis.discretization;
 
-import lombok.Getter;
-
-@Getter
+/**
+ * Layer 1 of PiD: an equal-width histogram over [min, max) with {@code b1} bins and class
+ * counts per bin. Values outside the range are counted in the edge bins.
+ */
 public class Layer1Histogram {
 
     private final int b1;
@@ -13,9 +14,6 @@ public class Layer1Histogram {
     private double width;
     private int[] binCounts;
     private int[][] classCounts;
-
-    private long underflow;
-    private long overflow;
 
     public Layer1Histogram(int b1, int numClasses, double min, double max) {
         if (b1 < 4) throw new IllegalArgumentException("b1 must be >= 4");
@@ -30,6 +28,10 @@ public class Layer1Histogram {
         this.classCounts = new int[b1][numClasses];
     }
 
+    /**
+     * Builds the histogram over the warm-up range plus a 10% margin on each side and fills it
+     * with the warm-up values. A constant warm-up gets the range value ± 0.5.
+     */
     public static Layer1Histogram fromWarmup(double[] values, int[] classes,
                                              int b1, int numClasses) {
         double mn = Double.POSITIVE_INFINITY;
@@ -48,24 +50,22 @@ public class Layer1Histogram {
         return h;
     }
 
+    /** Counts one value in its bin (out-of-range values in the edge bins). */
     public void update(double value, int classLabel) {
-        if (value < min) { underflow++; binCounts[0]++; classCounts[0][classLabel]++; return; }
-        if (value >= max) { overflow++; int last = b1 - 1; binCounts[last]++; classCounts[last][classLabel]++; return; }
-        int idx = (int) Math.floor((value - min) / width);
-        if (idx < 0) idx = 0;
-        if (idx >= b1) idx = b1 - 1;
+        int idx = bin(value);
         binCounts[idx]++;
         classCounts[idx][classLabel]++;
     }
 
+    /** Bin index of the value, clamped to 0..b1-1. */
     public int bin(double value) {
-        if (width <= 0.0) return 0;
         int idx = (int) Math.floor((value - min) / width);
         if (idx < 0) idx = 0;
         if (idx >= b1) idx = b1 - 1;
         return idx;
     }
 
+    /** True if, after at least 50 values, the two edge bins hold more than the given share. */
     public boolean shouldExpand(double saturationThreshold) {
         long total = totalCount();
         if (total < 50) return false;
@@ -79,6 +79,26 @@ public class Layer1Histogram {
         return s;
     }
 
+    /**
+     * Multiplies every class count by {@code factor}, rounded to the nearest integer; a bin's
+     * count stays the sum of its class counts. Factor 0 empties the histogram; the grid is kept.
+     */
+    public void scale(double factor) {
+        if (!(factor >= 0.0 && factor <= 1.0)) throw new IllegalArgumentException("factor must be in [0,1]");
+        for (int i = 0; i < b1; i++) {
+            int sum = 0;
+            for (int c = 0; c < numClasses; c++) {
+                classCounts[i][c] = (int) Math.round(classCounts[i][c] * factor);
+                sum += classCounts[i][c];
+            }
+            binCounts[i] = sum;
+        }
+    }
+
+    /**
+     * Moves to a new range, keeping b1 bins. Each old bin's counts go to the new bin that
+     * contains the old bin's centre, so the result is approximate.
+     */
     public void rebin(double newMin, double newMax) {
         if (!(newMax > newMin)) throw new IllegalArgumentException("newMax must be > newMin");
         double newWidth = (newMax - newMin) / b1;
@@ -100,16 +120,10 @@ public class Layer1Histogram {
         this.classCounts = nc;
     }
 
-    public void decay(double factor) {
-        if (!(factor > 0.0 && factor <= 1.0)) throw new IllegalArgumentException("factor in (0,1]");
-        for (int i = 0; i < b1; i++) {
-            binCounts[i] = (int) Math.round(binCounts[i] * factor);
-            for (int c = 0; c < numClasses; c++) {
-                classCounts[i][c] = (int) Math.round(classCounts[i][c] * factor);
-            }
-        }
-    }
-
-    public long getUnderflow() { return underflow; }
-    public long getOverflow()  { return overflow; }
+    public double getMin()          { return min; }
+    public double getMax()          { return max; }
+    /** Counts per bin (the live array; callers must not modify it). */
+    public int[] getBinCounts()     { return binCounts; }
+    /** Counts per bin and class, {@code [bin][class]} (the live array; read only). */
+    public int[][] getClassCounts() { return classCounts; }
 }

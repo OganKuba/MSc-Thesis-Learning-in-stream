@@ -1,34 +1,39 @@
 package thesis.detection;
 
-import lombok.Getter;
 import moa.classifiers.core.driftdetection.AbstractChangeDetector;
 import moa.classifiers.core.driftdetection.HDDM_A_Test;
 import moa.classifiers.core.driftdetection.HDDM_W_Test;
 
-import java.util.Locale;
-import java.util.OptionalDouble;
-
+/**
+ * MOA's HDDM (Frías-Blanco et al., 2015): variant A compares moving averages, variant W
+ * uses an exponentially weighted average with factor lambda. Both run the one-sided test
+ * (rises of the mean only); MOA's default is two-sided for A and one-sided for W.
+ * <p>
+ * MOA's HDDM_W_Test keeps its counters in static fields, so HDDM_W detectors must not run
+ * concurrently; the runner serialises those runs.
+ */
 public class HDDMChangeDetector implements DriftDetector {
 
     public enum Variant { A, W }
 
-    @Getter private final Variant variant;
-    @Getter private final double alphaD;
-    @Getter private final double alphaW;
+    private final Variant variant;
+    private final double alphaD;
+    private final double alphaW;
     private final double lambda;
 
     private AbstractChangeDetector detector;
-    private long inputs;
-    private long drifts;
 
+    /** HDDM_A with drift confidence alphaD and warning confidence alphaW. */
     public static HDDMChangeDetector ofA(double alphaD, double alphaW) {
         return new HDDMChangeDetector(Variant.A, alphaD, alphaW, Double.NaN);
     }
 
+    /** HDDM_W with drift confidence alphaD, warning confidence alphaW and weight lambda. */
     public static HDDMChangeDetector ofW(double alphaD, double alphaW, double lambda) {
         return new HDDMChangeDetector(Variant.W, alphaD, alphaW, lambda);
     }
 
+    /** lambda is used only by variant W; pass NaN for variant A. */
     public HDDMChangeDetector(Variant variant, double alphaD, double alphaW, double lambda) {
         if (variant == null) {
             throw new IllegalArgumentException("variant must not be null");
@@ -53,18 +58,14 @@ public class HDDMChangeDetector implements DriftDetector {
         this.detector = build();
     }
 
-    public OptionalDouble getLambda() {
-        return variant == Variant.W ? OptionalDouble.of(lambda) : OptionalDouble.empty();
-    }
-
-    public long getInputCount() { return inputs; }
-    public long getDriftCount() { return drifts; }
+    private static final int ONE_SIDED = 0;   // index of "One-sided" in MOA's typeOfTest option
 
     private AbstractChangeDetector build() {
         if (variant == Variant.A) {
             HDDM_A_Test d = new HDDM_A_Test();
             d.driftConfidenceOption.setValue(alphaD);
             d.warningConfidenceOption.setValue(alphaW);
+            d.oneSidedTestOption.setChosenIndex(ONE_SIDED);
             d.prepareForUse();
             return d;
         } else {
@@ -72,6 +73,7 @@ public class HDDMChangeDetector implements DriftDetector {
             d.driftConfidenceOption.setValue(alphaD);
             d.warningConfidenceOption.setValue(alphaW);
             d.lambdaOption.setValue(lambda);
+            d.oneSidedTestOption.setChosenIndex(ONE_SIDED);
             d.prepareForUse();
             return d;
         }
@@ -81,26 +83,13 @@ public class HDDMChangeDetector implements DriftDetector {
     public void update(double value) {
         if (!Double.isFinite(value)) return;
         detector.input(value);
-        inputs++;
-        if (detector.getChange()) drifts++;
     }
 
-    @Override public boolean isChangeDetected()  { return detector.getChange(); }
-    @Override public boolean isWarningDetected() { return detector.getWarningZone(); }
-    @Override public double  getEstimation()     { return detector.getEstimation(); }
+    @Override public boolean isChangeDetected() { return detector.getChange(); }
 
+    /** Rebuilds the MOA detector. */
     @Override
     public void reset() {
         this.detector = build();
-    }
-
-    @Override
-    public String name() {
-        if (variant == Variant.A) {
-            return String.format(Locale.ROOT,
-                    "HDDM_A(alphaD=%.6f, alphaW=%.6f)", alphaD, alphaW);
-        }
-        return String.format(Locale.ROOT,
-                "HDDM_W(alphaD=%.6f, alphaW=%.6f, lambda=%.6f)", alphaD, alphaW, lambda);
     }
 }

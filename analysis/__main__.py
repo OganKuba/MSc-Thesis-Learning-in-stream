@@ -1,2 +1,3 @@
-from .generate_all import main
+from .pipeline import main
+
 main()

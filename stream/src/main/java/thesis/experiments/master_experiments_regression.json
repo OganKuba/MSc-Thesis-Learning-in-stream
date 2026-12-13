@@ -1,0 +1,25 @@
+{
+  "output_dir": "results_regression",
+  "block_id": "E6",
+  "output_file": "E6_regression.csv",
+  "warmup": 1500,
+  "window_size": 1000,
+  "num_threads": 10,
+  "ram_sample_every": 1000,
+  "default_max_instances": 100000,
+  "seeds": [1, 2, 3, 4, 5],
+  "datasets": [
+    { "name": "HyperplaneReg-Low",  "type": "synth_hyperplane_reg", "d": 10, "drift_features": 0, "speed": 0.0,    "sigma": 0.05, "n": 100000 },
+    { "name": "HyperplaneReg-High", "type": "synth_hyperplane_reg", "d": 10, "drift_features": 5, "speed": 0.001,  "sigma": 0.05, "n": 100000 },
+    { "name": "YahooFinance", "type": "arff", "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/yahoo_finance/data/arff/yahoo_finance_reg.arff", "label_batch": 80 },
+    { "name": "NYCTaxi",      "type": "arff", "path": "/home/kubog/MSc-Thesis-Learning-in-stream/preprocessing/nyc_taxi/data/arff/nyc_taxi_reg.arff", "label_batch": 20 }
+  ],
+  "variants": [
+    { "name": "MeanBaseline", "model": "MEAN_REG", "selector": "NONE" },
+    { "name": "LastValue",    "model": "LAST_VALUE", "selector": "NONE" },
+    { "name": "FIMTDD",       "model": "FIMTDD",   "selector": "NONE" },
+    { "name": "ARF-Reg",      "model": "ARF_REG",  "selector": "NONE", "ensemble_size": 10 },
+    { "name": "SRP-Reg",      "model": "SRP_REG",  "selector": "NONE", "ensemble_size": 10 },
+    { "name": "ARF-Reg+S1",   "model": "ARF_REG",  "selector": "S1",   "ensemble_size": 10, "count_fdr_q": 0.10, "count_min_samples": 200 }
+  ]
+}

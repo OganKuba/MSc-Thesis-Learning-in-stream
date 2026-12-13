@@ -8,9 +8,11 @@ import com.yahoo.labs.samoa.instances.InstancesHeader;
 
 import java.util.ArrayList;
 
+/** Builds MOA headers and instances restricted to a feature subset (the hard filter). */
 public final class FilteredHeaderBuilder {
     private FilteredHeaderBuilder() {}
 
+    /** Header with the selected features, in selection order, followed by the class attribute. */
     public static InstancesHeader build(FeatureSpace space, int[] selection, String suffix) {
         if (selection == null) throw new IllegalArgumentException("selection must not be null");
         InstancesHeader full = space.getHeader();
@@ -22,6 +24,7 @@ public final class FilteredHeaderBuilder {
         return new InstancesHeader(ins);
     }
 
+    /** Copy of {@code full} with only the selected features, matching a header from {@link #build}. */
     public static Instance filteredInstance(Instance full, FeatureSpace space,
                                             int[] selection, InstancesHeader filteredHeader) {
         if (full == null) throw new IllegalArgumentException("full must not be null");

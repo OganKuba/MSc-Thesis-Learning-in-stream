@@ -1,93 +1,62 @@
 package thesis.detection;
 
+/**
+ * Rolling buffer of the last {@code 2 * windowSize} rows, per feature, for the Level 2 KS test.
+ * Windows of windowSize rows are returned as copies indexed {@code [feature][row]}, oldest
+ * row first.
+ */
 public class FeatureBuffers {
 
     private final int numFeatures;
     private final int windowSize;
-    private final double[][] rolling;
-    private int rollingHead;
-    private int rollingSize;
-
-    private double[][] reference;
-    private final double[][] post;
-    private int postSize;
+    private final int capacity;
+    private final double[][] rolling;   // ring buffer, oldest row at head
+    private int head;
+    private int size;
 
     public FeatureBuffers(int numFeatures, int windowSize) {
         this.numFeatures = numFeatures;
         this.windowSize = windowSize;
-        this.rolling = new double[numFeatures][windowSize];
-        this.post = new double[numFeatures][windowSize];
-        this.rollingHead = 0;
-        this.rollingSize = 0;
-        this.postSize = 0;
-        this.reference = null;
+        this.capacity = 2 * windowSize;
+        this.rolling = new double[numFeatures][capacity];
     }
 
-    public void pushRolling(double[] values) {
-        int slot = (rollingHead + rollingSize) % windowSize;
-        if (rollingSize < windowSize) {
+    /** Appends one row, dropping the oldest once the buffer is full. */
+    public void push(double[] values) {
+        if (size < capacity) {
+            int slot = (head + size) % capacity;
             for (int f = 0; f < numFeatures; f++) rolling[f][slot] = values[f];
-            rollingSize++;
+            size++;
         } else {
-            for (int f = 0; f < numFeatures; f++) rolling[f][rollingHead] = values[f];
-            rollingHead = (rollingHead + 1) % windowSize;
+            for (int f = 0; f < numFeatures; f++) rolling[f][head] = values[f];
+            head = (head + 1) % capacity;
         }
     }
 
-    public boolean isRollingFull() { return rollingSize == windowSize; }
+    /** A copy of the last windowSize rows, oldest first, or null if fewer rows were pushed. */
+    public double[][] latestWindow() {
+        return window(0);
+    }
 
-    public void snapshotReferenceFromRolling() {
-        if (rollingSize < windowSize) {
-            reference = null;
-            return;
-        }
-        double[][] snap = new double[numFeatures][windowSize];
+    /**
+     * The reference window for an alarm on the newest row: windowSize rows that end windowSize
+     * rows before it, so that a detection delay of up to windowSize rows does not put post-drift
+     * rows into the reference. With fewer than 2 * windowSize rows the gap shrinks to what is
+     * available; with fewer than windowSize rows there is no reference (null).
+     */
+    public double[][] referenceWindow() {
+        if (size < windowSize) return null;
+        return window(Math.min(windowSize, size - windowSize));
+    }
+
+    /** windowSize rows ending {@code gap} rows before the newest row. */
+    private double[][] window(int gap) {
+        if (size < windowSize + gap) return null;
+        int start = size - gap - windowSize;   // offset from the oldest row
+        double[][] out = new double[numFeatures][windowSize];
         for (int f = 0; f < numFeatures; f++) {
-            for (int i = 0; i < windowSize; i++) {
-                snap[f][i] = rolling[f][(rollingHead + i) % windowSize];
-            }
+            for (int i = 0; i < windowSize; i++) out[f][i] = rolling[f][(head + start + i) % capacity];
         }
-        reference = snap;
-    }
-
-    public void pushPost(double[] values) {
-        if (postSize >= windowSize) return;
-        for (int f = 0; f < numFeatures; f++) post[f][postSize] = values[f];
-        postSize++;
-    }
-
-    public void clearPost() { postSize = 0; }
-
-    public double[][] getReference() { return reference; }
-
-    public double[][] getPost() {
-        if (postSize < windowSize) return null;
-        double[][] copy = new double[numFeatures][windowSize];
-        for (int f = 0; f < numFeatures; f++) {
-            System.arraycopy(post[f], 0, copy[f], 0, windowSize);
-        }
-        return copy;
-    }
-
-    public void promotePostToReference() {
-        if (postSize < windowSize) return;
-        double[][] snap = new double[numFeatures][windowSize];
-        for (int f = 0; f < numFeatures; f++) {
-            System.arraycopy(post[f], 0, snap[f], 0, windowSize);
-        }
-        reference = snap;
-        rollingHead = 0;
-        rollingSize = windowSize;
-        for (int f = 0; f < numFeatures; f++) {
-            System.arraycopy(post[f], 0, rolling[f], 0, windowSize);
-        }
-        postSize = 0;
-    }
-
-    public void reset() {
-        reference = null;
-        rollingHead = 0;
-        rollingSize = 0;
-        postSize = 0;
+        return out;
     }
 }

@@ -5,21 +5,19 @@ import lombok.Getter;
 import java.util.Arrays;
 import java.util.Set;
 
+/** The no-selection baseline: every feature is always selected; input is only validated. */
 public class NoFeatureSelection implements FeatureSelector {
 
     @Override
     public String lastSelectionTrigger() { return "none"; }
 
-
     @Getter private final int numFeatures;
-    @Getter private final int k;
     private final int[] selection;
     @Getter private boolean initialized;
 
     public NoFeatureSelection(int numFeatures) {
         if (numFeatures < 1) throw new IllegalArgumentException("numFeatures must be >= 1");
         this.numFeatures = numFeatures;
-        this.k = numFeatures;
         this.selection = new int[numFeatures];
         for (int i = 0; i < numFeatures; i++) selection[i] = i;
         this.initialized = false;
@@ -61,35 +59,6 @@ public class NoFeatureSelection implements FeatureSelector {
     public int[] getSelectedFeatures() {
         ensureInitialized();
         return Arrays.copyOf(selection, selection.length);
-    }
-
-    @Override
-    public int[] getCurrentSelection() {
-        return getSelectedFeatures();
-    }
-
-    @Override
-    public double[] filterInstance(double[] fullInstance) {
-        ensureInitialized();
-        if (fullInstance == null || fullInstance.length != numFeatures) {
-            throw new IllegalArgumentException(
-                    "expected " + numFeatures + " features, got "
-                            + (fullInstance == null ? "null" : fullInstance.length));
-        }
-        return Arrays.copyOf(fullInstance, fullInstance.length);
-    }
-
-    @Override
-    public double[] getInitialScores() {
-        ensureInitialized();
-        double[] scores = new double[numFeatures];
-        Arrays.fill(scores, 1.0);
-        return scores;
-    }
-
-    @Override
-    public String name() {
-        return "NoFeatureSelection(K=" + k + ")";
     }
 
     private void ensureInitialized() {
