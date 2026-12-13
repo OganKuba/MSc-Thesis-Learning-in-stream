@@ -140,7 +140,9 @@ def table_resource_vs_kappa(master: pd.DataFrame, datasets: list[str]):
 
 
 # Labels moved off points that nearly coincide with a neighbour: (dx, dy in points, alignment).
-PARETO_LABEL_OFFSETS = {"ARF": (-8, -12, "right"), "DA-ARF-A": (5, -11, "left")}
+PARETO_LABEL_OFFSETS = {"ARF": (28, -30, "left"), "DA-ARF-A": (5, -11, "left")}
+# Labels far enough from their point to need a connecting arrow.
+PARETO_LABEL_ARROWS = {"ARF"}
 
 
 def plot_pareto(master: pd.DataFrame, datasets: list[str]):
@@ -170,11 +172,14 @@ def plot_pareto(master: pd.DataFrame, datasets: list[str]):
     for color, (_, r) in zip(palette, agg.iterrows()):
         marker = "*" if r.variant in pareto else "o"
         size = 200 if r.variant in pareto else 90
+        # Circles above stars, so a dominated point hidden under a Pareto star stays visible.
         ax.scatter(r.ramh_per_100k, r.kappa, s=size, marker=marker, color=color,
-                   edgecolor="black", linewidth=0.6, zorder=3)
+                   edgecolor="black", linewidth=0.6, zorder=3 if r.variant in pareto else 4)
         dx, dy, ha = PARETO_LABEL_OFFSETS.get(r.variant, (5, 4, "left"))
+        arrow = (dict(arrowstyle="-", color="grey", lw=0.6)
+                 if r.variant in PARETO_LABEL_ARROWS else None)
         ax.annotate(r.variant, (r.ramh_per_100k, r.kappa), fontsize=8, alpha=0.9,
-                    xytext=(dx, dy), textcoords="offset points", ha=ha)
+                    xytext=(dx, dy), textcoords="offset points", ha=ha, arrowprops=arrow)
     front = agg[agg.variant.isin(pareto)].sort_values("ramh_per_100k")
     ax.plot(front.ramh_per_100k, front.kappa, color="grey", linestyle="--", alpha=0.6, zorder=2)
     ax.set_xscale("log")
