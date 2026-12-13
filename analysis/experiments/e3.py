@@ -18,7 +18,7 @@ BLOCK = "E3"
 MODELS = {"SRP": "DA-SRP", "ARF": "DA-ARF"}
 REFERENCES = {m: [m, f"{m}+S1", f"{m}+S2", f"{m}+S4"] for m in MODELS}
 
-# EXPERIMENTS_PLAN.md, E3: 13 planned tests + 1 descriptive (kappa; kappa_T and max drop as extra columns).
+# E3: 13 planned tests (thesis, Section 3.14.4) + 1 descriptive (kappa; kappa_T and max drop as extra columns).
 TESTS = (
     [t for m, da in MODELS.items() for t in (
         Test("H4: B helps", f"{da}-AB", f"{da}-A"),

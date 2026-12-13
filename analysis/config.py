@@ -74,7 +74,7 @@ NOISE_FEATURES = {
 # Ground-truth drift centres ("continuous" = incremental drift with no change points).
 # SEA positions hold since the EXP-2 generator fix (nested positions are relative).
 DRIFT_POINTS_E1E3 = {
-    "NHTS": [1156958, 2073892],   # first rows of the 2017 and 2022 editions (nhts.arff after 8ae6060)
+    "NHTS": [1156958, 2073892],   # first rows of the 2017 and 2022 editions (row indices of the current nhts.arff)
     "SEA": [25000, 50000, 75000],
     "Hyperplane": "continuous",
     "RandomRBF": "continuous",

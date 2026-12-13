@@ -14,7 +14,7 @@ BLOCK = "E5"
 SUDDEN = tuple(d for d, t in config.DRIFT_TYPE.items() if t == "sudden")
 GRADUAL_INCREMENTAL = tuple(d for d, t in config.DRIFT_TYPE.items() if t in ("gradual", "incremental"))
 
-# EXPERIMENTS_PLAN.md, E5: 12 planned tests (kappa; detection delay as a second column).
+# E5: 12 planned tests (thesis, Section 3.14.4) (kappa; detection delay as a second column).
 TESTS = (
     [Test("H2 (sudden)", f"{m}+HDDM_A", f"{m}+{d}", SUDDEN, "sudden")
      for m in config.E5_MODELS for d in ["ADWIN", "HDDM_W", "DDM"]]

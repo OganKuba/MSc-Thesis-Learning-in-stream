@@ -18,7 +18,7 @@ ADAPTIVE = re.compile(r"\+S[234]$")
 
 LOCAL_DRIFT = ("FeatureDrift", "LED")
 GLOBAL_DRIFT = ("SEA", "Hyperplane", "RandomRBF")
-# EXPERIMENTS_PLAN.md, E2: 10 planned tests.
+# E2: 10 planned tests (thesis, Section 3.14.4).
 TESTS = (
     [Test("H1", f"{m}+{s}", f"{m}+S1") for m in ["ARF", "SRP"] for s in ["S2", "S3", "S4"]]
     + [Test("H3 (local)", f"{m}+S4", f"{m}+S2", LOCAL_DRIFT, "local") for m in ["ARF", "SRP"]]

@@ -1,6 +1,6 @@
 """Planned hypothesis tests per block: paired Wilcoxon, Holm within the family, rank-biserial r.
 
-Each block declares a family of planned comparisons (EXPERIMENTS_PLAN.md). A test pairs variant A
+Each block declares a family of planned comparisons (thesis, Section 3.14.4). A test pairs variant A
 with variant B on paired observations (one per synthetic dataset and seed, one per real dataset; see
 ``_pair``), optionally on a subset of datasets. Holm is applied within the family, separately per
 metric, over the tests marked ``holm=True``; the others are descriptive. Per-dataset win/tie/loss

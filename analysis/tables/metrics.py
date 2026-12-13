@@ -80,7 +80,7 @@ def adaptation_actions_table(events: pd.DataFrame, name: str, caption: str):
     if not cats:
         return
     df = agg.set_index(["dataset", "variant"])[cats].reset_index()
-    # Action names as defined in the Chapter 4 introduction; ext. = external DA-ARF channel.
+    # Action names as defined in the thesis (Chapter 4 introduction); ext. = external DA-ARF channel.
     df.columns = ["Dataset", "Variant"] + [aggregate.ACTION_LABEL[c].replace("EXT_", "ext. ")
                                            for c in cats]
     df = df.set_index("Dataset")

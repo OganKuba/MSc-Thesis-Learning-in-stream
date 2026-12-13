@@ -17,7 +17,7 @@ BLOCK = "E1"
 RESOURCE_VARIANTS = ["HT", "ARF", "SRP", "HT+S1", "ARF+S1", "SRP+S1"]
 LEARNERS = ["HT", "ARF", "SRP", "HT+S1", "ARF+S1", "SRP+S1"]
 
-# EXPERIMENTS_PLAN.md, E1: 18 planned tests.
+# E1: 18 planned tests (thesis, Section 3.14.4).
 TESTS = (
     [Test("Level 1", v, "NoChange") for v in LEARNERS]
     + [Test("Level 1", v, "Majority") for v in LEARNERS]
@@ -30,7 +30,7 @@ GROUPS = {"syn": config.SYNTHETIC_DATASETS, "real": config.REAL_DATASETS}
 def hypothesis_tests(data: dict):
     per_run = hypothesis.per_run_metrics(BLOCK, data)
     res = hypothesis.run_family(per_run, TESTS, ["kappa"], groups=GROUPS)
-    # kappa_temporal is descriptive (EXPERIMENTS_PLAN): same tests, no Holm.
+    # kappa_temporal is descriptive: same tests, no Holm.
     desc = hypothesis.run_family(per_run, [replace(t, holm=False) for t in TESTS],
                                  ["kappa_temporal"], groups=GROUPS)
     res = pd.concat([res, desc], ignore_index=True)
