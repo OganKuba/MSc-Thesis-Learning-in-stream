@@ -35,12 +35,27 @@ cd preprocessing
 .venv/bin/python -m nyc_taxi.download        # TLC Yellow Taxi trip records 2022–2024 and the zone map
 ```
 
-NHTS has no automatic download. Get the public-use CSV files of the 2009, 2017 and 2022 editions
-from the NHTS download page, https://nhts.ornl.gov/downloads (also linked from the FHWA page
-https://www.fhwa.dot.gov/policyinformation/nhts.cfm). If the NHTS site is unavailable, an archived
-copy (CSV, SAS and documentation, archived in October 2025) is listed by the Data Rescue Project at
-https://portal.datarescueproject.org/datasets/national-household-travel-survey/. Unpack them so that each edition folder holds the household, person and trip files
-(names are matched case-insensitively, other files in the archives are not used):
+NHTS has no automatic download. The public-use CSV files of the 2009, 2017 and 2022 editions are
+needed. Sources, as checked on 2026-12-14:
+
+- **Official:** the NHTS download page https://nhts.ornl.gov/downloads, also linked from the FHWA
+  page https://www.fhwa.dot.gov/policyinformation/nhts.cfm. Neither site responded on 2026-12-14.
+- **Archived copy (all three editions):** DataLumos project 239283, archived in October 2025 by the
+  Data Rescue Project, https://www.datalumos.org/datalumos/project/239283/version/V1/view.
+  Its folders hold `2009/Ascii.zip`, `2017/csv.zip` and `2022/csv.zip`. The pages open in a web
+  browser (scripted requests are refused), and downloading requires a free ICPSR login.
+  The listed sizes of the 2009 and 2017 archives match the files used for the thesis, but their
+  contents were not compared.
+- **2022 only, without login:** an unofficial copy in a third-party GitHub repository, pinned to one commit:
+  [hhv2pub.csv](https://raw.githubusercontent.com/CKalitin/robotaxi-model/0b0253669093c5431957af14c5e295c07fd1bc8d/datasets/NHTS_2022/hhv2pub.csv),
+  [perv2pub.csv](https://raw.githubusercontent.com/CKalitin/robotaxi-model/0b0253669093c5431957af14c5e295c07fd1bc8d/datasets/NHTS_2022/perv2pub.csv),
+  [tripv2pub.csv](https://raw.githubusercontent.com/CKalitin/robotaxi-model/0b0253669093c5431957af14c5e295c07fd1bc8d/datasets/NHTS_2022/tripv2pub.csv).
+  Compared with the files used for the thesis, they have the same rows, in the same order, with identical
+  values in every column, plus extra columns that the pipeline does not read.
+
+Unpack the files so that each edition folder holds the household, person and trip files
+(names are matched case-insensitively, other files are not used; in the 2009 archive the CSV files
+are in its `Ascii/` folder and must be moved up into `2009/`):
 
 | Folder | Files |
 |---|---|
