@@ -96,6 +96,16 @@ analysis/.venv/bin/python -m analysis               # -> stream/results/tables a
 analysis/.venv/bin/python -m pytest analysis/tests -q
 ```
 
+## Results
+
+The results reported in the thesis are attached to the release
+[`thesis-2026-12-results`](https://github.com/OganKuba/MSc-Thesis-Learning-in-stream/releases/tag/thesis-2026-12-results)
+(E1–E5 run on 2026-11-30 with commit `a42db57`, E6 on 2026-12-07; later Java commits change only
+comments and getters). `results_summary.zip` holds `master_summary.csv`, `runs_raw.csv`,
+`E6_regression.csv` and the generated tables. `results_full.zip` also holds the per-run logs and the
+figures: unpacked in the repository root, it restores `stream/results/` and `stream/results_regression/`,
+so step 4 can be run without repeating step 3.
+
 ## License
 
 This code is released under the GNU General Public License v3.0 (see `LICENSE`).
