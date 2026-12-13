@@ -16,7 +16,6 @@ Options: `--data-dir DIR` validates files with the same names inside `DIR` (e.g.
 - `yahoo.py`, `nyc.py`, `nhts.py` — dataset-specific checks.
 - `__main__.py` — CLI; also checks the Java experiment configs.
 - `report.md` — report of the last run.
-- `report_before_fixes.md` — the same checks on the data generated before the preprocessing fixes (19 failures).
 
 ## What is checked
 **Every ARFF:** file exists; expected number of features, target last; unique attribute names; row count matches

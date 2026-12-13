@@ -22,3 +22,23 @@ venv/
 /preprocessing/**/*.zip
 /preprocessing/**/*.docx
 /preprocessing/**/*.pdf
+
+# Local working notes (kept outside version control)
+/ISSUES.md
+/THESIS_IMPROVEMENT_PLAN.md
+/CODE_MAP_STREAM.md
+/EXPERIMENTS_PLAN.md
+/REFERENCE_AUDIT.md
+/RESULTS_COMPARISON.md
+/REVIEW_STAGE2.md
+/stream/ISSUES_STREAM.md
+/analysis/RESULTS_INVENTORY.md
+/analysis/GUIDE.md
+/preprocessing/GUIDE.md
+/stream/GUIDE.md
+/preprocessing/requirements-backup.txt
+
+# Generated reports and E6 results
+/preprocessing/validation/report.md
+/preprocessing/validation/report_before_fixes.md
+/stream/results_regression/
