@@ -36,7 +36,17 @@ cd preprocessing
 ```
 
 NHTS has no automatic download. Get the public-use CSV files of the 2009, 2017 and 2022 editions
-from https://nhts.ornl.gov and unpack them into `preprocessing/data/raw/nhts/2009/`, `.../2017/` and `.../2022/`.
+from the NHTS download page, https://nhts.ornl.gov/downloads (also linked from the FHWA page
+https://www.fhwa.dot.gov/policyinformation/nhts.cfm). Both are US government sites and may not load
+from every network. Unpack them so that each edition folder holds the household, person and trip files
+(names are matched case-insensitively, other files in the archives are not used):
+
+| Folder | Files |
+|---|---|
+| `preprocessing/data/raw/nhts/2009/` | `HHV2PUB.csv`, `PERV2PUB.csv`, `DAYV2PUB.csv` |
+| `preprocessing/data/raw/nhts/2017/` | `hhpub.csv`, `perpub.csv`, `trippub.csv` |
+| `preprocessing/data/raw/nhts/2022/` | `hhv2pub.csv`, `perv2pub.csv`, `tripv2pub.csv` |
+
 Then build all streams and check them:
 
 ```bash
