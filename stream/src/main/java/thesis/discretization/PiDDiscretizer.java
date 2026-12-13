@@ -1,5 +1,7 @@
 package thesis.discretization;
 
+import lombok.Getter;
+
 /**
  * Partition Incremental Discretization (PiD; Gama and Pinto, 2006) for all features of a stream:
  * one {@link FeatureDiscretizer} per feature. The bins feed the information-gain rankers.
@@ -10,8 +12,11 @@ package thesis.discretization;
  */
 public class PiDDiscretizer {
 
+    @Getter
     private final int numFeatures;
+    @Getter
     private final int numClasses;
+    @Getter
     private final int b2;
     private final int recomputeEvery;
     private final FeatureDiscretizer[] features;
@@ -74,10 +79,6 @@ public class PiDDiscretizer {
         for (FeatureDiscretizer f : features) if (!f.isReady()) return false;
         return true;
     }
-
-    public int getNumFeatures() { return numFeatures; }
-    public int getNumClasses()  { return numClasses; }
-    public int getB2()          { return b2; }
 
     /** Counts per Layer 2 bin and class of one feature, {@code [bin][class]}, under its current bins. */
     public int[][] getL2ClassCounts(int featureIndex) { return features[featureIndex].l2ClassCounts(); }

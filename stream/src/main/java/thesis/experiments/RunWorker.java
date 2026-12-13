@@ -208,7 +208,6 @@ final class RunWorker {
             long predictNanos = System.nanoTime() - predictStart;
             pending.add(new Pending(x, feats, (int) x.classValue(), yHat, predictNanos));
             n++;
-            // Steps are aligned to the absolute row index (warm-up included), so a step never spans two time units.
             if (n % batch == 0) {
                 for (Pending p : pending) learnFromLabel(p);
                 pending.clear();

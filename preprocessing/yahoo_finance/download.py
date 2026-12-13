@@ -34,7 +34,7 @@ def download_all() -> None:
         df.to_csv(config.YAHOO_RAW / f"{ticker}.csv", index=False)
         frames.append(df)
         print(f"{ticker}: {len(df)} rows")
-        time.sleep(0.5)  # be polite to the Yahoo API
+        time.sleep(0.5)
 
     all_df = pd.concat(frames, ignore_index=True)
     all_df.to_csv(config.YAHOO_RAW / "all_tickers.csv", index=False)

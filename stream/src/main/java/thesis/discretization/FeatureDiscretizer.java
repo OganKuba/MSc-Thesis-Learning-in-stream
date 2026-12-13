@@ -1,5 +1,7 @@
 package thesis.discretization;
 
+import lombok.Getter;
+
 /**
  * PiD for a single feature. Life cycle: buffer {@code warmupN} values → build the Layer 1
  * histogram from them → update it per value, widening its range on one side when a value
@@ -21,6 +23,7 @@ public class FeatureDiscretizer {
     private final int numClasses;
     private final int warmupN;
 
+    @Getter
     private boolean ready;
     private double[] warmupBuffer;
     private int[] warmupClasses;
@@ -28,7 +31,9 @@ public class FeatureDiscretizer {
 
     private Layer1Histogram l1;
     private int[] l1ToL2;
+    @Getter
     private long updatesSinceRecompute;
+    @Getter
     private long expansions;
 
     public FeatureDiscretizer(int b1, int b2, int numClasses, int warmupN) {
@@ -131,10 +136,6 @@ public class FeatureDiscretizer {
         return out;
     }
 
-    public boolean isReady()                { return ready; }
-    public long getUpdatesSinceRecompute()  { return updatesSinceRecompute; }
-    /** Range expansions since construction. */
-    public long getExpansions()             { return expansions; }
     /** The Layer 1 histogram, or null during warm-up. */
     public Layer1Histogram getLayer1()      { return l1; }
 }
