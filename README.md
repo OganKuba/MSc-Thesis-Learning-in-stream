@@ -37,8 +37,9 @@ cd preprocessing
 
 NHTS has no automatic download. Get the public-use CSV files of the 2009, 2017 and 2022 editions
 from the NHTS download page, https://nhts.ornl.gov/downloads (also linked from the FHWA page
-https://www.fhwa.dot.gov/policyinformation/nhts.cfm). Both are US government sites and may not load
-from every network. Unpack them so that each edition folder holds the household, person and trip files
+https://www.fhwa.dot.gov/policyinformation/nhts.cfm). If the NHTS site is unavailable, an archived
+copy (CSV, SAS and documentation, archived in October 2025) is listed by the Data Rescue Project at
+https://portal.datarescueproject.org/datasets/national-household-travel-survey/. Unpack them so that each edition folder holds the household, person and trip files
 (names are matched case-insensitively, other files in the archives are not used):
 
 | Folder | Files |
